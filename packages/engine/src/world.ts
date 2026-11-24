@@ -895,6 +895,19 @@ export function computeView(w: World, viewerUserId: string | null): { me: string
   return { me: me?.id ?? null, actors };
 }
 
+/**
+ * Si quien mira ve ese punto (él o un aliado lo tienen en su radio de visión): así se reparten los combates a
+ * los espectadores cercanos (GDD §9.10). Los caídos y quien no juega lo ven todo.
+ */
+export function seesPoint(w: World, viewerUserId: string | null, x: number, y: number): boolean {
+  const me = viewerUserId ? actorOfUser(w, viewerUserId) : undefined;
+  if (!me || !me.alive || w.phase !== 'en_curso') return true;
+  return [me, ...alliesOf(w, me).map((id) => actorById(w, id)!)].some((o) => {
+    const p = positionAt(o, w.t);
+    return Math.hypot(p.x - x, p.y - y) <= visionAt(w, o, p);
+  });
+}
+
 /** Objetos del suelo a la vista de quien mira (o de sus aliados). Los espectadores y los caídos ven todos. */
 export function dropsFor(w: World, viewerUserId: string | null): DropDTO[] {
   const me = viewerUserId ? actorOfUser(w, viewerUserId) : undefined;

@@ -176,7 +176,7 @@ export const matchParticipants = pgTable(
     district: smallint('district').notNull(),
     gender: text('gender').$type<'M' | 'F'>().notNull(),
     place: smallint('place'),
-    cause: text('cause').$type<'abandono' | 'desconexion' | null>(),
+    cause: text('cause').$type<'abandono' | 'desconexion' | 'combate' | 'sed' | 'hambre' | 'heridas' | null>(),
     eliminatedAtMs: integer('eliminated_at_ms'),
   },
   (t) => [uniqueIndex('mp_pk').on(t.matchId, t.participantId), index('mp_user_idx').on(t.userId)],
