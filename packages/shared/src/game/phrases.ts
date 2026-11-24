@@ -28,8 +28,8 @@ export const SPEECH_SITUATIONS = [
 ] as const;
 export type SpeechSituation = (typeof SPEECH_SITUATIONS)[number];
 
-/** Las que ya se disparan en la partida. Las otras cinco llegan con las alianzas y el combate (fase 8). */
-export const LIVE_SITUATIONS: readonly SpeechSituation[] = ['estallido', 'acecho', 'huida', 'anochecer', 'amanecer', 'caida', 'region', 'victoria'];
+/** Las que se disparan en la partida: desde la fase 8, todas (alianzas, traiciones y súplicas en combate). */
+export const LIVE_SITUATIONS: readonly SpeechSituation[] = ['estallido', 'acecho', 'huida', 'anochecer', 'amanecer', 'caida', 'region', 'victoria', 'propuesta', 'acepta', 'rechaza', 'traicion', 'suplica'];
 
 /** Situaciones que se dirigen a alguien: llevan `{objetivo}`. */
 export const TARGETED: ReadonlySet<SpeechSituation> = new Set<SpeechSituation>(['acecho', 'huida', 'caida', 'propuesta', 'acepta', 'rechaza', 'traicion', 'suplica']);
@@ -134,56 +134,56 @@ export const PHRASES: Record<SpeechSituation, Record<VoiceKey, readonly string[]
     curioso: ['Gané, y aún me quedan rincones por ver.', 'Qué arena. Me la conozco entera.', 'Y yo que vine a dar un paseo.'],
     caotico: ['¿He ganado? ¡He ganado! ¿Cómo?', 'Ni yo sabía que iba a pasar esto.', '¡Para la Audiencia! Y para mí, sobre todo.'],
   },
-  // ---- Fase 8: alianzas, traiciones y combate. Escritas, sin disparar todavía.
+  // ---- Fase 8: alianzas, traiciones y combate.
   propuesta: {
-    fiero: ['{objetivo}, conmigo o contra mí. Elige.', 'Contigo barro esta arena, {objetivo}. Luego ya veremos.'],
-    prudente: ['{objetivo}, ¿nos cubrimos las espaldas?', 'Por separado no duramos, {objetivo}. Con ayuda, quizá.'],
-    receloso: ['Te propongo algo, {objetivo}. No me falles.', 'Alianza, {objetivo}. A la primera, se acabó.'],
-    frio: ['{objetivo}, nos conviene a los dos.', 'Una alianza temporal, {objetivo}. Beneficio mutuo.'],
-    cordial: ['{objetivo}, ¿hacemos equipo? Será más fácil.', '¿Nos cuidamos mutuamente, {objetivo}?'],
-    taimado: ['{objetivo}, tú y yo podríamos llegar lejos.', 'Confía en mí, {objetivo}. Nunca te fallaría.'],
-    curioso: ['{objetivo}, ¿exploramos en equipo?', 'Dos ven más que uno, {objetivo}.'],
-    caotico: ['{objetivo}, hagamos las paces. Durante un rato.', 'Alianza, {objetivo}. Tengo un plan. Más o menos.'],
+    fiero: ['{objetivo}, conmigo o contra mí. Elige.', 'Contigo barro esta arena, {objetivo}. Luego ya veremos.', '{objetivo}, juntos nadie nos para.'],
+    prudente: ['{objetivo}, ¿nos cubrimos las espaldas?', 'Por separado no duramos, {objetivo}. Con ayuda, quizá.', '{objetivo}, ¿vamos juntos un tiempo?'],
+    receloso: ['Te propongo algo, {objetivo}. No me falles.', 'Alianza, {objetivo}. A la primera, se acabó.', '{objetivo}, juntos. Pero sin trucos.'],
+    frio: ['{objetivo}, nos conviene a los dos.', 'Una alianza temporal, {objetivo}. Beneficio mutuo.', 'Sumemos fuerzas, {objetivo}. Es lo lógico.'],
+    cordial: ['{objetivo}, ¿hacemos equipo? Será más fácil.', '¿Nos cuidamos mutuamente, {objetivo}?', '¡{objetivo}! ¿Vienes conmigo?'],
+    taimado: ['{objetivo}, tú y yo podríamos llegar lejos.', 'Confía en mí, {objetivo}. Nunca te fallaría.', '{objetivo}, juntos seríamos imparables.'],
+    curioso: ['{objetivo}, ¿exploramos en equipo?', 'Dos ven más que uno, {objetivo}.', '{objetivo}, ¿me acompañas? Hay mucho que ver.'],
+    caotico: ['{objetivo}, hagamos las paces. Durante un rato.', 'Alianza, {objetivo}. Tengo un plan. Más o menos.', '{objetivo}, seamos amigos. Hoy toca.'],
   },
   acepta: {
-    fiero: ['Hecho, {objetivo}. No me estorbes.', 'Vale, {objetivo}. Tú cubres, yo golpeo.'],
-    prudente: ['Sí, {objetivo}. Gracias. De verdad.', 'De acuerdo, {objetivo}. Con cuidado.'],
-    receloso: ['Acepto, {objetivo}. Pero te vigilo.', 'Bien, {objetivo}. Una traición y se acabó.'],
-    frio: ['Aceptado, {objetivo}. Repasemos el plan.', 'Trato hecho, {objetivo}. Por ahora.'],
-    cordial: ['¡Claro que sí, {objetivo}! En equipo.', 'Me alegra, {objetivo}. Cuidémonos.'],
-    taimado: ['Un placer, {objetivo}. Sabía que lo verías claro.', 'Por supuesto, {objetivo}. Lo que tú digas.'],
-    curioso: ['¡Hecho, {objetivo}! Tengo sitios que enseñarte.', 'Vale, {objetivo}. Me fío de tu olfato.'],
-    caotico: ['¡Sí, {objetivo}! ¿A qué hemos dicho que sí?', 'Trato, {objetivo}. Me encantan los tratos.'],
+    fiero: ['Hecho, {objetivo}. No me estorbes.', 'Vale, {objetivo}. Tú cubres, yo golpeo.', 'Trato, {objetivo}. Que tiemblen.'],
+    prudente: ['Sí, {objetivo}. Gracias. De verdad.', 'De acuerdo, {objetivo}. Con cuidado.', 'Me parece bien, {objetivo}.'],
+    receloso: ['Acepto, {objetivo}. Pero te vigilo.', 'Bien, {objetivo}. Una traición y se acabó.', 'Sea, {objetivo}. De momento.'],
+    frio: ['Aceptado, {objetivo}. Repasemos el plan.', 'Trato hecho, {objetivo}. Por ahora.', 'Conforme, {objetivo}. Nos conviene.'],
+    cordial: ['¡Claro que sí, {objetivo}! En equipo.', 'Me alegra, {objetivo}. Cuidémonos.', '¡Sí, {objetivo}! Me alegra no ir solo.'],
+    taimado: ['Un placer, {objetivo}. Sabía que lo verías claro.', 'Por supuesto, {objetivo}. Lo que tú digas.', 'Encantado, {objetivo}. De verdad.'],
+    curioso: ['¡Hecho, {objetivo}! Tengo sitios que enseñarte.', 'Vale, {objetivo}. Me fío de tu olfato.', '¡Claro, {objetivo}! Esto se pone interesante.'],
+    caotico: ['¡Sí, {objetivo}! ¿A qué hemos dicho que sí?', 'Trato, {objetivo}. Me encantan los tratos.', '¡Hecho, {objetivo}! Ya me arrepentiré luego.'],
   },
   rechaza: {
-    fiero: ['¿Contigo, {objetivo}? Ni hablar.', 'No necesito a nadie, {objetivo}.'],
-    prudente: ['Lo siento, {objetivo}. Prefiero ir por mi cuenta.', 'No, {objetivo}. Aún no me fío.'],
-    receloso: ['No, {objetivo}. Ni ahora ni nunca.', '¿Alianza? Buen intento, {objetivo}.'],
-    frio: ['No me conviene, {objetivo}.', 'Los números no salen, {objetivo}.'],
-    cordial: ['Ahora no, {objetivo}. Pero sin rencor.', 'Gracias, {objetivo}, pero voy por mi cuenta.'],
-    taimado: ['Qué detalle, {objetivo}. Pero no.', 'Me lo pienso, {objetivo}. Que es un no.'],
-    curioso: ['Voy a mi aire, {objetivo}. Lo siento.', 'Quizá luego, {objetivo}. Tengo prisa.'],
-    caotico: ['No, {objetivo}. Bueno, sí. No. No.', 'Hoy no, {objetivo}. Me lo ha dicho una piedra.'],
+    fiero: ['¿Contigo, {objetivo}? Ni hablar.', 'No necesito a nadie, {objetivo}.', 'Búscate a otro, {objetivo}.'],
+    prudente: ['Lo siento, {objetivo}. Prefiero ir por mi cuenta.', 'No, {objetivo}. Aún no me fío.', 'Mejor no, {objetivo}. Suerte.'],
+    receloso: ['No, {objetivo}. Ni ahora ni nunca.', '¿Alianza? Buen intento, {objetivo}.', 'No me fío de ti, {objetivo}.'],
+    frio: ['No me conviene, {objetivo}.', 'Los números no salen, {objetivo}.', 'Rechazado, {objetivo}.'],
+    cordial: ['Ahora no, {objetivo}. Pero sin rencor.', 'Gracias, {objetivo}, pero voy por mi cuenta.', 'Lo siento, {objetivo}. Esta vez no.'],
+    taimado: ['Qué detalle, {objetivo}. Pero no.', 'Me lo pienso, {objetivo}. Que es un no.', 'Otro día, {objetivo}. Quizá.'],
+    curioso: ['Voy a mi aire, {objetivo}. Lo siento.', 'Quizá luego, {objetivo}. Tengo prisa.', 'Prefiero ir solo, {objetivo}. Por ahora.'],
+    caotico: ['No, {objetivo}. Bueno, sí. No. No.', 'Hoy no, {objetivo}. Me lo ha dicho una piedra.', 'No, {objetivo}. Mi sombra no quiere.'],
   },
   traicion: {
-    fiero: ['Nada personal, {objetivo}. Bueno, un poco.', 'Se acabó la alianza, {objetivo}.'],
-    prudente: ['Perdona, {objetivo}. Era tú o yo.', 'Lo siento, {objetivo}. No había otra salida.'],
-    receloso: ['Antes de que me la juegues tú, {objetivo}.', 'Nunca me fie de ti, {objetivo}.'],
-    frio: ['Era el momento óptimo, {objetivo}.', 'La alianza ya no me servía, {objetivo}.'],
-    cordial: ['No quería, {objetivo}. Perdóname.', 'Esto me duele más a mí, {objetivo}.'],
-    taimado: ['¿De verdad confiabas en mí, {objetivo}?', 'Gracias por todo, {objetivo}. Sobre todo por fiarte.'],
-    curioso: ['Quería ver qué pasaba, {objetivo}. Ya lo sé.', 'Cambio de rumbo, {objetivo}. Sin ti.'],
-    caotico: ['¡Sorpresa, {objetivo}!', 'Ups, {objetivo}. No sé por qué he hecho eso.'],
+    fiero: ['Nada personal, {objetivo}. Bueno, un poco.', 'Se acabó la alianza, {objetivo}.', 'Esto se acaba aquí, {objetivo}.'],
+    prudente: ['Perdona, {objetivo}. Era tú o yo.', 'Lo siento, {objetivo}. No había otra salida.', 'Tenía que hacerlo, {objetivo}.'],
+    receloso: ['Antes de que me la juegues tú, {objetivo}.', 'Nunca me fie de ti, {objetivo}.', 'Te lo veía venir, {objetivo}. Me adelanto.'],
+    frio: ['Era el momento óptimo, {objetivo}.', 'La alianza ya no me servía, {objetivo}.', 'Fin del acuerdo, {objetivo}.'],
+    cordial: ['No quería, {objetivo}. Perdóname.', 'Esto me duele más a mí, {objetivo}.', 'Perdona, {objetivo}. De verdad.'],
+    taimado: ['¿De verdad confiabas en mí, {objetivo}?', 'Gracias por todo, {objetivo}. Sobre todo por fiarte.', 'Ya no te necesito, {objetivo}.'],
+    curioso: ['Quería ver qué pasaba, {objetivo}. Ya lo sé.', 'Cambio de rumbo, {objetivo}. Sin ti.', 'Veamos quién gana, {objetivo}.'],
+    caotico: ['¡Sorpresa, {objetivo}!', 'Ups, {objetivo}. No sé por qué he hecho eso.', '¡Cambio de planes, {objetivo}!'],
   },
   suplica: {
-    fiero: ['Remátame si puedes, {objetivo}.', 'Aún me queda un golpe, {objetivo}.'],
-    prudente: ['Por favor, {objetivo}. Déjame ir.', 'No lo hagas, {objetivo}. Te lo suplico.'],
-    receloso: ['Hazlo ya, {objetivo}. Sabía que lo harías.', 'No te pido nada, {objetivo}. Nunca lo hice.'],
-    frio: ['Me necesitas con vida, {objetivo}. Piénsalo.', 'Una tregua, {objetivo}. Te conviene.'],
-    cordial: ['{objetivo}, por favor. Podemos parar.', 'Ya basta, {objetivo}. Ya basta.'],
-    taimado: ['{objetivo}, podemos llegar a un acuerdo.', 'Espera, {objetivo}. Sé algo que te interesa.'],
-    curioso: ['Espera, {objetivo}. Aún tengo mucho por ver.', '{objetivo}, déjame ver un amanecer más.'],
-    caotico: ['¿Y si lo dejamos en empate, {objetivo}?', '¡{objetivo}! ¡Mira, un pájaro! ¿No?'],
+    fiero: ['Remátame si puedes, {objetivo}.', 'Aún me queda un golpe, {objetivo}.', 'No me rindo, {objetivo}. Nunca.'],
+    prudente: ['Por favor, {objetivo}. Déjame ir.', 'No lo hagas, {objetivo}. Te lo suplico.', 'Para, {objetivo}. Por favor.'],
+    receloso: ['Hazlo ya, {objetivo}. Sabía que lo harías.', 'No te pido nada, {objetivo}. Nunca lo hice.', 'Si me matas, que sea rápido, {objetivo}.'],
+    frio: ['Me necesitas con vida, {objetivo}. Piénsalo.', 'Una tregua, {objetivo}. Te conviene.', 'Tregua, {objetivo}. Lo racional.'],
+    cordial: ['{objetivo}, por favor. Podemos parar.', 'Ya basta, {objetivo}. Ya basta.', 'No quiero seguir, {objetivo}. ¿Paramos?'],
+    taimado: ['{objetivo}, podemos llegar a un acuerdo.', 'Espera, {objetivo}. Sé algo que te interesa.', '{objetivo}, te daré lo que quieras.'],
+    curioso: ['Espera, {objetivo}. Aún tengo mucho por ver.', '{objetivo}, déjame ver un amanecer más.', 'Aún no, {objetivo}. Por favor.'],
+    caotico: ['¿Y si lo dejamos en empate, {objetivo}?', '¡{objetivo}! ¡Mira, un pájaro! ¿No?', '¡{objetivo}! ¿Piedra, papel o tijera?'],
   },
 };
 

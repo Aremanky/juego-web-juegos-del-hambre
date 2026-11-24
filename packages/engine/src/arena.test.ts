@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARCHETYPES, DIFFICULTIES, dayPhase, defaultCharacter, type BotSettings, type Character } from '@ceniza/shared';
+import { ARCHETYPES, DIFFICULTIES, computeDerived, dayPhase, defaultCharacter, type BotSettings, type Character } from '@ceniza/shared';
 import {
   SIM_BUDGET_PER_TICK,
   T,
@@ -47,6 +47,19 @@ function start(actors: ActorInit[], rules: Partial<WorldRules> = {}, seed = 'are
   const users = actors.filter((a) => a.userId).map((a) => a.userId!);
   for (let now = 100; w.phase !== 'en_curso'; now += 100) tick(w, now, users);
   return w;
+}
+
+/** Sin combates, alianzas ni lo encontrado hasta ahora, y con la salud llena: compara solo builds. */
+function strip(w: World) {
+  w.encounters = [];
+  w.alliances = [];
+  w.offers = [];
+  for (const a of w.actors) {
+    a.enc = null;
+    const d = computeDerived(a.build!);
+    Object.assign(a, { inv: [], eq: { w: null, a: null }, busy: null, pursuit: null, stance: 'normal', hp: d.maxHp, energy: d.maxEnergy, water: 100, food: 100 });
+    if (a.mind) a.mind.odds = {};
+  }
 }
 
 function run(w: World, ms: number) {
@@ -183,13 +196,14 @@ describe('IA de los bots (fase 6)', () => {
       const p = positionAt(actorById(w, id)!, w.t);
       return Math.hypot(p.x - w.map.center.x, p.y - w.map.center.y);
     };
-    expect(actorById(w, 'fiero')!.mind!.action).toBe('obelisco');
+    // Va al Obelisco o ya rebusca en su alijo.
+    expect(['obelisco', 'buscar']).toContain(actorById(w, 'fiero')!.mind!.action);
     expect(dist('fiero')).toBeLessThan(dist('prudente'));
   });
 
-  it('huye de quien le supera y acecha a quien cree poder vencer', () => {
+  it('huye de quien le supera y va a por quien cree poder vencer', () => {
     const w = start([human('titan', 'titan'), bot('debil', 'diplomatico', { personality: 'cauteloso', difficulty: 'experto' }, 5), bot('cazador', 'cazador', { personality: 'agresivo', difficulty: 'experto' }, 6), human('presa', 'diplomatico', 7)]);
-    run(w, 61_000); // pasada la carrera al Obelisco
+    w.t += 61_000; // pasada la carrera al Obelisco (sin jugarla: los humanos quietos acabarían cayendo)
     const put = (id: string, x: number, y: number) => {
       const a = actorById(w, id)!;
       a.x = x;
@@ -201,14 +215,19 @@ describe('IA de los bots (fase 6)', () => {
     put('debil', c.x + 3, c.y);
     put('presa', c.x - 20, c.y + 20);
     put('cazador', c.x - 23, c.y + 20);
+    strip(w);
+    // El cazador va armado y su presa no: con eso sí cree ganarle.
+    Object.assign(actorById(w, 'cazador')!, { inv: [{ k: 'cuchillo', n: 1 }], eq: { w: 'cuchillo', a: null } });
     think(w, actorById(w, 'debil')!);
     think(w, actorById(w, 'cazador')!);
     const debil = actorById(w, 'debil')!;
     expect(debil.mind!.action).toBe('huir');
     expect(Math.hypot(debil.mind!.goal!.x - c.x, debil.mind!.goal!.y - c.y)).toBeGreaterThan(6);
     const caz = actorById(w, 'cazador')!;
-    expect(caz.mind!.action).toBe('acechar');
-    expect(Math.hypot(caz.mind!.goal!.x - (c.x - 20), caz.mind!.goal!.y - (c.y + 20))).toBeLessThanOrEqual(3);
+    // A tres casillas ya no acecha: persigue para atacar al alcanzarla (GDD §6, Perseguir).
+    expect(caz.mind!.action).toBe('atacar');
+    expect(caz.mind!.targetId).toBe('presa');
+    expect(caz.pursuit === 'presa' || caz.enc != null).toBe(true);
   });
 
   it('con niebla no reacciona a lo que no ve, y el fácil olvida al minuto', () => {
@@ -256,12 +275,13 @@ describe('IA de los bots (fase 6)', () => {
       const c = w.map.center;
       Object.assign(actorById(w, 'presa')!, { x: c.x, y: c.y, route: null });
       Object.assign(actorById(w, 'cazadora')!, { x: c.x + 3, y: c.y, route: null });
+      strip(w);
       const a = actorById(w, 'cazadora')!;
       think(w, a);
       return a.mind!.action;
     };
-    expect(action('cazador')).toBe('acechar');
-    expect(action('superviviente')).not.toBe('acechar');
+    expect(['acechar', 'atacar']).toContain(action('cazador'));
+    expect(['acechar', 'atacar']).not.toContain(action('superviviente'));
   });
 
   it('el saqueador corre al Obelisco y el superviviente no', () => {

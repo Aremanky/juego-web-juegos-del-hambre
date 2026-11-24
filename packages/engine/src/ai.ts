@@ -1,23 +1,56 @@
 /**
- * IA de los bots y del piloto automático (GDD §13, fase 6). Utility AI: cada bot puntúa las opciones que
- * tiene ahora mismo (0–1 por consideración, combinadas con compensación), suma un poco de inercia a lo
- * que ya hace y el ruido de su dificultad, y elige la mejor. Actúa con las mismas intenciones que un
- * humano (`moveIntent`), que el motor valida igual.
+ * IA de los bots y del piloto automático (GDD §13). Utility AI: cada bot puntúa las opciones que tiene ahora
+ * mismo (0–1 por consideración, combinadas con compensación), suma un poco de inercia a lo que ya hace y el
+ * ruido de su dificultad, y elige la mejor. Actúa con las mismas intenciones que un humano (`moveIntent` y
+ * `actIntent`), que el motor valida igual.
  *
- * Reglas de juego limpio: percibe exactamente lo que vería un humano en su asiento (misma visión por
- * terreno y noche, misma niebla), recuerda solo lo que ha visto y olvida según su dificultad. Las
- * estimaciones de combate usan el motor de combate real con un azar propio, para no tocar el del mundo.
+ * Reglas de juego limpio: percibe exactamente lo que vería un humano en su asiento (la misma `seenBy`, con
+ * niebla, escondidos y visión compartida de su alianza), recuerda solo lo que ha visto y olvida según su
+ * dificultad. Las estimaciones de combate usan el motor de combate real con un azar propio, con el arma, la
+ * protección y la fracción de salud que se ven, y la build pública de los bots (la de un humano se supone).
  *
- * Hoy decide entre ir al Obelisco al empezar, explorar regiones, acechar a quien cree poder vencer, huir
- * de quien le supera, esconderse y esperar. Comer, beber, fabricar, aliarse o atacar llegan con los
- * sistemas de la fase 8, sobre esta misma estructura.
+ * Fase 8: además de ir al Obelisco, explorar, acechar, huir, esconderse y esperar, ataca, bebe, busca,
+ * fabrica, descansa, recoge del suelo, propone alianzas y traiciona. Comer, beber de la mochila, curarse y
+ * equiparse lo hace sin pensarlo como acción (`manage`).
  */
-import { ARCHETYPES, DIFFICULTIES, PERSONALITIES, PLAYSTYLES, Rng, hashString, TERRAIN_KINDS, TERRAIN_RULES, type BotActionKey, type DerivedInput, type DifficultyDef, type DifficultyKey, type PersonalityKey, type PersonalityWeights, type PlaystyleKey } from '@ceniza/shared';
-import { SCENARIOS, type Contender } from './balance.js';
+import {
+  ARCHETYPES,
+  DIFFICULTIES,
+  ITEMS,
+  MAX_ALLIANCE,
+  PERSONALITIES,
+  PLAYSTYLES,
+  RECIPE_KEYS,
+  RECIPES,
+  Rng,
+  TERRAIN_KINDS,
+  TERRAIN_RULES,
+  WEAPONS,
+  computeDerived,
+  countOf,
+  hashString,
+  recipeProblem,
+  slotsOf,
+  type Act,
+  type BotActionKey,
+  type DerivedInput,
+  type DifficultyDef,
+  type DifficultyKey,
+  type ItemKey,
+  type PersonalityKey,
+  type PersonalityWeights,
+  type PlaystyleKey,
+  type RecipeKey,
+  type WeaponDef,
+} from '@ceniza/shared';
+import { createFighter, fight, startCombat } from './combat.js';
+import { reachOf } from './encounter.js';
 import { inBounds, regionAt, tileAt, type Cell } from './map.js';
+import { allianceOf, alliesOf } from './social.js';
+import { armorOf, maxHpOf, maxKgOf, searchKind, statsOf, waterKind, weaponOf } from './survival.js';
 import { T } from './terrain.js';
 import { trySpeak, want } from './speech.js';
-import { IntentError, actorById, moveIntent, positionAt, visionAt, type ActorState, type World, type WorldEvent } from './world.js';
+import { IntentError, actIntent, actorById, moveIntent, positionAt, seenBy, visionAt, type ActorState, type World, type WorldEvent } from './world.js';
 
 export type BotAction = BotActionKey;
 
@@ -28,6 +61,14 @@ export const BOT_ACTION_LABEL: Record<BotAction, string> = {
   huir: 'huye',
   esconderse: 'busca dónde esconderse',
   esperar: 'espera',
+  atacar: 'ataca',
+  beber: 'va a beber',
+  buscar: 'busca recursos',
+  fabricar: 'fabrica',
+  descansar: 'descansa',
+  recoger: 'recoge algo del suelo',
+  aliarse: 'propone una alianza',
+  traicionar: 'traiciona',
 };
 
 export interface BotMind {
@@ -37,8 +78,12 @@ export interface BotMind {
   since: number;
   /** Última posición vista de cada participante (memoria). */
   seen: Record<string, { x: number; y: number; t: number }>;
-  /** Probabilidad estimada de ganar a cada uno, con su hora (caché de 30 s). */
-  odds: Record<string, { p: number; t: number }>;
+  /** Probabilidad estimada de ganar a cada uno, con su hora y lo que se veía al estimar. */
+  odds: Record<string, { p: number; t: number; k?: string }>;
+  /** Agua conocida más cercana (no se mueve: se recuerda). */
+  water?: Cell | null;
+  /** A quién propuso alianza y cuándo (no insiste). */
+  proposed?: Record<string, number>;
 }
 
 interface Option {
@@ -46,9 +91,10 @@ interface Option {
   score: number;
   goal: Cell | null;
   targetId: string | null;
+  act?: Act;
 }
 
-interface Seen {
+export interface Seen {
   o: ActorState;
   pos: { x: number; y: number };
   dist: number;
@@ -58,6 +104,8 @@ const EARLY_MS = 60_000;
 const ODDS_TTL_MS = 30_000;
 const MAX_LEG = 40;
 const ODDS_RUNS: Record<DifficultyKey, number> = { facil: 4, normal: 10, dificil: 20, experto: 30 };
+const ATTACK_RANGE = 6;
+const PROPOSE_AGAIN_MS = 180_000;
 
 /**
  * Simulaciones de combate como mucho por tick entre todos los bots. Al empezar, todos se ven en el anillo
@@ -123,20 +171,19 @@ export function playstyleOf(a: ActorState): PlaystyleKey {
   return a.bot?.playstyle ?? 'equilibrado';
 }
 
-const coverOf = (w: World, x: number, y: number) => TERRAIN_RULES[TERRAIN_KINDS[tileAt(w.map, x, y)] ?? 'pradera'].cover;
+const tileKind = (w: World, x: number, y: number) => TERRAIN_KINDS[tileAt(w.map, x, y)] ?? 'pradera';
+const coverOf = (w: World, x: number, y: number) => TERRAIN_RULES[tileKind(w, x, y)].cover;
 const walkable = (w: World, x: number, y: number) => inBounds(w.map, x, y) && tileAt(w.map, x, y) !== T.AGUA && tileAt(w.map, x, y) !== T.CUMBRE;
 
-/** Lo que vería un humano en su asiento: con niebla, solo lo que cae dentro de su visión (GDD §7.4). */
+/** Lo que vería un humano en su asiento (GDD §7.4): la misma regla que su vista, aliados incluidos. */
 export function perceive(w: World, a: ActorState): Seen[] {
   const me = positionAt(a, w.t);
-  const fog = w.rules.visibility === 'niebla';
-  const r = visionAt(w, a, me);
+  const ids = seenBy(w, a);
   const out: Seen[] = [];
   for (const o of w.actors) {
-    if (o === a || !o.alive) continue;
+    if (o === a || !o.alive || !ids.has(o.id)) continue;
     const pos = positionAt(o, w.t);
-    const dist = Math.hypot(pos.x - me.x, pos.y - me.y);
-    if (!fog || dist <= r) out.push({ o, pos, dist });
+    out.push({ o, pos, dist: Math.hypot(pos.x - me.x, pos.y - me.y) });
   }
   return out;
 }
@@ -146,54 +193,67 @@ const PRESUMED = ARCHETYPES.find((x) => x.key === 'equilibrado')!;
 /**
  * Lo que se sabe de la build de otro participante (GDD §7.4: nada que no percibiría un humano). La de un
  * bot es pública, porque cualquiera la ve y la edita en el lobby. La de un humano es secreta, así que se
- * supone la media (Equilibrado) con su distrito, que sí se ve. Afinarla al verle pelear llega con el
- * combate de la fase 8. Puede faltar en bots de partidas guardadas por la 0.5.
+ * supone la media (Equilibrado) con su distrito, que sí se ve. Puede faltar en bots de partidas de la 0.5.
  */
 export function knownBuild(o: ActorState): DerivedInput | undefined {
   if (o.kind === 'bot') return o.build;
   return { attributes: PRESUMED.attributes, abilities: PRESUMED.abilities, trait: PRESUMED.trait, defect: null, district: o.district };
 }
 
-/** Probabilidad de ganar a `o`: simulaciones con el motor de combate real, más el error de su dificultad. */
+/** Lo visible que cambia una estimación: su arma y protección, la del otro y las fracciones de salud. */
+function oddsKey(a: ActorState, o: ActorState): string {
+  const hp = (x: ActorState) => Math.round((x.hp / maxHpOf(x)) * 5);
+  return `${weaponOf(a).key}:${armorOf(a)?.key ?? '-'}:${hp(a)}|${weaponOf(o).key}:${armorOf(o)?.key ?? '-'}:${hp(o)}`;
+}
+
+/**
+ * Probabilidad de ganar a `o`: combates simulados con el motor real, con el equipo y la salud que se ven
+ * (la del otro, como fracción sobre su build conocida), más el error de su dificultad.
+ */
 export function estimateOdds(w: World, a: ActorState, o: ActorState, diff: DifficultyDef): number {
   const mind = a.mind!;
   const cached = mind.odds[o.id];
+  const key = oddsKey(a, o);
   // Caducidad escalonada por pareja: si todas caducasen a la vez, el servidor tendría picos.
   const ttl = ODDS_TTL_MS + (hashString(a.id + ':' + o.id) % 15_000);
-  if (cached && w.t - cached.t < ttl) return cached.p;
+  if (cached && w.t - cached.t < ttl && (cached.k === undefined || cached.k === key)) return cached.p;
   let p = 0.5;
   const theirs = knownBuild(o);
   if (a.build && theirs) {
-    const key = difficultyOf(a);
-    const runs = ODDS_RUNS[key];
+    const level = difficultyOf(a);
+    const runs = ODDS_RUNS[level];
     if (w.sims && runs > w.sims.left) {
       // Sin presupuesto en este tick: vale la estimación anterior (o la neutra) durante un momento.
       aiStats.provisional++;
       const prev = cached ? cached.p : 0.5;
-      mind.odds[o.id] = { p: prev, t: w.t - ttl + PROVISIONAL_TTL_MS };
+      mind.odds[o.id] = { p: prev, t: w.t - ttl + PROVISIONAL_TTL_MS, k: key };
       return prev;
     }
     if (w.sims) {
       w.sims.left -= runs;
       w.sims.used += runs;
     }
-    const terrainAware = key === 'experto' || key === 'dificil';
+    const terrainAware = level === 'experto' || level === 'dificil';
     const there = positionAt(o, w.t);
-    const covered = coverOf(w, Math.round(there.x), Math.round(there.y)) >= 6;
-    const scenario = SCENARIOS.find((s) => s.key === (terrainAware && covered ? 'emboscada' : 'abierto')) ?? SCENARIOS[0];
-    const me: Contender = { key: a.id, name: a.name, build: a.build };
-    const them: Contender = { key: o.id, name: o.name, build: theirs };
+    const ox = Math.round(there.x);
+    const oy = Math.round(there.y);
+    const theirMax = computeDerived(theirs).maxHp;
+    const theirHp = Math.max(1, (o.hp / maxHpOf(o)) * theirMax);
+    const mine = { id: a.id, name: a.name, build: a.build, weapon: weaponOf(a), armor: armorOf(a), hp: a.hp, energy: a.energy, terrain: tileKind(w, ox, oy) };
+    const them = { id: o.id, name: o.name, build: theirs, weapon: weaponOf(o), armor: armorOf(o), hp: theirHp, terrain: tileKind(w, ox, oy) };
+    // Los listos cuentan con emboscar si el otro no le ve (o con que le embosquen en la espesura).
+    const ambush = terrainAware && !seenBy(w, o).has(a.id) ? 0 : null;
+    const distance = mine.weapon.range === 'lejos' ? 'lejos' : coverOf(w, ox, oy) >= 6 ? 'cerca' : 'lejos';
     const rng = new Rng(`probabilidades:${w.seed}:${a.id}:${o.id}:${Math.floor(w.t / ODDS_TTL_MS)}`);
     let points = 0;
     for (let i = 0; i < runs; i++) {
-      const swap = i % 2 === 1;
-      const r = swap ? scenario.run(them, me, rng) : scenario.run(me, them, rng);
-      if (r === null) points += 0.5;
-      else if ((r === 0) !== swap) points += 1;
+      const c = fight(startCombat(createFighter(mine), createFighter(them), { distance, surprise: ambush }, rng), rng, [{ fleeAt: 0.2 }, { fleeAt: 0.2 }]);
+      if (c.winner === 0) points += 1;
+      else if (c.winner === null) points += 0.5;
     }
     p = clamp01(points / runs + gaussian(rng) * diff.combatEstimateNoise);
   }
-  mind.odds[o.id] = { p, t: w.t };
+  mind.odds[o.id] = { p, t: w.t, k: key };
   return p;
 }
 
@@ -233,6 +293,22 @@ function nearestCover(w: World, me: Cell, radius = 10): Cell | null {
   return best;
 }
 
+/** Agua más cercana desde la que beber (se recuerda: el agua no se mueve). */
+function nearestWater(w: World, me: Cell, mind: BotMind, radius = 32): Cell | null {
+  if (mind.water && Math.hypot(mind.water.x - me.x, mind.water.y - me.y) <= 45) return mind.water;
+  for (let r = 1; r <= radius; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = me.x + dx;
+        const y = me.y + dy;
+        if (walkable(w, x, y) && waterKind(w, x, y)) return (mind.water = { x, y });
+      }
+    }
+  }
+  return null;
+}
+
 /** A dónde huir: lejos de la amenaza, prefiriendo casillas con cobertura. */
 function fleeGoal(w: World, me: Cell, threat: { x: number; y: number }): Cell | null {
   const away = Math.atan2(me.y - threat.y, me.x - threat.x);
@@ -253,46 +329,263 @@ function fleeGoal(w: World, me: Cell, threat: { x: number; y: number }): Cell | 
   return best;
 }
 
-function scoreOptions(w: World, a: ActorState, _mind: BotMind, pers: PersonalityWeights, diff: DifficultyDef, me: Cell, seen: Seen[], protectedMode: boolean): Option[] {
-  const opts: Option[] = [];
-  const vision = Math.max(1, visionAt(w, a, me));
-  const night = !!w.night;
-  const here = coverOf(w, me.x, me.y);
-  const startAt = w.rules.presentationMs + w.rules.countdownMs;
+// ------------------------------------------------------------------ valor de las cosas
+const weaponScore = (a: ActorState, k: ItemKey | null): number => {
+  if (!k) return 0;
+  const d = ITEMS[k];
+  if (!d.weapon) return 0;
+  const wpn: WeaponDef = WEAPONS[d.weapon];
+  const st = statsOf(a);
+  if (d.ammo && !countOf(a.inv, d.ammo as ItemKey)) return 0;
+  const penalty = wpn.minPotencia && (a.build?.attributes.potencia ?? 5) < wpn.minPotencia ? 0.8 : 1;
+  return wpn.base * (wpn.range === 'lejos' ? st.rangedMult * st.rangedAccuracy * 1.4 : st.meleeMult) * penalty;
+};
 
-  // Amenaza y presa a la vista.
-  let threat: { s: Seen; v: number } | null = null;
-  let prey: { s: Seen; v: number; p: number } | null = null;
+const armorScore = (k: ItemKey | null): number => {
+  if (!k) return 0;
+  const d = ITEMS[k];
+  if (!d.armor) return 0;
+  return d.armor === 'escudo' ? 0.12 : ({ chaqueta: 0.1, chaleco: 0.18, armadura: 0.22 } as Record<string, number>)[d.armor] ?? 0;
+};
+
+const isFood = (k: ItemKey) => ITEMS[k].kind === 'comida' && k !== 'bayasOscuras';
+/** Terrenos donde buscar da comida (bayas, raíces, pescado, raciones). */
+const FOOD_TERRAIN = new Set(['pradera', 'bosque', 'denso', 'orilla', 'rio', 'pantano', 'ruinas', 'poblado']);
+const isDrink = (k: ItemKey) => ITEMS[k].kind === 'agua';
+
+/** Lo que vale para él un objeto ahora mismo (0–1), según lo que lleva y sus necesidades. */
+function itemValue(a: ActorState, k: ItemKey, need: { hunger: number; thirst: number; hurt: number }): number {
+  const d = ITEMS[k];
+  if (d.weapon) return weaponScore(a, k) > weaponScore(a, a.eq.w) * 1.1 + 1 ? 0.7 : 0.05;
+  if (d.armor) return armorScore(k) > armorScore(a.eq.a) ? 0.5 : 0.05;
+  if (k === 'mochila') return countOf(a.inv, 'mochila') ? 0 : 0.5;
+  if (k === 'flechas') return countOf(a.inv, 'arco') ? 0.5 : 0.08;
+  if (isFood(k)) return 0.2 + need.hunger * 0.6;
+  if (isDrink(k)) return 0.25 + need.thirst * 0.6;
+  if (d.kind === 'medicina') return 0.3 + need.hurt * 0.5;
+  if (d.kind === 'herramienta') return countOf(a.inv, k) ? 0 : 0.3;
+  return 0.12;
+}
+
+/** La receta que más le conviene fabricar ahora (o nada). */
+function bestRecipe(a: ActorState, need: { hunger: number; thirst: number; hurt: number }): { key: RecipeKey; value: number } | null {
+  let best: { key: RecipeKey; value: number } | null = null;
+  const ing = a.build?.attributes.ingenio ?? 5;
+  const kg = maxKgOf(a);
+  const cur = weaponScore(a, a.eq.w);
+  for (const key of RECIPE_KEYS) {
+    const r = RECIPES[key];
+    if (recipeProblem(r, a.inv, ing, kg)) continue;
+    const out = ITEMS[r.out];
+    let v = 0;
+    if (out.weapon) {
+      if (out.ammo === 'flechas' && !countOf(a.inv, 'flechas')) continue;
+      const sim = { ...a, inv: [...a.inv, { k: r.out, n: 1 }], eq: { ...a.eq } } as ActorState;
+      const gain = weaponScore(sim, r.out) - cur;
+      v = gain > 2 ? 0.35 + gain / 30 : 0;
+    } else if (key === 'flechas') v = countOf(a.inv, 'arco') && countOf(a.inv, 'flechas') < 6 ? 0.6 : 0;
+    else if (key === 'vendas') v = countOf(a.inv, 'vendas') + countOf(a.inv, 'botiquin') === 0 ? 0.3 + (a.fx.sangrado ? 0.4 : 0) : 0;
+    else if (key === 'unguento') v = need.hurt > 0.3 ? 0.45 : 0;
+    else if (key === 'asar') v = need.hunger > 0.15 ? 0.5 : 0.15;
+    else if (key === 'hervir' || key === 'potabilizar') v = need.thirst > 0.15 ? 0.55 : 0.2;
+    else if (key === 'cuerda') v = countOf(a.inv, 'cuerda') ? 0 : 0.28;
+    else if (key === 'escudo') v = a.eq.a ? 0 : 0.35;
+    else if (key === 'veneno') v = a.eq.w && !countOf(a.inv, 'veneno') ? 0.25 : 0;
+    if (v > 0 && (!best || v > best.value)) best = { key, value: Math.min(1, v) };
+  }
+  return best;
+}
+
+/**
+ * Lo que hace sin pensarlo como una acción: empuñar lo mejor que lleva, ponerse la mejor protección, comer y
+ * beber de la mochila cuando lo necesita y curarse si sangra, está envenenado o muy herido y nadie le amenaza.
+ * Devuelve true si se ha puesto a curarse (eso lleva unos segundos).
+ */
+function manage(w: World, a: ActorState, danger: number, ev: WorldEvent[]): boolean {
+  const act = (x: Act) => {
+    try {
+      ev.push(...actIntent(w, a.id, x));
+      return true;
+    } catch (e) {
+      if (!(e instanceof IntentError)) throw e;
+      return false;
+    }
+  };
+  let bestW: ItemKey | null = a.eq.w;
+  for (const s of a.inv) if (weaponScore(a, s.k) > weaponScore(a, bestW) + 0.5) bestW = s.k;
+  if (bestW && bestW !== a.eq.w) act({ type: 'equipar', item: bestW });
+  if (a.eq.w && !weaponScore(a, a.eq.w)) act({ type: 'equipar', item: a.eq.w }); // sin munición: lo guarda
+  let bestA: ItemKey | null = a.eq.a;
+  for (const s of a.inv) if (armorScore(s.k) > armorScore(bestA)) bestA = s.k;
+  if (bestA && bestA !== a.eq.a) act({ type: 'equipar', item: bestA });
+  if (a.food < 40) {
+    const f = [...a.inv].filter((s) => isFood(s.k)).sort((x, y) => (ITEMS[y.k].food ?? 0) - (ITEMS[x.k].food ?? 0))[0];
+    const k = f?.k ?? (a.food < 8 && countOf(a.inv, 'bayasOscuras') ? 'bayasOscuras' : null);
+    if (k && !(k === 'pescado' && countOf(a.inv, 'encendedor') + countOf(a.inv, 'pedernal') > 0 && a.food > 20)) act({ type: 'usar', item: k });
+  }
+  if (a.water < 40) {
+    const order: ItemKey[] = ['aguaPotable', 'cantimplora', ...(a.water < 20 && !countOf(a.inv, 'pastillas') ? (['aguaTurbia'] as ItemKey[]) : [])];
+    const k = order.find((x) => countOf(a.inv, x) > 0);
+    if (k) act({ type: 'usar', item: k });
+  }
+  // Con el inventario lleno, tira lo que menos le sirve (repetido, sin uso) para poder seguir buscando.
+  if (a.inv.length >= slotsOf(a.inv)) {
+    const need = { hunger: clamp01((60 - a.food) / 50), thirst: clamp01((65 - a.water) / 55), hurt: 1 - a.hp / maxHpOf(a) };
+    let worst: { k: ItemKey; v: number } | null = null;
+    for (const s of a.inv) {
+      if (s.k === a.eq.w || s.k === a.eq.a) continue;
+      const v = itemValue(a, s.k, need) - (a.inv.filter((x) => x.k === s.k).length > 1 ? 0.3 : 0);
+      if (!worst || v < worst.v) worst = { k: s.k, v };
+    }
+    if (worst) act({ type: 'tirar', item: worst.k, n: 99 });
+  }
+  if (a.poison === 0 && a.eq.w && countOf(a.inv, 'veneno') && PERSONALITIES[personalityOf(a)].weights.aggression > 0.5) act({ type: 'usar', item: 'veneno' });
+  if (danger > 0.25 || a.busy) return !!a.busy;
+  const hp = a.hp / maxHpOf(a);
+  const pick = (...ks: ItemKey[]) => ks.find((k) => countOf(a.inv, k) > 0) ?? null;
+  const med =
+    (a.fx.sangrado ? pick('vendas', 'botiquin') : null) ??
+    (a.fx.envenenado ? pick('antidoto', 'botiquin') : null) ??
+    (hp < 0.45 ? pick('botiquin', 'unguento', 'analgesico', 'vendas') : null) ??
+    (a.energy < 10 ? pick('estimulante') : null);
+  return med ? act({ type: 'usar', item: med }) && !!a.busy : false;
+}
+
+interface Assessment {
+  threat: { s: Seen; v: number } | null;
+  prey: { s: Seen; v: number; p: number } | null;
+  danger: number;
+}
+
+/** Amenazas y presas a la vista (los aliados no cuentan). */
+function assess(w: World, a: ActorState, seen: Seen[], diff: DifficultyDef, vision: number): Assessment {
+  const allies = new Set(alliesOf(w, a));
+  let threat: Assessment['threat'] = null;
+  let prey: Assessment['prey'] = null;
   // Solo cuentan los cuatro más cercanos que estén a tiro: en modo visible se ve a todos, pero quien
   // está al otro lado del mapa no cambia nada ahora (y así no se simulan combates de más).
-  const near4 = seen.filter((s) => s.dist <= vision * 1.5).sort((x, y) => x.dist - y.dist).slice(0, 4);
+  const near4 = seen.filter((s) => !allies.has(s.o.id) && s.dist <= vision * 1.5).sort((x, y) => x.dist - y.dist).slice(0, 4);
+  // Al final hay que pelear: cuantos menos quedan, menos ventaja hace falta para atacar.
+  const alive = w.actors.filter((x) => x.alive).length;
+  const p0 = alive <= 3 ? 0.4 : alive <= 6 ? 0.48 : 0.55;
   for (const s of near4) {
     const p = estimateOdds(w, a, s.o, diff);
     const near = clamp01(1 - s.dist / (vision * 1.5));
     // Solo amenaza quien probablemente le gana; a quien cree vencer no le teme. Curvas: un 25 % de
-    // ventaja ya es una presa clara, y un 30 % de desventaja, una amenaza clara.
+    // ventaja ya es una presa clara (un 55 % aún no basta), y un 30 % de desventaja, una amenaza clara.
     const t = clamp01((0.55 - p) / 0.3) * near;
     if (!threat || t > threat.v) threat = { s, v: t };
-    const pr = clamp01((p - 0.5) / 0.25) * near;
+    const pr = clamp01((p - p0) / 0.25) * near;
     if (!prey || pr > prey.v) prey = { s, v: pr, p };
   }
-  const danger = threat ? threat.v : 0;
+  return { threat, prey, danger: threat ? threat.v : 0 };
+}
+
+function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityWeights, diff: DifficultyDef, me: Cell, seen: Seen[], z: Assessment, protectedMode: boolean): Option[] {
+  const opts: Option[] = [];
+  const night = !!w.night;
+  const here = coverOf(w, me.x, me.y);
+  const startAt = w.rules.presentationMs + w.rules.countdownMs;
+  const { threat, prey, danger } = z;
+  const st = statsOf(a);
+  const need = { hunger: clamp01((60 - a.food) / 50), thirst: clamp01((65 - a.water) / 55), hurt: 1 - a.hp / st.maxHp };
+  const tired = 1 - a.energy / st.maxEnergy;
+  const human = a.kind === 'human';
+  const alive = w.actors.filter((x) => x.alive).length;
 
   if (threat && threat.v > 0.05) {
     const goal = fleeGoal(w, me, threat.s.pos);
     if (goal) opts.push({ action: 'huir', score: combine([threat.v * 1.6, 0.35 + pers.caution * 0.65]), goal, targetId: threat.s.o.id });
   }
-  if (!protectedMode) {
-    if (w.t - startAt < EARLY_MS) {
-      const early = 1 - (w.t - startAt) / EARLY_MS;
-      const goal = nearestWalkable(w, w.map.center.x + w.rng.int(-2, 2), w.map.center.y + w.rng.int(-2, 2));
-      if (goal) opts.push({ action: 'obelisco', score: combine([pers.aggression * 0.55 + pers.greed * 0.55, 1 - pers.caution * 0.75, early]) * 0.95, goal, targetId: null });
+  // Beber: aquí mismo si hay agua al lado; si no, ir al agua conocida más cercana.
+  if (need.thirst > 0 && a.water < 95) {
+    if (waterKind(w, me.x, me.y)) opts.push({ action: 'beber', score: combine([need.thirst * 1.5 + 0.1, 1 - danger]), goal: null, targetId: null, act: { type: 'beber' } });
+    else if (need.thirst > 0.35 && !a.inv.some((s) => isDrink(s.k))) {
+      const goal = nearestWater(w, me, mind);
+      if (goal) opts.push({ action: 'beber', score: combine([need.thirst * 1.35, 1 - danger]) * 0.95, goal, targetId: null });
     }
+  }
+  // Descansar si está cansado o herido y nadie le amenaza.
+  const restNeed = Math.max(tired * 1.1, need.hurt * 1.2);
+  if (restNeed > 0.3 && danger < 0.15) {
+    opts.push({ action: 'descansar', score: combine([restNeed, 1 - danger, here >= 5 ? 1 : 0.6, a.water > 15 && a.food > 15 ? 1 : 0.25]) * (protectedMode ? 1.2 : 0.9), goal: null, targetId: null, act: { type: 'postura', stance: 'descansar' } });
+  }
+  if (!protectedMode) {
+    const inventoryFull = a.inv.length >= slotsOf(a.inv);
+    const early = clamp01(1 - (w.t - startAt) / EARLY_MS);
+    if (w.cache > 0 && (early > 0 || pers.greed > 0.6)) {
+      const goal = nearestWalkable(w, w.map.center.x + w.rng.int(-2, 2), w.map.center.y + w.rng.int(-2, 2));
+      const greed = combine([pers.aggression * 0.55 + pers.greed * 0.55, 1 - pers.caution * 0.75, Math.max(early, 0.35)]) * 0.95;
+      if (goal && Math.hypot(goal.x - me.x, goal.y - me.y) > 3) opts.push({ action: 'obelisco', score: greed, goal, targetId: null });
+    }
+    // Buscar aquí (alijo, lugar o terreno) o ir a una zona sin rebuscar.
+    if (!inventoryFull) {
+      const sk = searchKind(w, me.x, me.y);
+      const armed = weaponOf(a) !== WEAPONS.punos;
+      // Sin nada que comer y con hambre, buscar comida pasa a ser urgente.
+      const starving = !a.inv.some((s) => isFood(s.k)) ? need.hunger * 1.1 : 0;
+      const want8 = clamp01(Math.max(starving, (armed ? 0.05 : 0.45) + need.hunger * 0.4 + need.thirst * 0.25 + (a.inv.length < 4 ? 0.2 : 0) + pers.greed * 0.2));
+      if (sk === 'alijo') opts.push({ action: 'buscar', score: combine([0.6 + pers.greed * 0.4, 1 - danger * 0.6]), goal: null, targetId: null, act: { type: 'buscar' } });
+      // Al empezar no se rebusca en el anillo: o se corre al Obelisco o se aleja uno de él.
+      else if ((sk === 'lugar' || sk === 'terreno') && a.energy >= 8) opts.push({ action: 'buscar', score: combine([want8, 1 - danger]) * (sk === 'lugar' ? 1.1 : 0.78) * (1 - early * 0.8), goal: null, targetId: null, act: { type: 'buscar' } });
+      else if (want8 > 0.3) {
+        // Una zona sin rebuscar en alguna dirección; con hambre, una donde haya comida.
+        const ang0 = w.rng.next() * Math.PI * 2;
+        for (let k = 0; k < 8; k++) {
+          const ang = ang0 + (k * Math.PI) / 4;
+          const goal = nearestWalkable(w, me.x + Math.cos(ang) * 8, me.y + Math.sin(ang) * 8, 3);
+          if (!goal || searchKind(w, goal.x, goal.y) !== 'terreno' || (starving > 0.3 && !FOOD_TERRAIN.has(tileKind(w, goal.x, goal.y)))) continue;
+          opts.push({ action: 'buscar', score: combine([want8, 1 - danger]) * (starving > 0.3 ? 0.7 : 0.55) * (1 - early * 0.8), goal, targetId: null });
+          break;
+        }
+      }
+    }
+    // Fabricar lo que más le conviene si está tranquilo.
+    const craft = danger < 0.2 ? bestRecipe(a, need) : null;
+    if (craft) opts.push({ action: 'fabricar', score: combine([craft.value, 1 - danger, 0.4 + (a.build?.attributes.ingenio ?? 5) / 10]), goal: null, targetId: null, act: { type: 'fabricar', recipe: craft.key } });
+    // Recoger lo que vale la pena del suelo (a la vista).
+    if (!inventoryFull) {
+      const r = visionAt(w, a, me);
+      let best: { id: number; x: number; y: number; v: number } | null = null;
+      for (const d of w.drops) {
+        const dd = Math.hypot(d.x - me.x, d.y - me.y);
+        if (dd > Math.min(r, 14)) continue;
+        const v = itemValue(a, d.k, need) - dd / 40;
+        if (!best || v > best.v) best = { id: d.id, x: d.x, y: d.y, v };
+      }
+      if (best && best.v > 0.1) {
+        const adjacent = Math.hypot(best.x - me.x, best.y - me.y) <= 1.5;
+        opts.push({ action: 'recoger', score: combine([best.v + 0.15, 1 - danger]) * 0.95, goal: adjacent ? null : { x: best.x, y: best.y }, targetId: null, act: adjacent ? { type: 'recoger', drop: best.id } : undefined });
+      }
+    }
+    // Atacar a una presa cercana (persigue y ataca al alcanzarla); acecharla si está lejos.
     if (prey && prey.v > 0.05) {
       const t = prey.s.pos;
-      const ang = Math.atan2(me.y - t.y, me.x - t.x);
-      const goal = nearestWalkable(w, t.x + Math.cos(ang) * 2, t.y + Math.sin(ang) * 2, 2);
-      if (goal) opts.push({ action: 'acechar', score: combine([prey.v * 1.4, 0.25 + pers.aggression * 0.75, 1 - danger]), goal, targetId: prey.s.o.id });
+      const ready = combine([prey.v * 1.3, 0.1 + pers.aggression * 0.9, 1 - danger, a.energy > 15 ? 1 : 0.3, 1 - need.hurt * 0.8]);
+      if (prey.v > 0.15 && prey.s.dist <= Math.max(ATTACK_RANGE, reachOf(a))) opts.push({ action: 'atacar', score: ready * 1.05, goal: null, targetId: prey.s.o.id, act: { type: 'atacar', target: prey.s.o.id } });
+      else {
+        const ang = Math.atan2(me.y - t.y, me.x - t.x);
+        const goal = nearestWalkable(w, t.x + Math.cos(ang) * 2, t.y + Math.sin(ang) * 2, 2);
+        if (goal) opts.push({ action: 'acechar', score: ready, goal, targetId: prey.s.o.id });
+      }
+    }
+    // Al final (quedan 6 o menos, o pasados 20 min) los que no son pacíficos rastrean: van a donde vieron a alguien por última
+    // vez o, si no recuerdan a nadie, hacia el Obelisco, que es donde acaba todo el mundo.
+    if (!prey && (alive <= 6 || w.t - startAt > 20 * 60_000) && pers.aggression >= 0.3 && danger < 0.2) {
+      const allies = new Set(alliesOf(w, a));
+      let last: { x: number; y: number; t: number } | null = null;
+      for (const [id, m] of Object.entries(mind.seen)) if (!allies.has(id) && (!last || m.t > last.t)) last = m;
+      const goal = last ? nearestWalkable(w, last.x, last.y, 3) : nearestWalkable(w, w.map.center.x, w.map.center.y, 4);
+      if (goal && Math.hypot(goal.x - me.x, goal.y - me.y) > 3) opts.push({ action: 'acechar', score: combine([0.35 + pers.aggression * 0.5, 1 - need.hurt, 1 - danger]) * 0.75, goal, targetId: null });
+    }
+    // Ayudar a un aliado que pelea cerca: atacar a su rival.
+    for (const id of alliesOf(w, a)) {
+      const ally = actorById(w, id)!;
+      if (ally.enc == null) continue;
+      const foe = w.encounters.find((e) => e.id === ally.enc)?.sides.find((s) => !s.includes(ally.id))?.[0];
+      const fo = foe ? actorById(w, foe) : null;
+      const p = positionAt(ally, w.t);
+      if (fo && Math.hypot(p.x - me.x, p.y - me.y) <= 8) opts.push({ action: 'atacar', score: combine([0.5 + pers.loyalty * 0.5, 0.3 + pers.aggression * 0.5, 1 - need.hurt]), goal: null, targetId: fo.id, act: { type: 'atacar', target: fo.id } });
     }
     const unexplored = w.map.pois.filter((p) => !(a.explored & (1 << p.id)));
     if (unexplored.length) {
@@ -304,11 +597,41 @@ function scoreOptions(w: World, a: ActorState, _mind: BotMind, pers: Personality
       const goal = nearestWalkable(w, me.x + w.rng.int(-12, 12), me.y + w.rng.int(-12, 12));
       if (goal) opts.push({ action: 'explorar', score: combine([0.2 + pers.curiosity * 0.4, 1 - danger]) * 0.5, goal, targetId: null });
     }
+    // Alianzas y traiciones: solo los bots (el piloto de un humano no toma decisiones sociales por él).
+    if (!human) {
+      const mine = allianceOf(w, a);
+      const pending = w.offers.some((o) => o.from === a.id);
+      if (!pending && alive > 3 && (mine?.members.length ?? 1) < MAX_ALLIANCE) {
+        mind.proposed ??= {};
+        let cand: { s: Seen; v: number } | null = null;
+        for (const s of seen) {
+          if (s.dist > 12 || allianceOf(w, s.o) || w.t - (mind.proposed[s.o.id] ?? -Infinity) < PROPOSE_AGAIN_MS) continue;
+          if (w.betrayals.some((b) => b.by === s.o.id && b.victim === a.id)) continue;
+          const odds = mind.odds[s.o.id]?.p ?? 0.5;
+          if (odds < 0.3 || odds > 0.8) continue;
+          const v = s.o.rep / 100 - s.dist / 40 - (w.betrayals.some((b) => b.by === s.o.id) ? 0.3 : 0);
+          if (!cand || v > cand.v) cand = { s, v };
+        }
+        if (cand) opts.push({ action: 'aliarse', score: combine([0.1 + pers.sociability * 0.75, cand.v + 0.35, 1 - danger]) * 0.6, goal: null, targetId: cand.s.o.id, act: { type: 'aliarse', target: cand.s.o.id } });
+      }
+      const lateness = alive <= 3 ? 1 : alive <= 5 ? 0.45 : 0.08;
+      for (const id of alliesOf(w, a)) {
+        const ally = actorById(w, id)!;
+        const p = positionAt(ally, w.t);
+        const d = Math.hypot(p.x - me.x, p.y - me.y);
+        if (d > ATTACK_RANGE || ally.enc != null) continue;
+        const odds = estimateOdds(w, a, ally, diff);
+        const s = combine([clamp01((odds - 0.55) / 0.3), 1 - pers.loyalty, lateness, 0.3 + pers.aggression * 0.7]) * 0.85;
+        if (s > 0.05) opts.push({ action: 'traicionar', score: s, goal: null, targetId: id, act: { type: 'atacar', target: id } });
+      }
+    }
   }
   if (here < 5) {
     const goal = nearestCover(w, me);
-    const need = (protectedMode ? 0.8 : 0.15) + (night ? 0.25 : 0) + (seen.length ? 0.2 : 0);
-    if (goal) opts.push({ action: 'esconderse', score: combine([need, 0.3 + pers.caution * 0.7]), goal, targetId: null });
+    const need2 = (protectedMode ? 0.8 : 0.15) + (night ? 0.25 : 0) + (seen.length ? 0.2 : 0);
+    if (goal) opts.push({ action: 'esconderse', score: combine([need2, 0.3 + pers.caution * 0.7]), goal, targetId: null });
+  } else if (!a.route && a.stance !== 'esconder' && (protectedMode || danger > 0.1 || night)) {
+    opts.push({ action: 'esconderse', score: combine([(protectedMode ? 0.8 : 0.3) + danger * 0.5, 0.3 + pers.caution * 0.7]), goal: null, targetId: null, act: { type: 'postura', stance: 'esconder' } });
   }
   opts.push({ action: 'esperar', score: 0.1 + (here >= 5 ? pers.caution * 0.3 + (protectedMode ? 0.5 : 0) : 0), goal: null, targetId: null });
   // El estilo de juego modula los pesos: el cazador acecha más, el superviviente se esconde más…
@@ -327,26 +650,48 @@ function leg(w: World, me: Cell, goal: Cell): Cell | null {
 
 /**
  * Un ciclo de decisión. Lo llama el motor cuando le toca pensar (según su dificultad). Devuelve lo que
- * dice el bot en este ciclo, si dice algo: acechar o huir de alguien nuevo puede arrancarle una frase.
+ * dice el bot en este ciclo, si dice algo: acechar, atacar o huir de alguien nuevo puede arrancarle una frase.
  */
 export function think(w: World, a: ActorState): WorldEvent[] {
   const before = a.mind ? { action: a.mind.action, targetId: a.mind.targetId } : null;
-  decide(w, a);
+  const ev: WorldEvent[] = [];
+  decide(w, a, ev);
   const m = a.mind!;
   if (m.targetId && (before?.action !== m.action || before?.targetId !== m.targetId)) {
-    if (m.action === 'acechar') want(w, a, 'acecho', m.targetId);
+    if (m.action === 'acechar' || m.action === 'atacar') want(w, a, 'acecho', m.targetId);
     else if (m.action === 'huir') want(w, a, 'huida', m.targetId);
   }
-  const said = trySpeak(w, a);
-  return said ? [said] : [];
+  const said = a.alive ? trySpeak(w, a) : null;
+  if (said) ev.push(said);
+  return ev;
+}
+
+/** Ya está haciendo lo que pide la opción (no hace falta repetir la orden). */
+function already(a: ActorState, o: Option): boolean {
+  const x = o.act;
+  if (!x) return false;
+  switch (x.type) {
+    case 'atacar':
+      return a.pursuit === x.target || a.enc != null;
+    case 'buscar':
+    case 'beber':
+    case 'fabricar':
+      return !!a.busy;
+    case 'postura':
+      return a.stance === x.stance || a.busy?.kind === 'esconderse';
+    default:
+      return false;
+  }
 }
 
 /** Elige qué hacer y da la orden (la misma intención que daría un humano). */
-function decide(w: World, a: ActorState): void {
+function decide(w: World, a: ActorState, ev: WorldEvent[]): void {
   const diff = DIFFICULTIES[difficultyOf(a)];
   const pers = PERSONALITIES[personalityOf(a)].weights;
   const mind = (a.mind ??= { action: 'esperar', goal: null, targetId: null, since: w.t, seen: {}, odds: {} });
   a.nextThinkAt = w.t + diff.thinkIntervalMs + w.rng.int(0, 250);
+  // En combate decide su política de combate, ronda a ronda (encounter.ts).
+  if (a.enc != null) return;
   const pos = positionAt(a, w.t);
   const me = { x: Math.round(pos.x), y: Math.round(pos.y) };
 
@@ -355,14 +700,22 @@ function decide(w: World, a: ActorState): void {
   for (const id of Object.keys(mind.seen)) {
     if (w.t - mind.seen[id].t > diff.memoryMs || !actorById(w, id)?.alive) delete mind.seen[id];
   }
+  const vision = Math.max(1, visionAt(w, a, me));
+  const z = assess(w, a, seen, diff, vision);
+  // Si está ocupado (buscando, fabricando, bebiendo…) sigue, salvo que le amenacen de verdad.
+  if (a.busy) {
+    if (z.danger < 0.15) return;
+    a.busy = null;
+  }
+  if (manage(w, a, z.danger, ev)) return;
 
-  const options = scoreOptions(w, a, mind, pers, diff, me, seen, a.control === 'protegido');
+  const options = scoreOptions(w, a, mind, pers, diff, me, seen, z, a.control === 'protegido');
   let best: (Option & { s: number }) | null = null;
   for (const o of options) {
     if (o.score <= 0) continue;
     // Ruido de la dificultad (y del azar de la personalidad) y un poco de inercia para no dudar.
     let s = o.score + gaussian(w.rng) * diff.decisionNoise * (0.6 + pers.randomness * 0.8) * 0.5;
-    if (o.action === mind.action) s += 0.05;
+    if (o.action === mind.action && o.targetId === mind.targetId) s += 0.05;
     if (!best || s > best.s) best = { ...o, s };
   }
   if (!best) return;
@@ -372,6 +725,19 @@ function decide(w: World, a: ActorState): void {
   mind.action = best.action;
   mind.targetId = best.targetId;
   mind.goal = best.goal;
+
+  if (best.act) {
+    if (already(a, best)) return;
+    try {
+      ev.push(...actIntent(w, a.id, best.act));
+      if (best.act.type === 'aliarse') (mind.proposed ??= {})[best.act.target] = w.t;
+    } catch (e) {
+      if (!(e instanceof IntentError)) throw e;
+      if (best.act.type === 'aliarse') (mind.proposed ??= {})[best.act.target] = w.t;
+      mind.goal = null;
+    }
+    return;
+  }
   if (!best.goal) return;
 
   // Solo se da una orden nueva si cambia el plan, el destino se ha movido o ya llegó.
