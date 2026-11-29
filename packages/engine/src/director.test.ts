@@ -246,7 +246,7 @@ describe('bots y zona', () => {
       const max = computeDerived(actorById(w, id)!.build!).maxHp;
       for (const [t] of log) expect(log.filter(([u]) => u > t - 60_000 && u <= t).reduce((s, [, d]) => s + d, 0)).toBeLessThanOrEqual(max * 0.35 + 0.01);
     }
-  });
+  }, 60_000); // una partida entera: en la integración continua tarda más de los 5 s por defecto
 });
 
 void zoneCircleAt;

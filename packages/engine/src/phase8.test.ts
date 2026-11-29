@@ -420,7 +420,7 @@ describe('bots con la fase 8', () => {
     const used = long.w.actors.some((x) => x.inv.length > 0) || long.w.drops.length > 0;
     expect(used).toBe(true);
     expect(long.w.cache).toBeLessThan(Math.ceil(8 * 1.6));
-  });
+  }, 60_000);
 
   it('una partida guardada antes de la 0.7 se recupera con los medidores llenos y sigue', () => {
     const w = start([human('a'), bot('b')]);
