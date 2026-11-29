@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import type { ActorView, LobbyState, MatchEventDTO, MatchFrame, MatchSnapshot } from '@ceniza/shared';
-import { routeEndTime } from '@ceniza/engine';
+import { forceEvent, routeEndTime } from '@ceniza/engine';
 import { matchEvents, matchParticipants, matches } from '../src/db/schema';
 import { api, character, connect, register, resetDatabase, sleep, startServer, type Client, type TestServer, type TestUser } from './helpers';
 
@@ -250,6 +250,24 @@ describe('partida en tiempo real', () => {
     G.socket.on('chat:message', (msg: { body: string; alliance?: boolean }) => got.push(msg));
     expect((await H.emit('chat:send', { channel: 'room', body: 'Vamos al río' })).ok).toBe(true);
     await MG.wait(() => got.some((x) => x.body === 'Vamos al río' && x.alliance === true));
+  });
+
+  it('fase 9: la etapa y la zona viajan en los fotogramas; los eventos llegan a todos y el Silencio calla la sala', async () => {
+    const w = world();
+    expect(w.zone).not.toBeNull();
+    expect(MH.snap?.zone).toBeTruthy();
+    expect(MH.snap?.stage).toBeTruthy();
+    // Se lanza como lo haría el Director y se reparte igual que lo de un tick.
+    const ev = forceEvent(w, 'silencio');
+    expect(ev.some((e) => e.type === 'evento')).toBe(true);
+    (srv.ctx.roomManager.get(roomId)!.match as unknown as { after(e: typeof ev): void }).after(ev);
+    await MG.wait((m) => m.events.some((e) => e.kind === 'evento' && /Silencio/.test(e.text)), 4000);
+    await MH.wait((m) => m.events.some((e) => e.kind === 'evento'));
+    w.silentUntil = w.t + 60_000;
+    const res = await H.emit('chat:send', { channel: 'room', body: '¿Hola?' });
+    expect(res.ok).toBe(false);
+    w.silentUntil = 0;
+    w.events = [];
   });
 
   it('abandonar: la partida termina con ganador, la sala queda terminada y todo queda registrado', async () => {
