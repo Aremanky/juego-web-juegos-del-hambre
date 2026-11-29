@@ -46,8 +46,11 @@ import {
 import { createFighter, fight, startCombat } from './combat.js';
 import { reachOf } from './encounter.js';
 import { inBounds, regionAt, tileAt, type Cell } from './map.js';
-import { allianceOf, alliesOf } from './social.js';
-import { frozen, sheltered, zoneCircle, zoneGoal } from './director.js';
+import { allianceOf, alliesOf, pactBetween } from './social.js';
+import { frozen, raining, sheltered, zoneCircle, zoneGoal } from './director.js';
+import { fireNear, torchLit, trapMax } from './arena.js';
+import { costFor, marketNear } from './favor.js';
+import { FIRE_TOOLS } from '@ceniza/shared';
 import { armorOf, maxHpOf, maxKgOf, searchKind, statsOf, waterKind, weaponOf } from './survival.js';
 import { T } from './terrain.js';
 import { trySpeak, want } from './speech.js';
@@ -72,6 +75,13 @@ export const BOT_ACTION_LABEL: Record<BotAction, string> = {
   traicionar: 'traiciona',
   zona: 'vuelve a la zona segura',
   evento: 'va a por lo que anuncian los Arquitectos',
+  fuego: 'enciende un fuego',
+  trampa: 'pone una trampa',
+  robar: 'intenta robar',
+  mecenas: 'va al mercado negro',
+  mision: 'cumple una misión',
+  pactar: 'propone un pacto',
+  rescatar: 'va a liberar a un aliado',
 };
 
 export interface BotMind {
@@ -371,14 +381,14 @@ function itemValue(a: ActorState, k: ItemKey, need: { hunger: number; thirst: nu
 }
 
 /** La receta que más le conviene fabricar ahora (o nada). */
-function bestRecipe(a: ActorState, need: { hunger: number; thirst: number; hurt: number }): { key: RecipeKey; value: number } | null {
+function bestRecipe(a: ActorState, need: { hunger: number; thirst: number; hurt: number }, nearFire = false): { key: RecipeKey; value: number } | null {
   let best: { key: RecipeKey; value: number } | null = null;
   const ing = a.build?.attributes.ingenio ?? 5;
   const kg = maxKgOf(a);
   const cur = weaponScore(a, a.eq.w);
   for (const key of RECIPE_KEYS) {
     const r = RECIPES[key];
-    if (recipeProblem(r, a.inv, ing, kg)) continue;
+    if (recipeProblem(r, a.inv, ing, kg, nearFire)) continue;
     const out = ITEMS[r.out];
     let v = 0;
     if (out.weapon) {
@@ -389,7 +399,11 @@ function bestRecipe(a: ActorState, need: { hunger: number; thirst: number; hurt:
     } else if (key === 'flechas') v = countOf(a.inv, 'arco') && countOf(a.inv, 'flechas') < 6 ? 0.6 : 0;
     else if (key === 'vendas') v = countOf(a.inv, 'vendas') + countOf(a.inv, 'botiquin') === 0 ? 0.3 + (a.fx.sangrado ? 0.4 : 0) : 0;
     else if (key === 'unguento') v = need.hurt > 0.3 ? 0.45 : 0;
-    else if (key === 'asar') v = need.hunger > 0.15 ? 0.5 : 0.15;
+    else if (key === 'asar' || key === 'asarCarne') v = need.hunger > 0.15 ? 0.5 : 0.15;
+    else if (key === 'trampaLazo' || key === 'trampaPinchos') v = countOf(a.inv, 'trampaLazo') + countOf(a.inv, 'trampaPinchos') === 0 ? 0.22 : 0;
+    else if (key === 'antorcha') v = countOf(a.inv, 'antorcha') ? 0 : 0.2;
+    else if (key === 'refugio') v = countOf(a.inv, 'refugio') ? 0 : 0.25;
+    else if (key === 'explosivo') v = countOf(a.inv, 'explosivo') ? 0 : 0.3;
     else if (key === 'hervir' || key === 'potabilizar') v = need.thirst > 0.15 ? 0.55 : 0.2;
     else if (key === 'cuerda') v = countOf(a.inv, 'cuerda') ? 0 : 0.28;
     else if (key === 'escudo') v = a.eq.a ? 0 : 0.35;
@@ -443,6 +457,17 @@ function manage(w: World, a: ActorState, danger: number, ev: WorldEvent[]): bool
     if (worst) act({ type: 'tirar', item: worst.k, n: 99 });
   }
   if (a.poison === 0 && a.eq.w && countOf(a.inv, 'veneno') && PERSONALITIES[personalityOf(a)].weights.aggression > 0.5) act({ type: 'usar', item: 'veneno' });
+  // Antorcha: encendida de noche si no se esconde; apagada de día o para esconderse.
+  if (countOf(a.inv, 'antorcha')) {
+    const want = !!w.night && a.stance !== 'esconder' && (danger < 0.3 || (a.fx.frio ?? 0) > w.t);
+    if (want !== torchLit(a)) act({ type: 'usar', item: 'antorcha' });
+  }
+  // Mecenas (solo los bots: el favor de un humano es suyo): lo que más le falta, si le llega el favor.
+  if (a.kind === 'bot' && !w.props.some((p) => p.kind === 'dron' && p.owner === a.id)) {
+    const k = sponsorWish(a);
+    const cost = k ? costFor(a, k) : null;
+    if (k && cost !== null && (a.favor ?? 0) >= cost) act({ type: 'mecenas', item: k });
+  }
   if (danger > 0.25 || a.busy) return !!a.busy;
   const hp = a.hp / maxHpOf(a);
   const pick = (...ks: ItemKey[]) => ks.find((k) => countOf(a.inv, k) > 0) ?? null;
@@ -452,6 +477,18 @@ function manage(w: World, a: ActorState, danger: number, ev: WorldEvent[]): bool
     (hp < 0.45 ? pick('botiquin', 'unguento', 'analgesico', 'vendas') : null) ??
     (a.energy < 10 ? pick('estimulante') : null);
   return med ? act({ type: 'usar', item: med }) && !!a.busy : false;
+}
+
+/** Lo que más le conviene pedir (o comprar): medicina si está mal, agua o comida si no tiene, un arma si va a puños. */
+function sponsorWish(a: ActorState): ItemKey | null {
+  const hp = a.hp / maxHpOf(a);
+  const has = (...ks: ItemKey[]) => ks.some((k) => countOf(a.inv, k) > 0);
+  if (hp < 0.45 && !has('botiquin', 'vendas', 'unguento')) return (a.favor ?? 0) >= (costFor(a, 'botiquin') ?? 99) ? 'botiquin' : 'vendas';
+  if (a.water < 35 && !a.inv.some((s) => isDrink(s.k))) return 'aguaPotable';
+  if (a.food < 30 && !a.inv.some((s) => isFood(s.k))) return 'racion';
+  if (weaponOf(a) === WEAPONS.punos) return 'cuchillo';
+  if ((a.favor ?? 0) >= 60 && !has('arco')) return 'arco';
+  return null;
 }
 
 interface Assessment {
@@ -543,8 +580,9 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
         }
       }
     }
-    // Fabricar lo que más le conviene si está tranquilo.
-    const craft = danger < 0.2 ? bestRecipe(a, need) : null;
+    // Fabricar lo que más le conviene si está tranquilo (cocinar y hervir, con un fuego al lado).
+    const fireHere = !!fireNear(w, me.x, me.y);
+    const craft = danger < 0.2 ? bestRecipe(a, need, fireHere) : null;
     if (craft) opts.push({ action: 'fabricar', score: combine([craft.value, 1 - danger, 0.4 + (a.build?.attributes.ingenio ?? 5) / 10]), goal: null, targetId: null, act: { type: 'fabricar', recipe: craft.key } });
     // Recoger lo que vale la pena del suelo (a la vista).
     if (!inventoryFull) {
@@ -627,6 +665,57 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
         const s = combine([clamp01((odds - 0.55) / 0.3), 1 - pers.loyalty, lateness, 0.3 + pers.aggression * 0.7]) * 0.85;
         if (s > 0.05) opts.push({ action: 'traicionar', score: s, goal: null, targetId: id, act: { type: 'atacar', target: id } });
       }
+      // Pacto de no agresión con quien le da miedo (los sociables).
+      if (threat && threat.v > 0.25 && threat.s.dist <= 10 && pers.sociability > 0.35 && !pactBetween(w, a.id, threat.s.o.id) && !pending) {
+        mind.proposed ??= {};
+        if (w.t - (mind.proposed['pacto:' + threat.s.o.id] ?? -Infinity) >= PROPOSE_AGAIN_MS) opts.push({ action: 'pactar', score: combine([threat.v, 0.3 + pers.sociability * 0.6, 1 - pers.aggression * 0.5]) * 0.75, goal: null, targetId: threat.s.o.id, act: { type: 'pacto', target: threat.s.o.id, min: 10 } });
+      }
+    }
+    // Fase 8 completa: fuego, trampas, robo, explosivos y bengalas.
+    const cold = (a.fx.frio ?? 0) > w.t;
+    const rawFood = countOf(a.inv, 'pescado') + countOf(a.inv, 'carneCruda') > 0 && countOf(a.inv, 'madera') > 1;
+    if ((night || cold || (rawFood && need.hunger > 0.2)) && !fireHere && !raining(w) && danger < 0.2 && countOf(a.inv, 'madera') && countOf(a.inv, 'yesca') && FIRE_TOOLS.some((k) => countOf(a.inv, k) > 0)) {
+      opts.push({ action: 'fuego', score: combine([cold ? 0.9 : rawFood ? 0.55 : 0.4, 1 - danger, 1 - pers.caution * 0.4]), goal: null, targetId: null, act: { type: 'fuego' } });
+    }
+    const trap = countOf(a.inv, 'trampaPinchos') ? 'trampaPinchos' : countOf(a.inv, 'trampaLazo') ? 'trampaLazo' : null;
+    if (trap && danger < 0.15 && w.props.filter((p) => p.kind === 'trampa' && p.owner === a.id).length < trapMax(a) && (here >= 5 || tileKind(w, me.x, me.y) === 'camino') && Math.hypot(me.x - w.map.center.x, me.y - w.map.center.y) > 6) {
+      opts.push({ action: 'trampa', score: combine([0.35 + pers.caution * 0.2 + pers.aggression * 0.2, 1 - danger]) * 0.7, goal: null, targetId: null, act: { type: 'trampa', item: trap } });
+    }
+    if (!human && !inventoryFullNow(a) && a.energy >= 12 && danger < 0.3 && (a.build?.attributes.sigilo ?? 5) >= 6) {
+      const allies = new Set(alliesOf(w, a));
+      const mark = seen.find((s) => s.dist <= 1.5 && !allies.has(s.o.id) && s.o.enc == null && (s.o.busy || s.o.stance === 'descansar') && s.o.inv.length > 0);
+      if (mark) opts.push({ action: 'robar', score: combine([0.3 + pers.greed * 0.45, 1 - pers.loyalty * 0.3, 1 - danger]) * 0.65, goal: null, targetId: mark.o.id, act: { type: 'robar', target: mark.o.id } });
+    }
+    const foe = prey?.s ?? threat?.s;
+    if (countOf(a.inv, 'explosivo') && foe && foe.dist <= 6 && foe.dist >= 2.8 && pers.aggression >= 0.45) {
+      opts.push({ action: 'atacar', score: combine([0.5 + pers.aggression * 0.4, Math.max(prey?.v ?? 0, threat?.v ?? 0) + 0.3]) * 0.85, goal: null, targetId: foe.o.id, act: { type: 'lanzar', item: 'explosivo', x: Math.round(foe.pos.x), y: Math.round(foe.pos.y) } });
+    }
+    if (countOf(a.inv, 'bengala') && night && !seen.length && pers.aggression >= 0.5) {
+      let last: { x: number; y: number; t: number } | null = null;
+      for (const m of Object.values(mind.seen)) if (Math.hypot(m.x - me.x, m.y - me.y) <= 14 && (!last || m.t > last.t)) last = m;
+      if (last) opts.push({ action: 'acechar', score: 0.4, goal: null, targetId: null, act: { type: 'lanzar', item: 'bengala', x: Math.round(last.x), y: Math.round(last.y) } });
+    }
+    // Fase 9 completa: misiones, mercado negro y aliados atrapados.
+    if (a.mission && !a.mission.done) {
+      const d = Math.hypot(a.mission.x - me.x, a.mission.y - me.y);
+      if (d > 1) opts.push({ action: 'mision', score: combine([0.55 + pers.greed * 0.3, 1 - danger]) * 0.85, goal: { x: a.mission.x, y: a.mission.y }, targetId: null });
+    }
+    const market = w.events.find((e) => e.key === 'mercado' && e.phase === 'activo' && e.x !== undefined);
+    if (market && a.kind === 'bot') {
+      const k = sponsorWish(a);
+      const cost = k ? costFor(a, k, true) : null;
+      if (k && cost !== null && (a.favor ?? 0) >= cost) {
+        if (marketNear(w, a)) opts.push({ action: 'mecenas', score: 0.8, goal: null, targetId: null, act: { type: 'comprar', item: k } });
+        else if (Math.hypot(market.x! - me.x, market.y! - me.y) <= 35) opts.push({ action: 'mecenas', score: combine([0.45 + pers.greed * 0.3, 1 - danger]) * 0.8, goal: { x: market.x!, y: market.y! }, targetId: null });
+      }
+    }
+    for (const id of alliesOf(w, a)) {
+      const ally = actorById(w, id)!;
+      if (!((ally.fx.atrapado ?? 0) > w.t)) continue;
+      const p = positionAt(ally, w.t);
+      const d = Math.hypot(p.x - me.x, p.y - me.y);
+      if (d > 25) continue;
+      opts.push({ action: 'rescatar', score: combine([0.55 + pers.loyalty * 0.4, 1 - danger]), goal: d > 1.4 ? { x: Math.round(p.x), y: Math.round(p.y) } : null, targetId: id, act: d <= 1.4 ? { type: 'liberar', target: id } : undefined });
     }
   }
   // Fase 9: la zona segura manda; los rayos y el fuego se esquivan; lo que anuncian los Arquitectos atrae.
@@ -655,6 +744,16 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
       }
     }
   }
+  // Bestias: huye si no va armado y sano (si lo está, se defiende solo al tenerlas al lado).
+  if (!hazard) {
+    const strong = weaponOf(a) !== WEAPONS.punos && a.hp / st.maxHp > 0.6 && pers.aggression > 0.45;
+    for (const b of w.props) if (b.kind === 'bestia' && !strong && Math.hypot(b.x - me.x, b.y - me.y) <= 5) hazard = { x: b.x, y: b.y };
+  }
+  // Campo de minas y sector sellado: salir de ahí.
+  const minefield = w.events.find((e) => e.key === 'minas' && e.phase === 'activo' && e.x !== undefined && Math.hypot(me.x - e.x, me.y - e.y!) <= (e.r ?? 0) + 0.5);
+  const sealed = w.events.find((e) => e.key === 'sellado' && e.phase === 'activo' && e.rect && me.x >= e.rect[0] && me.x <= e.rect[2] && me.y >= e.rect[1] && me.y <= e.rect[3]);
+  if (!hazard && minefield) hazard = { x: minefield.x!, y: minefield.y! };
+  if (!hazard && sealed) hazard = { x: sealed.x!, y: sealed.y! };
   if (hazard) {
     const goal = fleeGoal(w, me, hazard);
     if (goal) opts.push({ action: 'huir', score: 0.97, goal, targetId: null });
@@ -682,6 +781,15 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
     for (const o of opts) {
       if (!o.goal || o.action === 'zona') continue;
       if (Math.hypot(o.goal.x - zGoal.x, o.goal.y - zGoal.y) > zGoal.r) o.score *= o.action === 'huir' ? 0.6 : 0.3;
+    }
+  }
+  // Nada de meterse en un campo de minas o en un sector sellado.
+  for (const e of w.events) {
+    if (e.phase !== 'activo' || (e.key !== 'minas' && e.key !== 'sellado')) continue;
+    for (const o of opts) {
+      if (!o.goal || o.action === 'huir') continue;
+      const inside = e.key === 'minas' ? Math.hypot(o.goal.x - e.x!, o.goal.y - e.y!) <= (e.r ?? 0) + 0.5 : !!e.rect && o.goal.x >= e.rect[0] && o.goal.x <= e.rect[2] && o.goal.y >= e.rect[1] && o.goal.y <= e.rect[3];
+      if (inside) o.score *= 0.2;
     }
   }
   // El estilo de juego modula los pesos: el cazador acecha más, el superviviente se esconde más…
@@ -716,6 +824,27 @@ export function think(w: World, a: ActorState): WorldEvent[] {
   return ev;
 }
 
+const inventoryFullNow = (a: ActorState) => a.inv.length >= slotsOf(a.inv);
+
+/** Si un bot (o un piloto) acepta un pacto: los sociables y los que temen a quien propone, salvo traidores. */
+export function acceptsPact(w: World, a: ActorState, from: ActorState): boolean {
+  if (a.kind === 'human' && (a.strategy?.alliance ?? 'evaluar') !== 'evaluar') return a.strategy?.alliance === 'aceptar';
+  const pers = PERSONALITIES[personalityOf(a)].weights;
+  const odds = a.mind?.odds[from.id]?.p ?? 0.5;
+  let score = 0.3 + pers.sociability * 0.35 + (from.rep - 50) / 120 + (odds < 0.5 ? 0.25 : -0.1) - pers.aggression * 0.25;
+  if (w.betrayals.some((b) => b.by === from.id)) score -= 0.35;
+  if (w.actors.filter((x) => x.alive).length <= 3) score -= 0.4;
+  score += (w.rng.next() - 0.5) * 0.25;
+  return score >= 0.5;
+}
+
+/** Un trueque le conviene si lo que recibe le vale más que lo que da. */
+export function acceptsTrade(a: ActorState, give: ItemKey, get: ItemKey): boolean {
+  const need = { hunger: clamp01((60 - a.food) / 50), thirst: clamp01((65 - a.water) / 55), hurt: 1 - a.hp / maxHpOf(a) };
+  if (get === a.eq.w || get === a.eq.a) return false;
+  return itemValue(a, give, need) > itemValue(a, get, need) + 0.05;
+}
+
 /** Ya está haciendo lo que pide la opción (no hace falta repetir la orden). */
 function already(a: ActorState, o: Option): boolean {
   const x = o.act;
@@ -726,6 +855,10 @@ function already(a: ActorState, o: Option): boolean {
     case 'buscar':
     case 'beber':
     case 'fabricar':
+    case 'fuego':
+    case 'trampa':
+    case 'robar':
+    case 'liberar':
       return !!a.busy;
     case 'postura':
       return a.stance === x.stance || a.busy?.kind === 'esconderse';
@@ -785,9 +918,11 @@ function decide(w: World, a: ActorState, ev: WorldEvent[]): void {
     try {
       ev.push(...actIntent(w, a.id, best.act));
       if (best.act.type === 'aliarse') (mind.proposed ??= {})[best.act.target] = w.t;
+      if (best.act.type === 'pacto') (mind.proposed ??= {})['pacto:' + best.act.target] = w.t;
     } catch (e) {
       if (!(e instanceof IntentError)) throw e;
       if (best.act.type === 'aliarse') (mind.proposed ??= {})[best.act.target] = w.t;
+      if (best.act.type === 'pacto') (mind.proposed ??= {})['pacto:' + best.act.target] = w.t;
       mind.goal = null;
     }
     return;

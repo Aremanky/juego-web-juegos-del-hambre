@@ -164,21 +164,29 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
       const u = socket.data.user;
       if (channel === 'room') {
         const rt = room();
+        const ephemeral = (extra: { alliance?: boolean; spectators?: boolean }) => ({
+          id: `${extra.spectators ? 'espectadores' : 'alianza'}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+          channel: 'room' as const,
+          roomId: rt.id,
+          user: { id: u.id, displayName: u.displayName, photo: u.defaultPhotoId ? { id: u.defaultPhotoId, v: u.defaultPhotoV } : null },
+          body,
+          createdAt: new Date().toISOString(),
+          ...extra,
+        });
+        // Chat de espectadores (GDD §10): los caídos y quien solo mira hablan entre ellos; los vivos no lo leen.
+        const spectators = rt.status === 'in_game' ? (rt.match?.spectatorSockets(u.id) ?? null) : null;
+        if (spectators) {
+          const msg = ephemeral({ spectators: true });
+          for (const s of spectators) io.to(s).emit('chat:message', msg);
+          return undefined;
+        }
         if (rt.status === 'in_game' && rt.match?.silenced()) throw invalidState('Silencio de los Arquitectos: nadie puede hablar durante unos minutos.');
         if (rt.status === 'in_game' && rt.config.matchChat !== 'todos') {
           if (rt.config.matchChat === 'desactivado') throw invalidState('El chat está desactivado durante la partida.');
           // Chat de alianza (GDD §10): solo lo reciben sus miembros, y no se guarda en el historial de la sala.
           const targets = rt.match?.allianceSockets(u.id) ?? null;
           if (!targets) throw invalidState('Durante la partida solo se habla dentro de una alianza, y aún no estás en ninguna.');
-          const msg = {
-            id: `alianza-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-            channel: 'room' as const,
-            roomId: rt.id,
-            user: { id: u.id, displayName: u.displayName, photo: u.defaultPhotoId ? { id: u.defaultPhotoId, v: u.defaultPhotoV } : null },
-            body,
-            createdAt: new Date().toISOString(),
-            alliance: true,
-          };
+          const msg = ephemeral({ alliance: true });
           for (const s of targets) io.to(s).emit('chat:message', msg);
           return undefined;
         }

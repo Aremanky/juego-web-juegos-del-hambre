@@ -85,6 +85,28 @@ import {
   type ZonePlan,
 } from './director.js';
 import { onElimination, speechTriggers, victoryLine, type TalkState } from './speech.js';
+import {
+  arenaMap,
+  arenaSecond,
+  arenaStep,
+  emptyArena,
+  fireNear,
+  inFlare,
+  isFlooded,
+  propsFor,
+  shelterAt,
+  smokeAt,
+  startFire,
+  startShelter,
+  startTrap,
+  throwItem,
+  torchLit,
+  trapMax,
+  type Prop,
+} from './arena.js';
+import { assignObjectives, buyMarket, gainFavor, marketNear, missionView, missionsStep, objectiveView, objectivesStep, requestSponsor, type Objective } from './favor.js';
+import { emptySocial, pactsStep, proposePact, proposeTrade, relationsFor, shareInfo, startFree, startSteal, type Pact, type Relation } from './social.js';
+import type { MissionDTO } from '@ceniza/shared';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
 import { buildRoute, nextStop, routeEnd, routeEndTime, routeGlimpse, routePosition, truncateAfterCurrent, type Route } from './route.js';
@@ -196,6 +218,14 @@ export interface ActorState {
   /** Anti-acampada: dónde se paró y desde cuándo no se aleja 4 casillas. */
   campAt?: { x: number; y: number };
   campSince?: number;
+  /** Fase 8 completa: antorcha encendida y cuándo puede volver a golpear a una bestia. */
+  torch?: boolean;
+  beastHitAt?: number;
+  /** Fase 9 completa: favor del público, objetivo secreto, misión de un evento y último combate. */
+  favor: number;
+  obj?: Objective | null;
+  mission?: MissionDTO | null;
+  lastCombatAt?: number;
 }
 
 export interface WorldRules {
@@ -216,6 +246,8 @@ export interface WorldRules {
   events?: 'baja' | 'media' | 'alta' | 'caos';
   startingKit?: 'ninguno' | 'basico';
   allianceMax?: number;
+  /** Si los dos últimos son del mismo distrito, ganan juntos (GDD §2). */
+  districtVictory?: boolean;
 }
 
 export interface PauseState {
@@ -289,6 +321,20 @@ export interface World {
   /** El Ojo de los Arquitectos (todos ven a todos) y el Silencio, hasta cuándo. */
   revealUntil: number;
   silentUntil: number;
+  /** Fase 8 y 9 completas: lo que hay sobre la arena, capas de terreno, pactos, historial y favor. */
+  props: Prop[];
+  propSeq: number;
+  flood: number[];
+  rubble: number[];
+  overlayVer: number;
+  truceUntil: number;
+  nightUntil: number;
+  pacts: Pact[];
+  pactSeq: number;
+  relations: Relation[];
+  firstBlood: boolean;
+  /** Victoria de distrito: el compañero que gana con el ganador. */
+  coWinnerId: string | null;
 }
 
 export type WorldEvent =
@@ -296,8 +342,10 @@ export type WorldEvent =
   | { type: 'eliminado'; actorId: string; cause: EliminationCause; place: number; killerId?: string | null }
   | { type: 'etapa'; stage: MatchStage; zone: boolean }
   | { type: 'zona'; phase: 'aviso' | 'cierre'; stage: number; stages: number; at: number }
-  | { type: 'evento'; key: EventKey; phase: 'aviso' | 'inicio' | 'fin'; id: number; at?: number; x?: number; y?: number; r?: number; winnerId?: string; prize?: string }
-  | { type: 'fin'; winnerId: string | null }
+  | { type: 'evento'; key: EventKey; phase: 'aviso' | 'inicio' | 'fin'; id: number; at?: number; x?: number; y?: number; r?: number; winnerId?: string; prize?: string; who?: string[]; info?: string }
+  | { type: 'fin'; winnerId: string | null; coWinnerId?: string | null }
+  | { type: 'explosion'; x: number; y: number; by: string | null }
+  | { type: 'pacto'; a: string; b: string; result: 'firmado' | 'roto' | 'cumplido'; min?: number }
   | { type: 'pausa'; reason: 'votacion' | 'reinicio' }
   | { type: 'reanudada' }
   | { type: 'votacion'; result: 'abierta' | 'aprobada' | 'rechazada' | 'caducada'; byName: string }
@@ -314,7 +362,7 @@ export type WorldEvent =
   | { type: 'traicion'; by: string; victim: string }
   | { type: 'alianza'; members: string[]; actorId: string; result: 'formada' | 'entra' | 'abandona' | 'deshecha' }
   | { type: 'oferta'; offer: Offer }
-  | { type: 'respuesta'; from: string; to: string; yes: boolean };
+  | { type: 'respuesta'; from: string; to: string; yes: boolean; kind?: Offer['kind'] };
 
 export class IntentError extends Error {}
 
@@ -366,6 +414,7 @@ export function createWorld(opts: { seed: string; mapSize: number; actors: Actor
       control: a.kind === 'bot' ? 'piloto' : 'jugador',
       offlineSince: null,
       nextThinkAt: startAt + rng.int(300, 2500),
+      favor: 0,
     } as unknown as ActorState;
   });
   for (const a of actors) initSurvival(a);
@@ -385,9 +434,16 @@ export function createWorld(opts: { seed: string; mapSize: number; actors: Actor
     winnerId: null,
     ...emptyPhase8(map, actors.length),
     ...emptyPhase9(opts.seed, map, opts.rules),
+    ...emptyRest(),
   };
   giveStartingKit(w);
+  assignObjectives(w);
   return w;
+}
+
+/** Lo que completa las fases 8 y 9 (0.8.1): arena, pactos, historial y favor. */
+function emptyRest() {
+  return { ...emptyArena(), ...emptySocial(), firstBlood: false, coWinnerId: null as string | null };
 }
 
 /** Lo que la fase 8 añade al mundo (también para partidas guardadas antes de la 0.7). */
@@ -429,11 +485,12 @@ export function visionAt(w: World, a: ActorState, p: { x: number; y: number }): 
   const day = a.visionBy?.[tile] ?? a.vision;
   const carries = (k: ItemKey) => !!a.inv?.some((s) => s.k === k);
   // Gafas nocturnas: de noche casi como de día. Prismáticos: +20 % de día. Niebla espesa y eclipse la recortan.
+  // Una antorcha encendida alumbra: de noche se ve la mitad más (sin pasar de lo que se ve de día).
   const ev = eventVision(w);
   if (w.night) {
     if (carries('gafas')) return day * 0.9 * ev;
-    if (a.visionNight) return (a.visionNight[tile] ?? a.vision * 0.6) * ev;
-    return day * 0.6 * ev;
+    const base = a.visionNight ? (a.visionNight[tile] ?? a.vision * 0.6) : day * 0.6;
+    return (torchLit(a) ? Math.min(day, base * 1.5) : base) * ev;
   }
   return (carries('prismaticos') ? day * 1.2 : day) * ev;
 }
@@ -441,14 +498,15 @@ export function visionAt(w: World, a: ActorState, p: { x: number; y: number }): 
 const coverAt = (w: World, p: { x: number; y: number }) => {
   const x = Math.min(w.map.size - 1, Math.max(0, Math.round(p.x)));
   const y = Math.min(w.map.size - 1, Math.max(0, Math.round(p.y)));
-  // La ceniza de un incendio no tapa nada.
-  if (isAsh(w, x, y)) return 0;
-  return TERRAIN_RULES[TERRAIN_KINDS[tileAt(w.map, x, y)] ?? 'pradera'].cover;
+  // La ceniza de un incendio y el agua de una inundación no tapan nada; un refugio, sí.
+  if (isAsh(w, x, y) || isFlooded(w, x, y)) return 0;
+  const cover = TERRAIN_RULES[TERRAIN_KINDS[tileAt(w.map, x, y)] ?? 'pradera'].cover;
+  return w.props?.length && shelterAt(w, x, y) ? Math.max(cover, HIDE_COVER) : cover;
 };
 
 /** Escondido de verdad: en postura de esconderse, quieto y con cobertura (o Camuflaje). */
 export function isHidden(w: World, a: ActorState, p = positionAt(a, w.t)): boolean {
-  if (a.stance !== 'esconder' || isMoving(w, a)) return false;
+  if (a.stance !== 'esconder' || isMoving(w, a) || torchLit(a)) return false;
   return coverAt(w, p) >= HIDE_COVER || (a.build?.abilities ?? []).includes('camuflaje' as never);
 }
 
@@ -482,12 +540,25 @@ export function seenBy(w: World, a: ActorState): Set<string> {
   const fog = (w.rules.visibility === 'niebla' || eventFog(w)) && w.phase === 'en_curso';
   const pos = observers.map((o) => positionAt(o, w.t));
   const radius = observers.map((o, i) => visionAt(w, o, pos[i]));
+  // Humo: tapa a quien está dentro (y quien está dentro solo ve de muy cerca). Bengala: lo de dentro lo ve todo el mundo.
+  const smoky = w.props?.some((p) => p.kind === 'humo');
+  const flares = w.props?.some((p) => p.kind === 'bengala');
+  const obsSmoke = smoky ? pos.map((p) => smokeAt(w, p)) : [];
   for (const o of w.actors) {
     if (o === a || !o.alive || out.has(o.id)) continue;
     const p = positionAt(o, w.t);
+    if (flares && w.phase === 'en_curso' && inFlare(w, p)) {
+      out.add(o.id);
+      continue;
+    }
     const hidden = w.phase === 'en_curso' && isHidden(w, o, p);
+    const tSmoke = smoky ? smokeAt(w, p) : undefined;
+    // Una antorcha de noche se ve desde mucho más lejos.
+    const lit = fog && !!w.night && torchLit(o);
     for (let i = 0; i < observers.length; i++) {
-      let r = fog ? radius[i] : Infinity;
+      let r = fog ? radius[i] * (lit ? 1.8 : 1) : Infinity;
+      if (smoky && (tSmoke || obsSmoke[i]) && tSmoke !== obsSmoke[i]) r = Math.min(r, 1.6);
+      else if (smoky && tSmoke && obsSmoke[i]) r = Math.min(r, 2.5);
       if (hidden) r = Math.max(1.5, Math.min(r, radius[i]) * spotFactor(w, observers[i], o, p));
       if (Math.hypot(p.x - pos[i].x, p.y - pos[i].y) <= r) {
         out.add(o.id);
@@ -533,7 +604,7 @@ export function tick(w: World, now: number, eligible: string[]): WorldEvent[] {
     ev.push({ type: 'fase', phase: w.phase });
   }
   if (w.phase !== 'en_curso') return ev;
-  const night = dayPhase(w.t, dayCycle(w)).night;
+  const night = dayPhase(w.t, dayCycle(w)).night || (w.nightUntil ?? 0) > w.t;
   if (night !== !!w.night) {
     w.night = night;
     ev.push({ type: night ? 'anochece' : 'amanece' });
@@ -541,9 +612,16 @@ export function tick(w: World, now: number, eligible: string[]): WorldEvent[] {
   beginTickBudget(w);
   try {
     pursuitStep(w, ev);
+    if (w.phase === 'en_curso') arenaStep(w, ev);
     if (w.phase === 'en_curso') encountersStep(w, ev);
     if (w.phase === 'en_curso' && w.tick % 10 === 0) survivalStep(w, ev);
     if (w.phase === 'en_curso' && w.tick % 10 === 0) directorStep(w, ev);
+    if (w.phase === 'en_curso' && w.tick % 10 === 0) {
+      arenaSecond(w, ev);
+      pactsStep(w, ev);
+      objectivesStep(w, ev);
+      missionsStep(w, ev);
+    }
     if (w.phase === 'en_curso') busyStep(w, ev);
     if (w.phase === 'en_curso') offersStep(w, ev);
     if (w.phase === 'en_curso') actorsStep(w, ev);
@@ -570,6 +648,7 @@ function actorsStep(w: World, ev: WorldEvent[]): void {
       if (!(a.explored & (1 << region))) {
         a.explored |= 1 << region;
         ev.push({ type: 'descubre', actorId: a.id, region });
+        gainFavor(w, a, 'region', ev, 0, true);
       }
     }
     if (a.kind === 'human' && !a.connected && w.rules.disconnectPolicy === 'eliminar' && a.offlineSince != null && w.t - a.offlineSince >= w.rules.disconnectGraceMs) {
@@ -620,7 +699,9 @@ export function planRoute(map: GameMap, from: { x: number; y: number; route: Rou
 export function moveIntent(w: World, actorId: string, to: Cell): void {
   const a = requireActive(w, actorById(w, actorId));
   if (a.enc != null) throw new IntentError('Estás en pleno combate: para irte, elige Huir');
-  const plan = planRoute(w.map, a, to, w.t, effectiveSpeed(a), a.costs);
+  if ((a.fx.atrapado ?? 0) > w.t) throw new IntentError(`Estás atrapado: te sueltas en ${Math.ceil((a.fx.atrapado! - w.t) / 1000)} s (o te libera alguien)`);
+  if ((a.fx.aturdido ?? 0) > w.t) throw new IntentError('Estás aturdido: espera un momento');
+  const plan = planRoute(arenaMap(w), a, to, w.t, effectiveSpeed(a), a.costs);
   if (!plan.ok) throw new IntentError(plan.error);
   if (!a.route && plan.route) {
     a.x = plan.route.cells[0];
@@ -666,22 +747,27 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
   ev.push(...forgetActor(w, a));
   for (const o of w.actors) if (o.pursuit === a.id) o.pursuit = null;
   const remaining = w.actors.filter((x) => x.alive);
-  if (remaining.length > 1) onElimination(w, actorId);
-  if (remaining.length <= 1) {
-    const winner = remaining[0] ?? null;
-    if (winner) {
-      const p = positionAt(winner, w.t);
-      winner.x = Math.round(p.x);
-      winner.y = Math.round(p.y);
-      winner.route = null;
-      winner.place = 1;
+  // Victoria de distrito (opción de sala, GDD §2): si los dos últimos son del mismo distrito, ganan juntos.
+  const together = !!w.rules.districtVictory && remaining.length === 2 && remaining[0].district === remaining[1].district;
+  if (remaining.length > 1 && !together) onElimination(w, actorId);
+  if (remaining.length <= 1 || together) {
+    // Gana quien tiene más salud (y después, más eliminaciones y más favor); su compañero de distrito, con él.
+    const sorted = [...remaining].sort((x, y) => y.hp - x.hp || y.kills - x.kills || (y.favor ?? 0) - (x.favor ?? 0));
+    const winner = sorted[0] ?? null;
+    for (const x of remaining) {
+      const p = positionAt(x, w.t);
+      x.x = Math.round(p.x);
+      x.y = Math.round(p.y);
+      x.route = null;
+      x.place = 1;
     }
     w.winnerId = winner?.id ?? null;
+    w.coWinnerId = together ? (sorted[1]?.id ?? null) : null;
     w.phase = 'terminada';
     w.phaseEndsAt = null;
     w.vote = null;
     w.paused = null;
-    ev.push({ type: 'fase', phase: 'terminada' }, { type: 'fin', winnerId: w.winnerId });
+    ev.push({ type: 'fase', phase: 'terminada' }, { type: 'fin', winnerId: w.winnerId, ...(w.coWinnerId ? { coWinnerId: w.coWinnerId } : {}) });
     const cheer = winner ? victoryLine(w, winner) : null;
     if (cheer) ev.push(cheer);
   }
@@ -694,6 +780,7 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
  */
 export function actIntent(w: World, actorId: string, act: Act): WorldEvent[] {
   const a = requireActive(w, actorById(w, actorId));
+  if ((a.fx.aturdido ?? 0) > w.t && act.type !== 'responder' && act.type !== 'cancelar' && act.type !== 'combate') throw new IntentError('Estás aturdido: espera un momento');
   switch (act.type) {
     case 'buscar':
       return startSearch(w, a);
@@ -735,6 +822,28 @@ export function actIntent(w: World, actorId: string, act: Act): WorldEvent[] {
       a.busy = null;
       a.pursuit = null;
       return [];
+    case 'fuego':
+      return startFire(w, a);
+    case 'trampa':
+      return startTrap(w, a, act.item);
+    case 'montar':
+      return startShelter(w, a);
+    case 'lanzar':
+      return throwItem(w, a, act.item, act.x, act.y);
+    case 'robar':
+      return startSteal(w, a, act.target);
+    case 'pacto':
+      return proposePact(w, a, act.target, act.min);
+    case 'trueque':
+      return proposeTrade(w, a, act.target, act.give, act.get);
+    case 'informar':
+      return shareInfo(w, a, act.target);
+    case 'mecenas':
+      return requestSponsor(w, a, act.item);
+    case 'comprar':
+      return buyMarket(w, a, act.item);
+    case 'liberar':
+      return startFree(w, a, act.target);
   }
 }
 
@@ -846,7 +955,7 @@ function activityOf(w: World, a: ActorState): ActorActivity | null {
   if (a.enc != null) return 'combate';
   if (a.busy && w.t >= a.busy.from) {
     const k = a.busy.kind;
-    return k === 'alijo' ? 'buscar' : k === 'esconderse' ? 'esconder' : k;
+    return k === 'alijo' ? 'buscar' : k === 'esconderse' ? 'esconder' : (k as ActorActivity);
   }
   if (a.stance === 'descansar' || a.stance === 'vigilar') return a.stance;
   if (a.stance === 'esconder' && isHidden(w, a)) return 'esconder';
@@ -862,9 +971,13 @@ function visibleFx(w: World, a: ActorState, intimate: boolean, self: boolean): S
   if (a.energy <= 0) out.push('exhausto');
   if (a.stance === 'descansar') out.push('descansando');
   if (a.stance === 'vigilar') out.push('vigilando');
+  // Lo que se nota desde fuera: quemaduras, aturdimiento, cojera y estar atrapado.
+  for (const s of ['quemado', 'aturdido', 'fractura', 'atrapado'] as const) if ((a.fx[s] ?? 0) > w.t) out.push(s);
   if (intimate) {
     if ((a.fx.envenenado ?? 0) > w.t) out.push('envenenado');
     if ((a.fx.enfermo ?? 0) > w.t) out.push('enfermo');
+    if ((a.fx.frio ?? 0) > w.t) out.push('frio');
+    if ((a.fx.panico ?? 0) > w.t) out.push('panico');
     if (isHidden(w, a)) out.push('oculto');
   }
   if (self) {
@@ -902,12 +1015,28 @@ function selfView(w: World, a: ActorState): SelfDTO {
     pursuit: a.pursuit,
     combat: combatView(w, a),
     allies: alliesOf(w, a),
-    offers: w.offers.filter((o) => o.to === a.id || o.from === a.id).map((o) => ({ id: o.id, from: o.from, to: o.to, kind: o.kind, expiresAt: o.expiresAt })),
+    offers: w.offers
+      .filter((o) => o.to === a.id || o.from === a.id)
+      .map((o) => ({ id: o.id, from: o.from, to: o.to, kind: o.kind, expiresAt: o.expiresAt, ...(o.min ? { min: o.min } : {}), ...(o.give ? { give: o.give, get: o.get } : {}) })),
     rep: a.rep,
     kills: a.kills,
     ingenio: a.build?.attributes.ingenio ?? 5,
     water_here: a.alive ? waterKind(w, c.x, c.y) : null,
     search_here: a.alive ? searchKind(w, c.x, c.y) : null,
+    favor: a.favor ?? 0,
+    objective: objectiveView(w, a),
+    mission: missionView(a),
+    sponsor: (() => {
+      const d = w.props.find((p) => p.kind === 'dron' && p.owner === a.id);
+      return d ? { item: d.sub ?? '', at: d.at ?? w.t } : null;
+    })(),
+    market: a.alive && marketNear(w, a),
+    pacts: w.pacts.filter((p) => p.a === a.id || p.b === a.id).map((p) => ({ with: p.a === a.id ? p.b : p.a, until: p.until })),
+    relations: relationsFor(w, a, !a.alive),
+    fire_here: a.alive && !!fireNear(w, c.x, c.y),
+    torch: torchLit(a),
+    traps: w.props.filter((p) => p.kind === 'trampa' && p.owner === a.id).length,
+    trapMax: trapMax(a),
   };
 }
 
@@ -944,6 +1073,7 @@ function toView(w: World, a: ActorState, self: boolean, seen: boolean, ally = fa
     ally: ally || undefined,
     rep: a.rep,
     foe: live && a.enc != null ? foeOf(w, a) : null,
+    ...(live && torchLit(a) ? { torch: true } : {}),
     self: self ? selfView(w, a) : null,
   };
 }
@@ -1029,6 +1159,9 @@ export function snapshotFor(w: World, matchId: string, viewerUserId: string | nu
     events: eventsView(w),
     marks: marksView(w),
     ...fireView(w),
+    props: propsFor(w, viewerUserId),
+    flood: [...(w.flood ?? [])],
+    rubble: [...(w.rubble ?? [])],
   };
 }
 
@@ -1072,8 +1205,9 @@ export function restoreWorld(j: WorldJSON): World {
     a.visionBy ??= TERRAIN.map(() => a.vision);
     a.explored ??= 1;
     initSurvival(a); // y las anteriores a la 0.7, con los medidores llenos y sin inventario
+    a.favor ??= 0;
   }
-  const fresh = { ...emptyPhase8(map, w.actors.length), ...emptyPhase9(w.seed, map, w.rules) };
+  const fresh = { ...emptyPhase8(map, w.actors.length), ...emptyPhase9(w.seed, map, w.rules), ...emptyRest() };
   for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) (w as unknown as Record<string, unknown>)[k] ??= fresh[k];
   return w;
 }

@@ -46,10 +46,14 @@ import {
 import { inBounds, tileAt, type Poi } from './map.js';
 import { routeEndTime, truncateAfterCurrent, routeEnd } from './route.js';
 import { T } from './terrain.js';
-import { isAsh, scarcity, thirstFactor } from './director.js';
+import { ashFall, frozen, isAsh, scarcity, thirstFactor } from './director.js';
+import { fireNear, finishBuild, isFlooded, revealAround, shelterAt, throwSmoke, toggleTorch, torchLit, warmed } from './arena.js';
+import { smokeEscape } from './encounter.js';
+import { onObjective } from './favor.js';
+import { areAllies, finishFree, finishSteal, logRelation } from './social.js';
 import { IntentError, actorById, eliminate, positionAt, type ActorState, type World, type WorldEvent } from './world.js';
 
-export type BusyKind = 'buscar' | 'investigar' | 'alijo' | 'beber' | 'fabricar' | 'curarse' | 'esconderse';
+export type BusyKind = 'buscar' | 'investigar' | 'alijo' | 'beber' | 'fabricar' | 'curarse' | 'esconderse' | 'fuego' | 'trampa' | 'montar' | 'robar' | 'liberar';
 
 export interface Busy {
   kind: BusyKind;
@@ -59,6 +63,10 @@ export interface Busy {
   recipe?: RecipeKey;
   item?: ItemKey;
   poi?: number;
+  /** Cueva abierta por un temblor que se investiga. */
+  prop?: number;
+  /** A quién se roba o se libera. */
+  target?: string;
 }
 
 export interface Drop {
@@ -79,6 +87,11 @@ const BUSY_LABEL: Record<BusyKind, string> = {
   fabricar: 'Fabricando',
   curarse: 'Curándose',
   esconderse: 'Escondiéndose',
+  fuego: 'Encendiendo un fuego',
+  trampa: 'Poniendo una trampa',
+  montar: 'Montando el refugio',
+  robar: 'Robando',
+  liberar: 'Liberando',
 };
 
 export function busyLabel(b: Busy): string {
@@ -144,6 +157,8 @@ export function effectiveSpeed(a: ActorState): number {
   const mult = armorKey ? (ARMORS[armorKey] as { speedMult?: number }).speedMult : undefined;
   if (mult) s *= mult;
   if (a.energy !== undefined && a.energy <= 0) s *= SURVIVAL.exhaustedSpeed;
+  // Fractura: −20 % hasta un botiquín (los estados caducados se borran cada segundo).
+  if (a.fx?.fractura) s *= SURVIVAL.fractureSpeed;
   return Math.round(s * 1000) / 1000;
 }
 
@@ -189,12 +204,31 @@ export function survivalStep(w: World, ev: WorldEvent[]): void {
         note(ev, a, `Ya no estás ${STATUS_INFO[s].name.toLowerCase()}.`);
       }
     }
+    // Frío (GDD §4): de noche en altura o con helada, sin fuego, refugio, antorcha ni chaqueta.
+    const c = cellOf(w, a);
+    const tile = tileAt(w.map, c.x, c.y);
+    const exposed = (frozen(w) || (!!w.night && (tile === T.MONTANA || tile === T.CUMBRE))) && !warmed(w, a);
+    if (exposed) {
+      if (!has(a, 'frio', w.t)) note(ev, a, 'Tienes frío: acércate a un fuego, entra en un refugio o abrígate.');
+      a.fx.frio = w.t + 10_000;
+    } else if (has(a, 'frio', w.t) && warmed(w, a)) delete a.fx.frio;
+    // Meterse en el agua apaga las quemaduras.
+    if (has(a, 'quemado', w.t) && (tile === T.AGUA || tile === T.RIO || isFlooded(w, c.x, c.y))) {
+      delete a.fx.quemado;
+      note(ev, a, 'El agua apaga tus quemaduras.');
+    }
     // En combate la salud y la energía las lleva el combate.
     if (a.enc != null) continue;
     let damage = 0;
     let cause: 'sed' | 'hambre' | 'heridas' = 'heridas';
     if (has(a, 'sangrado', w.t)) damage += SURVIVAL.bleedDamage;
     if (has(a, 'envenenado', w.t)) damage += SURVIVAL.poisonDamage;
+    if (has(a, 'quemado', w.t)) damage += SURVIVAL.burnDamage;
+    const cold = has(a, 'frio', w.t);
+    if (cold) {
+      a.energy = Math.max(0, a.energy - SURVIVAL.coldDrain);
+      if (a.energy <= 0) damage += SURVIVAL.coldDamage;
+    }
     if (a.food <= 0) {
       damage += SURVIVAL.hungerDamage;
       cause = 'hambre';
@@ -207,8 +241,12 @@ export function survivalStep(w: World, ev: WorldEvent[]): void {
     // Mientras la zona o un evento le hacen daño tampoco se regenera (si no, descansar le salvaría del cierre).
     const hurtNow = a.hurtAt !== undefined && w.t - a.hurtAt < 2500;
     const regenOk = damage === 0 && !hurtNow && a.water > 0 && a.food > 0;
-    if (regenOk && !moving && a.stance !== 'vigilar') a.hp = Math.min(st.maxHp, a.hp + st.hpRegen * (resting ? 2 : 0.4));
-    let regen = st.energyRegen * (resting ? 2 : a.stance === 'vigilar' ? 0 : moving ? 0.25 : 1);
+    // Dentro de un refugio se descansa un 50 % mejor.
+    const roof = resting && !!shelterAt(w, c.x, c.y) ? 1.5 : 1;
+    if (regenOk && !moving && a.stance !== 'vigilar') a.hp = Math.min(st.maxHp, a.hp + st.hpRegen * (resting ? 2 : 0.4) * roof);
+    let regen = st.energyRegen * (resting ? 2 : a.stance === 'vigilar' ? 0 : moving ? 0.25 : 1) * roof;
+    if (cold) regen *= 0.5;
+    if (ashFall(w)) regen *= 0.7;
     if (a.water < SURVIVAL.warn) regen *= 0.8;
     if (a.food < SURVIVAL.warn) regen *= 0.8;
     if (sick) regen *= SURVIVAL.sickRegen;
@@ -279,10 +317,16 @@ function depleted(w: World, x: number, y: number): boolean {
 }
 
 /** Qué rinde buscar en esa casilla. */
+/** Cueva abierta por un temblor, con botín, a menos de 2,5 casillas. */
+export function caveNear(w: World, x: number, y: number) {
+  return w.props.find((p) => p.kind === 'cueva' && (p.hp ?? 0) > 0 && Math.hypot(p.x - x, p.y - y) <= 2.5);
+}
+
 export function searchKind(w: World, x: number, y: number): SearchKind {
   if (nearObelisk(w, x, y) && w.cache > 0) return 'alijo';
   const poi = poiNear(w, x, y);
   if (poi && (w.poiStock[poi.id] ?? 0) > 0) return 'lugar';
+  if (caveNear(w, x, y)) return 'lugar';
   const kind = terrainAt(w, x, y);
   if (!TERRAIN_LOOT[kind]) return null;
   // Lo quemado por un incendio no da nada.
@@ -296,7 +340,7 @@ export function waterKind(w: World, x: number, y: number): 'potable' | 'turbia' 
     for (let dx = -1; dx <= 1; dx++) {
       if (!inBounds(w.map, x + dx, y + dy)) continue;
       const t = tileAt(w.map, x + dx, y + dy);
-      if (t === T.AGUA || t === T.RIO || t === T.ORILLA) return 'turbia';
+      if (t === T.AGUA || t === T.RIO || t === T.ORILLA || isFlooded(w, x + dx, y + dy)) return 'turbia';
     }
   }
   return null;
@@ -341,7 +385,9 @@ export function startSearch(w: World, a: ActorState): WorldEvent[] {
   } else if (kind === 'lugar') {
     if (a.energy < ACTION_ENERGY.investigar) throw new IntentError('Estás agotado: descansa un poco');
     a.energy -= ACTION_ENERGY.investigar;
-    a.busy = { kind: 'investigar', from, until: from + Math.round(ACTION_TIMES.investigar * st.searchTimeMult), poi: poiNear(w, c.x, c.y)!.id };
+    const poi = poiNear(w, c.x, c.y);
+    const cave = poi && (w.poiStock[poi.id] ?? 0) > 0 ? undefined : caveNear(w, c.x, c.y);
+    a.busy = { kind: 'investigar', from, until: from + Math.round(ACTION_TIMES.investigar * st.searchTimeMult), ...(cave ? { poi: -1, prop: cave.id } : { poi: poi!.id }) };
   } else {
     if (a.energy < ACTION_ENERGY.buscar) throw new IntentError('Estás agotado: descansa un poco');
     a.energy -= ACTION_ENERGY.buscar;
@@ -396,8 +442,27 @@ export function useItem(w: World, a: ActorState, key: string): WorldEvent[] {
   if (countOf(a.inv, key) === 0) throw new IntentError('No lo llevas');
   const d = ITEMS[key];
   if (d.kind === 'arma' || d.kind === 'proteccion') return equipItem(w, a, key);
-  requireFree(a);
   const ev: WorldEvent[] = [];
+  // La bomba de humo vale también en pleno combate: es para escapar.
+  if (key === 'humo') {
+    if (a.enc != null) smokeEscape(w, a, ev);
+    else throwSmoke(w, a, ev);
+    return ev;
+  }
+  requireFree(a);
+  if (key === 'antorcha') {
+    toggleTorch(w, a, ev);
+    return ev;
+  }
+  if (key === 'mapaSector') {
+    removeItem(a.inv, 'mapaSector', 1);
+    const before = a.explored;
+    for (const p of w.map.pois) a.explored |= 1 << p.id;
+    let n = 0;
+    for (let x = (a.explored & ~before) >>> 0; x; x &= x - 1) n++;
+    note(ev, a, n ? `Estudias el mapa del sector: descubres ${n} ${n === 1 ? 'región' : 'regiones'}.` : 'El mapa no te enseña nada que no supieras.');
+    return ev;
+  }
   if (d.kind === 'comida' || d.kind === 'agua') {
     if (key === 'cantimplora') {
       const s = a.inv.find((x) => x.k === 'cantimplora')!;
@@ -479,7 +544,8 @@ export function startCraft(w: World, a: ActorState, key: string): WorldEvent[] {
   requireFree(a);
   if (!isRecipeKey(key)) throw new IntentError('Esa receta no existe');
   const r = RECIPES[key];
-  const problem = recipeProblem(r, a.inv, ingenioOf(a), maxKgOf(a));
+  const c0 = actionCell(a);
+  const problem = recipeProblem(r, a.inv, ingenioOf(a), maxKgOf(a), !!fireNear(w, c0.x, c0.y));
   if (problem) throw new IntentError(problem);
   const from = settle(w, a);
   const out = ITEMS[r.out];
@@ -496,7 +562,8 @@ export function setStance(w: World, a: ActorState, stance: Stance): WorldEvent[]
   if (stance === 'esconder') {
     const c = actionCell(a);
     const cover = TERRAIN_RULES[terrainAt(w, c.x, c.y)].cover;
-    if (cover < HIDE_COVER && !hasAbility(a, 'camuflaje')) throw new IntentError('Aquí no hay dónde esconderse: busca bosque, maleza o ruinas');
+    if (torchLit(a)) throw new IntentError('Con la antorcha encendida no te puedes esconder');
+    if (cover < HIDE_COVER && !hasAbility(a, 'camuflaje') && !shelterAt(w, c.x, c.y)) throw new IntentError('Aquí no hay dónde esconderse: busca bosque, maleza, ruinas o un refugio');
     const from = settle(w, a);
     a.busy = { kind: 'esconderse', from, until: from + ACTION_TIMES.esconderse };
     return ev;
@@ -524,12 +591,16 @@ export function giveItem(w: World, a: ActorState, target: ActorState, key: strin
   const ev: WorldEvent[] = [];
   note(ev, a, `Le das ${ITEMS[key].name.toLowerCase()} a ${target.name}.`);
   note(ev, target, `${a.name} te da ${ITEMS[key].name.toLowerCase()}.`);
+  logRelation(w, 'regalo', a.id, target.id, { item: ITEMS[key].name.toLowerCase() });
+  if (ITEMS[key].kind === 'medicina' && areAllies(w, a.id, target.id)) onObjective(w, a, 'sanador', ev);
   return ev;
 }
 
 /** Corta lo que estuviera haciendo (al moverse, al atacarle…). */
+const STOP: Partial<Record<BusyKind, string>> = { fabricar: 'fabricar', beber: 'beber', curarse: 'curarte', esconderse: 'esconderte', fuego: 'encender el fuego', trampa: 'poner la trampa', montar: 'montar el refugio', robar: 'robar', liberar: 'liberarle' };
+
 export function interrupt(a: ActorState, ev?: WorldEvent[], why?: string): void {
-  if (a.busy && ev && why) note(ev, a, `${why}: dejas de ${a.busy.kind === 'fabricar' ? 'fabricar' : a.busy.kind === 'beber' ? 'beber' : a.busy.kind === 'curarse' ? 'curarte' : a.busy.kind === 'esconderse' ? 'esconderte' : 'buscar'}.`);
+  if (a.busy && ev && why) note(ev, a, `${why}: dejas de ${STOP[a.busy.kind] ?? 'buscar'}.`);
   a.busy = null;
 }
 
@@ -579,6 +650,15 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       return note(ev, a, `Del alijo del Obelisco: ${ITEMS[got.k].name.toLowerCase()}${got.n > 1 ? ` ×${got.n}` : ''}.`);
     }
     case 'investigar': {
+      revealAround(w, a, ev);
+      if (b.prop !== undefined) {
+        const cave = w.props.find((p) => p.id === b.prop);
+        if (!cave || (cave.hp ?? 0) <= 0) return note(ev, a, 'La cueva ya está vacía.');
+        cave.hp = (cave.hp ?? 1) - 1;
+        const got = rollLoot(() => w.rng.next(), POI_LOOT.cueva);
+        give(w, a, got.k, got.n, ev);
+        return note(ev, a, `En la cueva que abrió el temblor encuentras ${ITEMS[got.k].name.toLowerCase()}${got.n > 1 ? ` ×${got.n}` : ''}.`);
+      }
       const poi = w.map.pois.find((p) => p.id === b.poi);
       if (!poi || poi.kind === 'obelisco' || (w.poiStock[poi.id] ?? 0) <= 0) return note(ev, a, 'Aquí ya no queda nada de valor.');
       w.poiStock[poi.id]--;
@@ -587,6 +667,7 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       return note(ev, a, `En ${poi.name} encuentras ${ITEMS[got.k].name.toLowerCase()}${got.n > 1 ? ` ×${got.n}` : ''}.`);
     }
     case 'buscar': {
+      revealAround(w, a, ev);
       const terrain = terrainAt(w, c.x, c.y);
       const table = TERRAIN_LOOT[terrain];
       const tired = depleted(w, c.x, c.y);
@@ -610,12 +691,14 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
     case 'fabricar': {
       const r = b.recipe ? RECIPES[b.recipe] : null;
       if (!r) return;
-      const problem = recipeProblem(r, a.inv, ingenioOf(a), maxKgOf(a));
+      const problem = recipeProblem(r, a.inv, ingenioOf(a), maxKgOf(a), !!fireNear(w, c.x, c.y));
       if (problem) return note(ev, a, `No puedes terminar ${r.name.toLowerCase()}: ${problem.toLowerCase()}.`);
       for (const [k, n] of Object.entries(r.inputs)) removeItem(a.inv, k as ItemKey, n ?? 0);
       give(w, a, r.out, r.n, ev);
       unequipIfGone(a);
-      return note(ev, a, `Fabricas ${r.name.toLowerCase()}.`);
+      note(ev, a, `Fabricas ${r.name.toLowerCase()}.`);
+      if (ITEMS[r.out].kind === 'arma') onObjective(w, a, 'armero', ev);
+      return;
     }
     case 'curarse': {
       if (!b.item || !removeItem(a.inv, b.item, 1)) return;
@@ -625,6 +708,15 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       a.stance = 'esconder';
       return note(ev, a, 'Te escondes: solo te verá quien se acerque mucho.');
     }
+    case 'fuego':
+    case 'trampa':
+    case 'montar':
+      return finishBuild(w, a, b.kind, b.item, ev);
+    case 'robar':
+      ev.push(...finishSteal(w, a, b.target, ev));
+      return;
+    case 'liberar':
+      return finishFree(w, a, b.target, ev);
   }
 }
 

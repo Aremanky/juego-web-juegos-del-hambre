@@ -102,7 +102,7 @@ export function findPath(map: GameMap, from: Cell, to: Cell, maxExpanded = 30_00
       const ny = cy + dy;
       if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
       const ni = ny * n + nx;
-      if (closed[ni]) continue;
+      if (closed[ni] || map.blocked?.[ni]) continue;
       const cost = g[cur] + dist * (costs ? costs[map.tiles[ni]] : terrainCost(map.tiles[ni]));
       if (cost < g[ni]) {
         g[ni] = cost;

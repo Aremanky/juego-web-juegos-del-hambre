@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import type { ActorView, LobbyState, MatchEventDTO, MatchFrame, MatchSnapshot } from '@ceniza/shared';
+import type { ActorView, LobbyState, MatchEventDTO, MatchFrame, MatchSnapshot, PropDTO } from '@ceniza/shared';
 import { forceEvent, routeEndTime } from '@ceniza/engine';
 import { matchEvents, matchParticipants, matches } from '../src/db/schema';
 import { api, character, connect, register, resetDatabase, sleep, startServer, type Client, type TestServer, type TestUser } from './helpers';
@@ -25,6 +25,7 @@ interface Mirror {
   winnerId: string | null;
   snapshots: number;
   events: MatchEventDTO[];
+  props: PropDTO[];
   wait(pred: (m: Mirror) => boolean, ms?: number): Promise<Mirror>;
 }
 
@@ -39,6 +40,7 @@ function mirror(c: Client): Mirror {
     winnerId: null,
     snapshots: 0,
     events: [],
+    props: [],
     async wait(pred, ms = 6000) {
       const end = Date.now() + ms;
       while (!pred(m)) {
@@ -52,10 +54,12 @@ function mirror(c: Client): Mirror {
     m.snap = s;
     m.snapshots++;
     m.actors = new Map(s.actors.map((a) => [a.id, a]));
+    m.props = s.props ?? [];
     Object.assign(m, { phase: s.phase, paused: s.paused, vote: s.vote, winnerId: s.winnerId });
   });
   c.socket.on('match:frame', (f: MatchFrame) => {
     for (const a of f.actors) m.actors.set(a.id, a);
+    if (f.props) m.props = f.props;
     Object.assign(m, { phase: f.phase, paused: f.paused, vote: f.vote, winnerId: f.winnerId });
   });
   c.socket.on('match:event', (e: MatchEventDTO) => m.events.push(e));
@@ -268,6 +272,46 @@ describe('partida en tiempo real', () => {
     expect(res.ok).toBe(false);
     w.silentUntil = 0;
     w.events = [];
+  });
+
+  it('fases 8 y 9 completas: pacto, trampa que solo ve su dueño, mecenas y chat de espectadores', async () => {
+    const w = world();
+    w.director.nextAt = Infinity;
+    const me = actorOf(host.id);
+    const rival = actorOf(guest.id);
+    const c = w.map.center;
+    Object.assign(me, { x: c.x + 2, y: c.y + 2, route: null, busy: null });
+    Object.assign(rival, { x: c.x + 3, y: c.y + 2, route: null, busy: null });
+    if (w.alliances.length) expect((await H.emit('match:act', { type: 'abandonar' })).ok).toBe(true);
+    expect((await H.emit('match:act', { type: 'pacto', target: rival.id, min: 5 })).ok).toBe(true);
+    const offer = (await MG.wait((m) => m.events.some((e) => e.kind === 'oferta' && /pacto/.test(e.text)))).events.filter((e) => e.kind === 'oferta').pop()!.offer!;
+    expect(offer.kind).toBe('pacto');
+    expect((await G.emit('match:act', { type: 'responder', offer: offer.id, yes: true })).ok).toBe(true);
+    await MH.wait((m) => m.events.some((e) => e.kind === 'pacto'));
+    await MH.wait((m) => (m.actors.get(me.id)?.self?.pacts?.length ?? 0) === 1);
+    // La trampa solo la ve quien la pone (y su alianza).
+    me.inv.push({ k: 'trampaLazo', n: 1 });
+    expect((await H.emit('match:act', { type: 'trampa', item: 'trampaLazo' })).ok).toBe(true);
+    await MH.wait((m) => m.props.some((p) => p.kind === 'trampa'), 12_000);
+    expect(MG.props.some((p) => p.kind === 'trampa')).toBe(false);
+    // Mecenas: cuesta favor y el envío queda en camino.
+    me.favor = 60;
+    expect((await H.emit('match:act', { type: 'mecenas', item: 'vendas' })).ok).toBe(true);
+    await MH.wait((m) => !!m.actors.get(me.id)?.self?.sponsor);
+    expect(me.favor).toBeLessThan(60);
+    // Chat de espectadores: lo leen los caídos, no los vivos.
+    rival.alive = false;
+    const heardH: { body: string }[] = [];
+    const heardG: { body: string; spectators?: boolean }[] = [];
+    H.socket.on('chat:message', (msg: { body: string }) => heardH.push(msg));
+    G.socket.on('chat:message', (msg: { body: string; spectators?: boolean }) => heardG.push(msg));
+    expect((await G.emit('chat:send', { channel: 'room', body: 'Desde la grada' })).ok).toBe(true);
+    await MG.wait(() => heardG.some((x) => x.body === 'Desde la grada' && x.spectators === true));
+    await sleep(200);
+    expect(heardH.some((x) => x.body === 'Desde la grada')).toBe(false);
+    rival.alive = true;
+    w.pacts = [];
+    w.props = w.props.filter((p) => p.kind !== 'trampa' && p.kind !== 'dron');
   });
 
   it('abandonar: la partida termina con ganador, la sala queda terminada y todo queda registrado', async () => {

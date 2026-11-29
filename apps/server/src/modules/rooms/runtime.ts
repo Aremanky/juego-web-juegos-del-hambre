@@ -856,6 +856,7 @@ export class RoomRuntime {
         events: this.config.eventIntensity,
         startingKit: this.config.startingKit,
         allianceMax: this.config.allianceMaxSize,
+        districtVictory: this.config.districtVictory,
       },
     });
     for (const a of world.actors) if (a.kind === 'human' && a.userId && !this.isOnline(a.userId)) setConnected(world, a.id, false);

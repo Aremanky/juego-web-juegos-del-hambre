@@ -128,4 +128,6 @@ export interface ChatMessageDTO {
   system?: boolean;
   /** Mensaje de alianza durante la partida: solo lo reciben sus miembros y no se guarda. */
   alliance?: boolean;
+  /** Chat de espectadores: lo escriben y lo leen los caídos y quien solo mira (no se guarda). */
+  spectators?: boolean;
 }
