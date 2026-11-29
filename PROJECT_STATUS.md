@@ -311,8 +311,8 @@ Notas de reparto:
 - Los bots apenas hacen pactos y trueques entre ellos (solo los sociables, ante alguien que les da miedo), y no
   proponen trueques.
 - Las trampas ajenas no se esquivan al trazar la ruta: se evitan porque, una vez descubiertas, no saltan.
-- Las bestias se dibujan y se mueven en vectorial y van en línea recta hacia su presa (rodean el agua y las rocas,
-  no los bosques).
+- Las bestias van en línea recta hacia su presa: esquivan el agua, las cumbres y los derrumbes de su paso, pero no
+  buscan camino, así que un lago grande puede dejarlas atascadas.
 - Los objetos del mapa se dibujan en vectorial hasta que estén las hojas de SpriteCook en `public/map/`.
 - Sin GPU y en un equipo lento, el mapa baja su densidad para mantener los fps: en pantallas de densidad 1
   puede llegar a 0,75 y se ve algo más suave. No vuelve a subir en esa partida.
