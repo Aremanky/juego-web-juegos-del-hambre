@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import {
+  FIRE_TOOLS,
   ITEMS,
+  ITEM_KEYS,
+  PACT_MINUTES,
   RECIPES,
   RECIPE_KEYS,
   STATUS_INFO,
@@ -132,13 +135,29 @@ export function SurvivalHud({ self, canAct }: { self: SelfDTO; canAct: boolean }
         <button className="btn btn-sm" aria-pressed={self.stance === 'esconder'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'esconder' ? 'normal' : 'esconder' })}>
           Esconderse
         </button>
+        <FireButton self={self} free={free && !busy} />
       </div>
+      {(self.fire_here || self.torch) && (
+        <p className="small faint warm-note">{self.fire_here ? 'Junto al fuego: das calor y puedes cocinar o hervir.' : 'Llevas la antorcha encendida: ves de noche y das calor, pero se te ve.'}</p>
+      )}
     </div>
   );
 }
 
+/** Encender fuego (GDD §6): madera, yesca y con qué prenderlo. Dice qué falta en vez de esconder el botón. */
+function FireButton({ self, free }: { self: SelfDTO; free: boolean }) {
+  const has = (k: ItemKey) => self.inv.some((s) => s.k === k);
+  const missing = [!has('madera') && 'madera', !has('yesca') && 'yesca', !FIRE_TOOLS.some(has) && 'encendedor o pedernal'].filter(Boolean) as string[];
+  const why = self.fire_here ? 'Ya hay un fuego aquí' : missing.length ? `Te falta: ${missing.join(', ')}` : 'Da calor, luz y deja cocinar; su humo se ve a 25 casillas';
+  return (
+    <button className="btn btn-sm" disabled={!free || !!missing.length || !!self.fire_here} title={why} onClick={() => void doAct({ type: 'fuego' })}>
+      Encender fuego
+    </button>
+  );
+}
+
 /** Inventario, fabricación y lo que hay en el suelo al alcance. */
-export function InventoryPanel({ self, canAct, near }: { self: SelfDTO; canAct: boolean; near: DropDTO[] }) {
+export function InventoryPanel({ self, canAct, near, onAim }: { self: SelfDTO; canAct: boolean; near: DropDTO[]; onAim?: (item: string) => void }) {
   const [tab, setTab] = useState<'mochila' | 'fabricar'>('mochila');
   const [sel, setSel] = useState<string | null>(null);
   const free = canAct && !self.combat;
@@ -195,6 +214,36 @@ export function InventoryPanel({ self, canAct, near }: { self: SelfDTO; canAct: 
                     {self.eq.w === stack.k || self.eq.a === stack.k ? 'Quitar' : def.kind === 'arma' ? 'Empuñar' : 'Ponérsela'}
                   </button>
                 )}
+                {(def.key === 'trampaLazo' || def.key === 'trampaPinchos') && (
+                  <button className="btn btn-sm btn-gold" disabled={!free || !!self.busy} title={`Trampas puestas: ${self.traps ?? 0} de ${self.trapMax ?? 2} (la más antigua se desmonta)`} onClick={() => void doAct({ type: 'trampa', item: stack.k })}>
+                    Poner aquí
+                  </button>
+                )}
+                {def.key === 'refugio' && (
+                  <button className="btn btn-sm btn-gold" disabled={!free || !!self.busy} onClick={() => void doAct({ type: 'montar' })}>
+                    Montar aquí
+                  </button>
+                )}
+                {(def.key === 'bengala' || def.key === 'explosivo') && onAim && (
+                  <button className="btn btn-sm btn-gold" disabled={!free} onClick={() => onAim(stack.k)}>
+                    Lanzar…
+                  </button>
+                )}
+                {def.key === 'humo' && (
+                  <button className="btn btn-sm btn-gold" disabled={!canAct} title={self.combat ? 'En pleno combate: escapas entre el humo' : 'Una nube a tus pies que tapa la vista 25 s'} onClick={() => void doAct({ type: 'usar', item: 'humo' })}>
+                    {self.combat ? 'Escapar entre el humo' : 'Usar'}
+                  </button>
+                )}
+                {def.key === 'antorcha' && (
+                  <button className="btn btn-sm btn-gold" disabled={!free} onClick={() => void doAct({ type: 'usar', item: 'antorcha' })}>
+                    {self.torch ? 'Apagar' : 'Encender'}
+                  </button>
+                )}
+                {def.key === 'mapaSector' && (
+                  <button className="btn btn-sm btn-gold" disabled={!free} onClick={() => void doAct({ type: 'usar', item: 'mapaSector' })}>
+                    Estudiar el mapa
+                  </button>
+                )}
                 <button
                   className="btn btn-sm"
                   disabled={!canAct}
@@ -228,7 +277,7 @@ export function InventoryPanel({ self, canAct, near }: { self: SelfDTO; canAct: 
         <ul className="recipes">
           {RECIPE_KEYS.map((k) => {
             const r = RECIPES[k];
-            const problem = recipeProblem(r, inv, self.ingenio, self.maxKg);
+            const problem = recipeProblem(r, inv, self.ingenio, self.maxKg, !!self.fire_here);
             return (
               <li key={k} className={problem ? 'locked' : ''}>
                 <div>
@@ -239,6 +288,7 @@ export function InventoryPanel({ self, canAct, near }: { self: SelfDTO; canAct: 
                       .map(([i, n]) => `${itemName(i).toLowerCase()}${(n ?? 0) > 1 ? ` ×${n}` : ''}`)
                       .join(', ')}
                     {r.tool ? ` · con ${r.tool.map((t) => itemName(t).toLowerCase()).join(' o ')}` : ''}
+                    {r.station === 'fuego' ? ' · junto a un fuego' : ''}
                   </span>
                   {problem && <div className="small faint">{problem}</div>}
                 </div>
@@ -317,11 +367,27 @@ export function CombatPanel({ self, me, actors, canAct }: { self: SelfDTO; me: A
           </div>
         </div>
       </div>
-      {(c.allies.length > 0 || c.enemies.length > 0) && (
-        <p className="small faint">
-          {c.allies.length > 0 && <>Contigo: {names(c.allies)}. </>}
-          {c.enemies.length > 0 && <>Con tu rival: {names(c.enemies)}.</>}
-        </p>
+      {c.roster && c.roster.length > 2 ? (
+        <ul className="combat-roster" aria-label="Quién pelea">
+          {c.roster.map((f) => (
+            <li key={f.id} className={f.mine ? 'mine' : 'foe'}>
+              <span className="small roster-name">
+                {actors[f.id]?.name ?? '¿?'}
+                <span className="faint"> · {f.vs ? `contra ${actors[f.vs]?.name ?? '¿?'}` : 'flanquea'}</span>
+              </span>
+              <span className="meter-track" aria-label={`Salud de ${actors[f.id]?.name ?? '¿?'}`}>
+                <span className={`meter-fill fill-hp${f.mine ? '' : ' foe'}`} style={{ width: `${f.hp * 100}%`, display: 'block' }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        (c.allies.length > 0 || c.enemies.length > 0) && (
+          <p className="small faint">
+            {c.allies.length > 0 && <>Contigo: {names(c.allies)}. </>}
+            {c.enemies.length > 0 && <>Con tu rival: {names(c.enemies)}.</>}
+          </p>
+        )
       )}
       <div className="combat-actions">
         {c.can.map((ch) => (
@@ -337,7 +403,7 @@ export function CombatPanel({ self, me, actors, canAct }: { self: SelfDTO; me: A
           </button>
         ))}
       </div>
-      <p className="small faint combat-note">{c.support ? 'Ayudas a quien pelea: no te pueden golpear, pero tampoco eliges su acción.' : c.chosen ? 'Se repite cada ronda hasta que elijas otra cosa.' : 'Sin elegir, decide tu estrategia de combate.'}</p>
+      <p className="small faint combat-note">{c.support ? 'Flanqueas: sumas tu golpe al de tu bando y nadie te encara, pero no eliges la acción. Si cae alguien, te toca.' : c.chosen ? 'Se repite cada ronda hasta que elijas otra cosa.' : 'Sin elegir, decide tu estrategia de combate.'}</p>
       {c.log.length > 0 && (
         <ol className="combat-log">
           {c.log.map((l, i) => (
@@ -364,10 +430,22 @@ export function Offers({ self, actors, canAct, me }: { self: SelfDTO; actors: Re
             </p>
           );
         }
+        const what =
+          o.kind === 'pacto' ? (
+            <>
+              te propone un pacto de no agresión de <span className="num">{o.min ?? 5}</span> min.
+            </>
+          ) : o.kind === 'trueque' ? (
+            <>
+              te ofrece {itemName(o.give ?? '').toLowerCase()} a cambio de tu {itemName(o.get ?? '').toLowerCase()}.
+            </>
+          ) : (
+            <>te propone una alianza.</>
+          );
         return (
           <div key={o.id}>
             <p>
-              <strong>{actors[o.from]?.name ?? 'Alguien'}</strong> te propone una alianza. <span className="num small faint">{left} s</span>
+              <strong>{actors[o.from]?.name ?? 'Alguien'}</strong> {what} <span className="num small faint">{left} s</span>
             </p>
             <div className="row-actions">
               <button className="btn btn-gold btn-sm" disabled={!canAct} onClick={() => void doAct({ type: 'responder', offer: o.id, yes: true })}>
@@ -384,18 +462,37 @@ export function Offers({ self, actors, canAct, me }: { self: SelfDTO; actors: Re
   );
 }
 
-/** Acciones sobre otro participante desde su tarjeta: atacar (o traicionar), aliarse, abandonar, dar. */
-export function CardActions({ actor, self, canAct, near, onDone }: { actor: ActorView; self: SelfDTO; canAct: boolean; near: boolean; onDone: () => void }) {
+/**
+ * Acciones sobre otro participante desde su tarjeta: atacar (o traicionar, o romper un pacto), aliarse, pactar,
+ * hacer un trueque, contarle lo que sabes, robarle, liberarle, abandonar la alianza y dar objetos.
+ */
+export function CardActions({ actor, self, canAct, near, adjacent, onDone }: { actor: ActorView; self: SelfDTO; canAct: boolean; near: boolean; adjacent: boolean; onDone: () => void }) {
   const [give, setGive] = useState<string>('');
+  const [min, setMin] = useState<number>(10);
+  const [offer, setOffer] = useState<string>('');
+  const [want, setWant] = useState<string>('');
   if (!actor.alive || !actor.seen) return null;
   const free = canAct && !self.combat;
   const ally = !!actor.ally;
+  const pact = self.pacts?.find((p) => p.with === actor.id);
+  const trapped = actor.fx?.includes('atrapado');
   const run = (p: Act) => void doAct(p).then((r) => r.ok && onDone());
+  const mine = [...new Set(self.inv.map((s) => s.k))];
   return (
     <div className="pcard-actions">
+      {pact && (
+        <p className="small pact-note">
+          Pacto de no agresión: <span className="num">{Math.max(0, Math.ceil((pact.until - gameNow()) / 60_000))}</span> min. Atacarle lo rompe y se sabe.
+        </p>
+      )}
       <div className="row-actions">
-        <button className={`btn btn-sm ${ally ? 'btn-danger' : 'btn-gold'}`} disabled={!free} onClick={() => run({ type: 'atacar', target: actor.id })} title={ally ? 'Romper la alianza a traición: −30 de reputación' : 'Si está lejos, vas a por él y atacas al alcanzarle'}>
-          {ally ? 'Traicionar' : 'Atacar'}
+        <button
+          className={`btn btn-sm ${ally || pact ? 'btn-danger' : 'btn-gold'}`}
+          disabled={!free}
+          onClick={() => run({ type: 'atacar', target: actor.id })}
+          title={ally ? 'Romper la alianza a traición: −30 de reputación' : pact ? 'Romper el pacto: −15 de reputación y lo sabrá toda la arena' : 'Si está lejos, vas a por él y atacas al alcanzarle'}
+        >
+          {ally ? 'Traicionar' : pact ? 'Romper el pacto y atacar' : 'Atacar'}
         </button>
         {ally ? (
           <button className="btn btn-sm" disabled={!canAct} onClick={() => run({ type: 'abandonar' })} title="Salir de la alianza: −5 de reputación">
@@ -406,7 +503,59 @@ export function CardActions({ actor, self, canAct, near, onDone }: { actor: Acto
             Proponer alianza
           </button>
         )}
+        {(ally || near) && (
+          <button className="btn btn-sm" disabled={!canAct} title="Le pasas las regiones que conoces y las trampas que has visto: +3 de reputación" onClick={() => run({ type: 'informar', target: actor.id })}>
+            Contarle lo que sé
+          </button>
+        )}
+        {trapped && adjacent && (
+          <button className="btn btn-sm btn-gold" disabled={!free} onClick={() => run({ type: 'liberar', target: actor.id })}>
+            Liberarle (4 s)
+          </button>
+        )}
+        {adjacent && (
+          <button className={`btn btn-sm${ally ? ' btn-danger' : ''}`} disabled={!free || self.energy < 10} title={ally ? 'Robar a un aliado es traición' : 'Sigilo contra su Instinto: si te pilla, te ataca. 10 de energía'} onClick={() => run({ type: 'robar', target: actor.id })}>
+            Robar
+          </button>
+        )}
       </div>
+      {!ally && !pact && (
+        <div className="row-actions give-row">
+          <select className="select" value={min} onChange={(e) => setMin(Number(e.target.value))} aria-label="Duración del pacto">
+            {PACT_MINUTES.map((m) => (
+              <option key={m} value={m}>
+                {m} min
+              </option>
+            ))}
+          </select>
+          <button className="btn btn-sm" disabled={!canAct} title="Ninguno puede atacar al otro sin romperlo (y romperlo se sabe)" onClick={() => run({ type: 'pacto', target: actor.id, min: min as 5 | 10 | 15 })}>
+            Proponer pacto
+          </button>
+        </div>
+      )}
+      {near && mine.length > 0 && (
+        <div className="row-actions give-row trade-row">
+          <select className="select" value={offer} onChange={(e) => setOffer(e.target.value)} aria-label="Lo que das en el trueque">
+            <option value="">Doy…</option>
+            {mine.map((k) => (
+              <option key={k} value={k}>
+                {itemName(k)}
+              </option>
+            ))}
+          </select>
+          <select className="select" value={want} onChange={(e) => setWant(e.target.value)} aria-label="Lo que pides en el trueque">
+            <option value="">Pido…</option>
+            {ITEM_KEYS.filter((k) => k !== offer).map((k) => (
+              <option key={k} value={k}>
+                {ITEMS[k].name}
+              </option>
+            ))}
+          </select>
+          <button className="btn btn-sm" disabled={!canAct || !offer || !want} title="Si acepta, se cambian los dos a la vez (o ninguno)" onClick={() => run({ type: 'trueque', target: actor.id, give: offer, get: want })}>
+            Trueque
+          </button>
+        </div>
+      )}
       {ally && near && self.inv.length > 0 && (
         <div className="row-actions give-row">
           <select className="select" value={give} onChange={(e) => setGive(e.target.value)} aria-label="Objeto para dar">

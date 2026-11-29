@@ -4,7 +4,8 @@ import { ITEMS, appearanceOf, dayPhase, type ActorView, type Appearance, type Po
 import { gameNow, presentationProgress, useMatch } from '../../stores/match';
 import { FogLayer } from './art/fog';
 import { drawBusyMark, drawCache, drawClash, drawDrop, drawHpBar } from './art/marks';
-import { drawEventTint, drawFire, drawMarks, drawZone, eventFog } from './art/arena';
+import { drawEventTint, drawGround, drawMarks, drawZone, eternalNight, eventFog } from './art/arena';
+import { drawAirProps, drawAshFall, drawBlasts, drawDynamicLights, drawEventAreas, drawGroundProps } from './art/things';
 import { drawObelisk, drawObeliskGlow } from './art/obelisk';
 import { drawLastSeen, drawPreviewLabel, drawRoutePreview } from './art/overlays';
 import { BUBBLE_MS, SpeechLayer, type SpeechItem } from './art/speech';
@@ -507,8 +508,9 @@ export function MapCanvas({
 
       // Fase 8: el alijo al pie del Obelisco y los objetos en el suelo, por debajo de las figuras.
       if (!off('figuras')) {
-        // Fase 9: fuego y ceniza sobre el suelo, debajo de todo lo demás.
-        drawFire(g, view, s, st.size, st.fire, st.ash, realNow, reduced);
+        // Fase 9: fuego, ceniza, agua desbordada y derrumbes sobre el suelo, debajo de todo lo demás.
+        drawGround(g, view, s, st.size, st, realNow, reduced);
+        drawEventAreas(g, view, s, st.events, realNow, reduced);
         drawCache(g, obX, obY, s, st.cache, Math.max(st.cache, Math.ceil(st.order.length * 1.6)));
         const piles = new Map<string, { x: number; y: number; n: number; weapon: boolean }>();
         for (const d of st.drops) {
@@ -523,6 +525,8 @@ export function MapCanvas({
           const y = view.oy + (p.y + 0.62) * s;
           if (x > -20 && y > -20 && x < view.w + 20 && y < view.h + 20) drawDrop(g, x, y, s, p.n, p.weapon);
         }
+        // Lo que monta la gente y sueltan los Arquitectos: trampas, refugios, fuegos, minas, bestias…
+        drawGroundProps(g, view, s, st.props, now, realNow, reduced);
       }
       lap('terreno');
       const fig = Math.max(28, Math.min(72, s * 1.85));
@@ -607,10 +611,15 @@ export function MapCanvas({
       }
 
       obelisk();
+      if (!off('figuras')) {
+        drawAirProps(g, view, s, st.props, realNow, reduced);
+        drawBlasts(g, view, s, st.blasts, realNow, reduced);
+      }
 
       lap('figuras');
       // Noche: la arena se oscurece al anochecer y aclara al amanecer; se encienden ventanas y braseros.
-      const dark = st.day && st.phase === 'en_curso' ? dayPhase(now, st.day).darkness : 0;
+      // La noche eterna de los Arquitectos la cierra del todo mientras dura.
+      const dark = st.day && st.phase === 'en_curso' ? Math.max(dayPhase(now, st.day).darkness, eternalNight(st.events) ? 1 : 0) : 0;
       if (dark > 0 && !off('noche')) {
         g.fillStyle = `rgba(6,10,28,${(0.55 * dark).toFixed(3)})`;
         g.fillRect(0, 0, view.w, view.h);
@@ -634,11 +643,15 @@ export function MapCanvas({
           }
         }
         g.restore();
+        // Fuegos de campamento, antorchas, bengalas y explosiones.
+        const torches = list.filter((a) => a.alive && a.torch).map((a) => posOf(a, now));
+        drawDynamicLights(g, view, s, st.props, torches, st.blasts, dark, now, realNow, reduced);
       }
       drawObeliskGlow(g, obX, obY, s, now, dark);
       // Fase 9: tinte de los eventos, zona segura y marcas de los Arquitectos (por encima de la noche).
       if (!off('noche')) {
         drawEventTint(g, view, s, st.events);
+        if (st.events.some((e) => e.phase === 'activo' && e.key === 'cenizas')) drawAshFall(g, view, realNow, reduced);
         if (st.zone && st.phase === 'en_curso') drawZone(g, view, s, st.zone, now);
         drawMarks(g, view, s, st.marks, now, realNow, (id) => st.actors[id]?.name ?? '¿?', reduced);
       }

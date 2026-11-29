@@ -11,17 +11,17 @@ export type LootEntry = readonly [ItemKey, number, number?];
 export type LootTable = readonly LootEntry[];
 
 export const TERRAIN_LOOT: Partial<Record<TerrainKind, LootTable>> = {
-  pradera: [['bayas', 5, 2], ['raices', 4], ['hierbas', 5, 2], ['palo', 3], ['piedra', 2], ['plumas', 3, 2]],
-  bosque: [['palo', 6, 2], ['madera', 4], ['ramaFlexible', 3], ['bayas', 4, 2], ['bayasOscuras', 3, 2], ['hierbas', 3, 2], ['plumas', 3, 2]],
-  denso: [['madera', 5], ['ramaFlexible', 4], ['bayasOscuras', 4, 2], ['hierbas', 4, 2], ['palo', 3, 2], ['raices', 2]],
+  pradera: [['bayas', 5, 2], ['raices', 4], ['hierbas', 5, 2], ['palo', 3], ['piedra', 2], ['plumas', 3, 2], ['yesca', 3, 2]],
+  bosque: [['palo', 6, 2], ['madera', 4], ['ramaFlexible', 3], ['bayas', 4, 2], ['bayasOscuras', 3, 2], ['hierbas', 3, 2], ['plumas', 3, 2], ['yesca', 3, 2], ['resina', 3]],
+  denso: [['madera', 5], ['ramaFlexible', 4], ['bayasOscuras', 4, 2], ['hierbas', 4, 2], ['palo', 3, 2], ['raices', 2], ['resina', 3], ['carneCruda', 1]],
   roca: [['piedra', 6, 2], ['pedernal', 2], ['raices', 2], ['hierbas', 1]],
   montana: [['piedra', 6, 2], ['pedernal', 3], ['plumas', 2, 2]],
   orilla: [['pescado', 5], ['aguaTurbia', 4], ['piedra', 3], ['raices', 2], ['hierbas', 2, 2]],
   rio: [['pescado', 6], ['aguaTurbia', 4], ['piedra', 3]],
-  pantano: [['hierbas', 5, 2], ['raices', 4], ['aguaTurbia', 4], ['bayasOscuras', 3, 2], ['palo', 2]],
-  camino: [['piedra', 3], ['palo', 3], ['tela', 1], ['hierbas', 2]],
-  ruinas: [['tela', 5], ['cuerda', 4], ['piedra', 3], ['vendas', 2], ['racion', 2], ['cuchillo', 1], ['pastillas', 2, 2]],
-  poblado: [['tela', 5], ['cuerda', 4], ['racion', 3], ['aguaPotable', 3], ['vendas', 2], ['madera', 3], ['pastillas', 2, 2]],
+  pantano: [['hierbas', 5, 2], ['raices', 4], ['aguaTurbia', 4], ['bayasOscuras', 3, 2], ['palo', 2], ['yesca', 2]],
+  camino: [['piedra', 3], ['palo', 3], ['tela', 1], ['hierbas', 2], ['chatarra', 2]],
+  ruinas: [['tela', 5], ['cuerda', 4], ['piedra', 3], ['vendas', 2], ['racion', 2], ['cuchillo', 1], ['pastillas', 2, 2], ['chatarra', 3], ['lona', 1], ['bengala', 1], ['humo', 1]],
+  poblado: [['tela', 5], ['cuerda', 4], ['racion', 3], ['aguaPotable', 3], ['vendas', 2], ['madera', 3], ['pastillas', 2, 2], ['lona', 2], ['yesca', 2, 2]],
 };
 
 /** Probabilidad base de encontrar algo al buscar en cada terreno (la sube Instinto y Forrajeo). */
@@ -43,9 +43,9 @@ export type PoiLootKind = 'ruinas' | 'poblado' | 'cueva' | 'manantial';
 
 /** Investigar un punto de interés (14 s): botín más raro, con existencias limitadas por lugar. */
 export const POI_LOOT: Record<PoiLootKind, LootTable> = {
-  ruinas: [['cuchillo', 3], ['machete', 2], ['chaleco', 2], ['cuerda', 3], ['tela', 3], ['botiquin', 1], ['prismaticos', 1], ['arrojadizos', 2, 3]],
-  poblado: [['mochila', 3], ['racion', 4, 2], ['cantimplora', 3], ['encendedor', 2], ['chaqueta', 2], ['vendas', 3, 2], ['antidoto', 2], ['galleta', 3, 2]],
-  cueva: [['pedernal', 3], ['gafas', 2], ['arpon', 1], ['honda', 2], ['analgesico', 2, 2], ['estimulante', 2], ['aguaPotable', 2]],
+  ruinas: [['cuchillo', 3], ['machete', 2], ['chaleco', 2], ['cuerda', 3], ['tela', 3], ['botiquin', 1], ['prismaticos', 1], ['arrojadizos', 2, 3], ['chatarra', 2, 2], ['bengala', 1], ['humo', 1]],
+  poblado: [['mochila', 3], ['racion', 4, 2], ['cantimplora', 3], ['encendedor', 2], ['chaqueta', 2], ['vendas', 3, 2], ['antidoto', 2], ['galleta', 3, 2], ['lona', 2]],
+  cueva: [['pedernal', 3], ['gafas', 2], ['arpon', 1], ['honda', 2], ['analgesico', 2, 2], ['estimulante', 2], ['aguaPotable', 2], ['resina', 2, 2], ['antorcha', 1]],
   manantial: [['aguaPotable', 5, 2], ['hierbas', 4, 3], ['pescado', 3], ['unguento', 2], ['antidoto', 1]],
 };
 
@@ -56,6 +56,7 @@ export const POI_STOCK = 5;
 export const OBELISK_LOOT: LootTable = [
   ['cuchillo', 5], ['lanza', 4], ['machete', 3], ['arco', 3], ['flechas', 4, 8], ['espadaCorta', 1], ['hacha', 2], ['maza', 2], ['arrojadizos', 2, 3],
   ['mochila', 4], ['chaleco', 2], ['armadura', 1], ['racion', 4, 2], ['aguaPotable', 4, 2], ['botiquin', 2], ['vendas', 3, 2], ['galleta', 3, 2], ['cantimplora', 2],
+  ['encendedor', 2], ['bengala', 1], ['humo', 1],
 ];
 
 /** Objetos del alijo por participante (redondeado hacia arriba). */

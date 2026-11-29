@@ -200,6 +200,7 @@ describe('recursos e inventario (GDD §6 y §8)', () => {
     const w = start([human('a'), human('b')]);
     const a = A(w, 'a');
     a.inv = [];
+    a.obj = null; // sin objetivo secreto: «fabrica un arma» traería su premio
     addItem(a.inv, 'palo', 1, 99);
     addItem(a.inv, 'piedra', 1, 99);
     addItem(a.inv, 'cuerda', 1, 99);

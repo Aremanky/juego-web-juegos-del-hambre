@@ -1,4 +1,4 @@
-import { EVENT_INFO, ITEMS, STAGE_LABEL, isItemKey, type Act, type ActorView, type MatchEventDTO, type MatchSnapshot } from '@ceniza/shared';
+import { EVENT_INFO, ITEMS, STAGE_LABEL, districtById, isItemKey, type Act, type ActorView, type MatchEventDTO, type MatchSnapshot } from '@ceniza/shared';
 import {
   IntentError,
   TICK_MS,
@@ -10,6 +10,7 @@ import {
   eventsView,
   fireView,
   marksView,
+  propsFor,
   seesPoint,
   silenced,
   zoneView,
@@ -69,6 +70,9 @@ interface SentState {
   drops: string;
   /** Fuego y ceniza enviados (JSON): pueden ser cientos de casillas, solo cuando cambian. */
   fire: string;
+  /** Lo que hay en la arena a la vista (JSON) y las capas de inundación y derrumbes. */
+  props: string;
+  layers: string;
 }
 
 const POLICY_TEXT = {
@@ -208,6 +212,8 @@ export class MatchRuntime {
       clockAt: now,
       drops: JSON.stringify(snap.drops ?? []),
       fire: JSON.stringify({ fire: snap.fire ?? [], ash: snap.ash ?? [] }),
+      props: JSON.stringify(snap.props ?? []),
+      layers: JSON.stringify({ flood: snap.flood ?? [], rubble: snap.rubble ?? [] }),
     });
   }
 
@@ -236,6 +242,8 @@ export class MatchRuntime {
     const views = new Map<string, ActorView[]>();
     const drops = new Map<string, string>();
     const fireJson = JSON.stringify(fireView(w));
+    const layersJson = JSON.stringify({ flood: w.flood, rubble: w.rubble });
+    const props = new Map<string, string>();
     for (const [socketId, userId] of this.host.sockets()) {
       const st = this.sent.get(socketId);
       if (!st) {
@@ -258,14 +266,20 @@ export class MatchRuntime {
       if (dj === undefined) drops.set(userId, (dj = JSON.stringify(dropsFor(w, userId))));
       const dropsChanged = dj !== st.drops;
       const fireChanged = fireJson !== st.fire;
+      let pj = props.get(userId);
+      if (pj === undefined) props.set(userId, (pj = JSON.stringify(propsFor(w, userId))));
+      const propsChanged = pj !== st.props;
+      const layersChanged = layersJson !== st.layers;
       const clockDue = now - st.clockAt >= 2000;
-      if (!force && !changed.length && st.header === headerJson && !clockDue && !dropsChanged && !fireChanged) continue;
+      if (!force && !changed.length && st.header === headerJson && !clockDue && !dropsChanged && !fireChanged && !propsChanged && !layersChanged) continue;
       st.header = headerJson;
       st.clockAt = now;
       if (dropsChanged) st.drops = dj;
       if (fireChanged) st.fire = fireJson;
+      if (propsChanged) st.props = pj;
+      if (layersChanged) st.layers = layersJson;
       this.perf.frames++;
-      this.perf.bytes += headerJson.length + bytes + 120 + (dropsChanged ? dj.length : 0);
+      this.perf.bytes += headerJson.length + bytes + 120 + (dropsChanged ? dj.length : 0) + (propsChanged ? pj.length : 0) + (layersChanged ? layersJson.length : 0);
       this.deps.io.emitToSocket(socketId, 'match:frame', {
         matchId: this.id,
         ...header,
@@ -274,6 +288,8 @@ export class MatchRuntime {
         gone: [],
         ...(dropsChanged ? { drops: JSON.parse(dj) } : {}),
         ...(fireChanged ? JSON.parse(fireJson) : {}),
+        ...(propsChanged ? { props: JSON.parse(pj) } : {}),
+        ...(layersChanged ? JSON.parse(layersJson) : {}),
       });
     }
   }
@@ -309,11 +325,20 @@ export class MatchRuntime {
             return `La zona alcanza a ${who}.${tail}`;
           case 'evento':
             return `${who} cae ante la arena.${tail}`;
+          case 'trampa':
+            return e.killerId ? `${who} cae en una trampa de ${this.name(e.killerId)}.${tail}` : `${who} cae en una trampa.${tail}`;
+          case 'explosivo':
+            return e.killerId ? `Una explosión de ${this.name(e.killerId)} acaba con ${who}.${tail}` : `Una explosión acaba con ${who}.${tail}`;
         }
         return `${who} cae.${tail}`;
       }
-      case 'fin':
+      case 'fin': {
+        if (e.winnerId && e.coWinnerId) {
+          const d = districtById(actorById(this.world, e.winnerId)?.district ?? 0);
+          return `${this.name(e.winnerId)} y ${this.name(e.coWinnerId)}${d ? `, del Distrito ${d.roman},` : ''} ganan juntos los Juegos de la Ceniza.`;
+        }
         return e.winnerId ? `${this.name(e.winnerId)} gana los Juegos de la Ceniza.` : 'La partida termina sin ganador.';
+      }
       case 'pausa':
         return e.reason === 'reinicio' ? 'La partida se ha recuperado tras una interrupción del servidor: sigue en pausa hasta que todos pulséis «Listo».' : 'Partida en pausa por votación.';
       case 'reanudada':
@@ -369,14 +394,74 @@ export class MatchRuntime {
       case 'evento': {
         const info = EVENT_INFO[e.key];
         if (e.phase === 'aviso') return `Los Arquitectos anuncian: ${info.name}. ${info.desc}`;
-        if (e.phase === 'inicio') return e.key === 'suministros' ? 'Los suministros han caído: la caja está en el punto marcado.' : `${info.name}: empieza.`;
+        if (e.phase === 'inicio') return this.eventStart(e);
         if (e.key === 'desafio' && e.winnerId) return `${this.name(e.winnerId)} gana el gran desafío${e.prize && isItemKey(e.prize) ? ` y se lleva ${ITEMS[e.prize].name.toLowerCase()}` : ''}.`;
         return `${info.name}: termina.`;
       }
-      case 'oferta':
-        return `${this.name(e.offer.from)} te propone una alianza.`;
+      case 'oferta': {
+        const o = e.offer;
+        if (o.kind === 'pacto') return `${this.name(o.from)} te propone un pacto de no agresión de ${o.min ?? 5} min.`;
+        if (o.kind === 'trueque') return `${this.name(o.from)} te propone un trueque: te da ${this.item(o.give)} a cambio de ${this.item(o.get)}.`;
+        return `${this.name(o.from)} te propone una alianza.`;
+      }
       case 'respuesta':
-        return `${this.name(e.to)} ${e.yes ? 'acepta' : 'rechaza'} tu alianza.`;
+        return `${this.name(e.to)} ${e.yes ? 'acepta' : 'rechaza'} tu ${e.kind === 'pacto' ? 'pacto' : e.kind === 'trueque' ? 'trueque' : 'alianza'}.`;
+      case 'pacto':
+        if (e.result === 'roto') return `¡${this.name(e.a)} rompe su pacto con ${this.name(e.b)}!`;
+        if (e.result === 'cumplido') return `Pacto cumplido entre ${this.name(e.a)} y ${this.name(e.b)}: +3 de reputación.`;
+        return `Pacto de no agresión entre ${this.name(e.a)} y ${this.name(e.b)} (${e.min ?? 5} min).`;
+      case 'explosion':
+        return e.by ? `¡Explosión! ${this.name(e.by)} ha lanzado un explosivo.` : '¡Explosión!';
+    }
+  }
+
+  private item(k: string | undefined): string {
+    return k && isItemKey(k) ? ITEMS[k].name.toLowerCase() : 'algo';
+  }
+
+  /** Texto del inicio de cada evento (los que tienen algo que contar, con sus nombres o sus cifras). */
+  private eventStart(e: Extract<WorldEvent, { type: 'evento' }>): string {
+    const info = EVENT_INFO[e.key];
+    const names = (e.who ?? []).map((id) => this.name(id));
+    switch (e.key) {
+      case 'suministros':
+        return 'Los suministros han caído: la caja está en el punto marcado.';
+      case 'bestias':
+        return '¡Las bestias andan sueltas! Cazan por el olfato y temen el fuego.';
+      case 'inundacion':
+        return 'El agua se desborda: las orillas marcadas quedan inundadas.';
+      case 'marea':
+        return 'La marea empieza a subir en la zona marcada.';
+      case 'derrumbe':
+        return '¡Derrumbe! Las rocas cortan el paso en la zona marcada.';
+      case 'temblor':
+        return '¡Temblor! La tierra aturde a todos y abre una cueva con botín.';
+      case 'minas':
+        return 'El campo de minas está armado: no lo pises sin buscar antes.';
+      case 'sellado':
+        return 'El sector marcado queda sellado: dentro se pierde salud.';
+      case 'mercado':
+        return 'El mercado negro abre en el punto marcado: mitad de favor.';
+      case 'rumor':
+        if (e.info === 'alianza' && names.length >= 2) return `Rumor de la Ciudadela: ${names.slice(0, -1).join(', ')} y ${names[names.length - 1]} van juntos.`;
+        if (names[0] && e.info) return `Rumor de la Ciudadela: ${names[0]} tiene un objetivo secreto: «${e.info}».`;
+        return 'Rumor de la Ciudadela: nadie sabe nada.';
+      case 'dilema':
+        return 'Dilema: alguien ha quedado atrapado y ha caído un suministro lejos.';
+      case 'tregua':
+        return 'Tregua forzada: nadie puede atacar durante un minuto.';
+      case 'mision':
+        return 'Cada uno tiene una misión secreta marcada en su mapa.';
+      case 'intercambio':
+        return `Intercambio forzoso: ${e.info === '1' ? 'una pareja cambia' : `${e.info ?? 'varias'} parejas cambian`} objetos de mochila.`;
+      case 'espejismo':
+        return 'Tres cajas en el mapa… y solo una es de verdad.';
+      case 'noche':
+        return 'Noche eterna: los Arquitectos apagan el cielo.';
+      case 'loteria':
+        return `Lotería del favor: ${e.info ?? 'algunos'} reciben favor del público.`;
+      default:
+        return `${info.name}: empieza.`;
     }
   }
 
@@ -397,6 +482,12 @@ export class MatchRuntime {
         return users([e.offer.from, e.offer.to]);
       case 'respuesta':
         return users([e.from, e.to]);
+      case 'pacto':
+        return e.result === 'roto' ? null : users([e.a, e.b]);
+      case 'explosion': {
+        const own = users(e.by ? [e.by] : []);
+        return (u) => own(u) || seesPoint(w, u, e.x, e.y);
+      }
       case 'ataque': {
         const own = users([e.by, e.to]);
         return (u) => own(u) || seesPoint(w, u, e.x, e.y);
@@ -414,8 +505,17 @@ export class MatchRuntime {
   /** Texto para cada destinatario cuando no es el mismo para todos (ofertas y respuestas). */
   private textFor(e: WorldEvent, userId: string, base: string): string {
     const me = actorOfUser(this.world, userId)?.id;
-    if (e.type === 'oferta' && me === e.offer.from) return `Propones una alianza a ${this.name(e.offer.to)}.`;
-    if (e.type === 'respuesta' && me === e.to) return `${e.yes ? 'Aceptas' : 'Rechazas'} la alianza de ${this.name(e.from)}.`;
+    if (e.type === 'oferta' && me === e.offer.from) {
+      const o = e.offer;
+      if (o.kind === 'pacto') return `Propones un pacto de no agresión a ${this.name(o.to)}.`;
+      if (o.kind === 'trueque') return `Propones un trueque a ${this.name(o.to)}: ${this.item(o.give)} por ${this.item(o.get)}.`;
+      return `Propones una alianza a ${this.name(o.to)}.`;
+    }
+    if (e.type === 'respuesta' && me === e.to) return `${e.yes ? 'Aceptas' : 'Rechazas'} ${e.kind === 'pacto' ? 'el pacto' : e.kind === 'trueque' ? 'el trueque' : 'la alianza'} de ${this.name(e.from)}.`;
+    if (e.type === 'pacto' && e.result !== 'roto' && (me === e.a || me === e.b)) {
+      const other = this.name(me === e.a ? e.b : e.a);
+      return e.result === 'cumplido' ? `Pacto cumplido con ${other}: +3 de reputación.` : `Pacto de no agresión con ${other} (${e.min ?? 5} min). Atacarle antes lo rompe.`;
+    }
     return base;
   }
 
@@ -463,7 +563,8 @@ export class MatchRuntime {
         if (e.type === 'combate') dto.lines = e.lines;
         if (e.type === 'ataque' || e.type === 'combate' || e.type === 'fincombate') Object.assign(dto, { x: e.x, y: e.y });
         if (e.type === 'ataque') dto.actorId = e.by;
-        if (e.type === 'oferta') dto.offer = { id: e.offer.id, from: e.offer.from, to: e.offer.to, kind: e.offer.kind, expiresAt: e.offer.expiresAt };
+        if (e.type === 'oferta') dto.offer = { id: e.offer.id, from: e.offer.from, to: e.offer.to, kind: e.offer.kind, expiresAt: e.offer.expiresAt, ...(e.offer.min ? { min: e.offer.min } : {}), ...(e.offer.give ? { give: e.offer.give, get: e.offer.get } : {}) };
+        if (e.type === 'explosion') Object.assign(dto, { x: e.x, y: e.y });
         // Descubrir una región o encontrar algo es privado (contarlo revelaría dónde está con niebla); los
         // combates los ven quienes están cerca, y las alianzas, sus miembros.
         const who = this.audience(e);
@@ -546,6 +647,17 @@ export class MatchRuntime {
   /** El Silencio de los Arquitectos: nadie puede hablar en la sala mientras dura. */
   silenced(): boolean {
     return silenced(this.world);
+  }
+
+  /**
+   * Chat de espectadores (GDD §10): si quien escribe ya no está vivo en la arena (o solo mira), los sockets de
+   * los demás espectadores; null si es un participante vivo (los vivos no leen a los espectadores).
+   */
+  spectatorSockets(userId: string): string[] | null {
+    const w = this.world;
+    const aliveUser = (u: string) => !!actorOfUser(w, u)?.alive && w.phase !== 'terminada';
+    if (aliveUser(userId)) return null;
+    return [...this.host.sockets()].filter(([, u]) => !aliveUser(u)).map(([s]) => s);
   }
 
   /** Sockets de los miembros de la alianza de un usuario (para su chat privado), o null si no tiene. */

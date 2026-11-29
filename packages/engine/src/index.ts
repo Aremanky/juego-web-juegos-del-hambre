@@ -11,3 +11,5 @@ export * from './survival.js';
 export * from './encounter.js';
 export * from './social.js';
 export * from './director.js';
+export * from './arena.js';
+export * from './favor.js';

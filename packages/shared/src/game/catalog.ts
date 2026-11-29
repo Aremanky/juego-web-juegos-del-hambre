@@ -46,6 +46,8 @@ const ITEM_DATA = {
   pescadoAsado: { key: 'pescadoAsado', name: 'Pescado asado', kind: 'comida', kg: 0.4, stack: 4, food: 32, desc: 'Caliente y seguro.' },
   racion: { key: 'racion', name: 'Ración', kind: 'comida', kg: 0.5, stack: 4, food: 40, desc: 'Comida envasada de los Arquitectos.' },
   galleta: { key: 'galleta', name: 'Galleta energética', kind: 'comida', kg: 0.2, stack: 6, food: 16, energy: 30, desc: 'Llena poco, pero devuelve las fuerzas.' },
+  carneCruda: { key: 'carneCruda', name: 'Carne cruda', kind: 'comida', kg: 0.6, stack: 4, food: 20, sick: 0.3, desc: 'De una bestia de los Arquitectos. Mejor asada al fuego.' },
+  carneAsada: { key: 'carneAsada', name: 'Carne asada', kind: 'comida', kg: 0.5, stack: 4, food: 38, desc: 'Huele a gloria.' },
   // ---- agua
   aguaTurbia: { key: 'aguaTurbia', name: 'Agua turbia', kind: 'agua', kg: 1, stack: 3, water: 30, sick: 0.35, desc: 'Sin hervir ni potabilizar puede enfermarte.' },
   aguaPotable: { key: 'aguaPotable', name: 'Agua potable', kind: 'agua', kg: 1, stack: 3, water: 35, desc: 'Limpia y segura.' },
@@ -54,18 +56,24 @@ const ITEM_DATA = {
   palo: { key: 'palo', name: 'Palo', kind: 'material', kg: 0.5, stack: 6, desc: 'Para lanzas y flechas.' },
   ramaFlexible: { key: 'ramaFlexible', name: 'Rama flexible', kind: 'material', kg: 0.4, stack: 4, desc: 'Para un arco.' },
   piedra: { key: 'piedra', name: 'Piedra', kind: 'material', kg: 0.5, stack: 8, desc: 'Puntas, mazas… y munición de honda.' },
-  pedernal: { key: 'pedernal', name: 'Pedernal', kind: 'herramienta', kg: 0.2, stack: 1, desc: 'Hace fuego para asar y hervir (no se gasta).' },
+  pedernal: { key: 'pedernal', name: 'Pedernal', kind: 'herramienta', kg: 0.2, stack: 1, desc: 'Saca chispas para encender un fuego (no se gasta).' },
   cuerda: { key: 'cuerda', name: 'Cuerda', kind: 'material', kg: 0.3, stack: 5, desc: 'Ata casi cualquier cosa.' },
   tela: { key: 'tela', name: 'Tela', kind: 'material', kg: 0.2, stack: 6, desc: 'Vendas, hondas.' },
   plumas: { key: 'plumas', name: 'Plumas', kind: 'material', kg: 0.05, stack: 10, desc: 'Para emplumar flechas.' },
   hierbas: { key: 'hierbas', name: 'Hierbas', kind: 'material', kg: 0.1, stack: 10, desc: 'Ungüento y fibras para trenzar cuerda.' },
   madera: { key: 'madera', name: 'Madera', kind: 'material', kg: 1.5, stack: 4, desc: 'Leña y mangos.' },
   pastillas: { key: 'pastillas', name: 'Pastillas potabilizadoras', kind: 'material', kg: 0.05, stack: 10, desc: 'Vuelven potable el agua turbia.' },
+  yesca: { key: 'yesca', name: 'Yesca', kind: 'material', kg: 0.05, stack: 10, desc: 'Hierba seca y corteza: prende el fuego.' },
+  resina: { key: 'resina', name: 'Resina', kind: 'material', kg: 0.1, stack: 6, desc: 'Pega y arde: antorchas y explosivos.' },
+  lona: { key: 'lona', name: 'Lona', kind: 'material', kg: 1.5, stack: 2, desc: 'Para montar un refugio.' },
+  chatarra: { key: 'chatarra', name: 'Chatarra', kind: 'material', kg: 0.6, stack: 6, desc: 'Metal viejo: pinchos y explosivos.' },
   // ---- herramientas
-  encendedor: { key: 'encendedor', name: 'Encendedor', kind: 'herramienta', kg: 0.1, stack: 1, desc: 'Fuego al instante para asar y hervir.' },
+  encendedor: { key: 'encendedor', name: 'Encendedor', kind: 'herramienta', kg: 0.1, stack: 1, desc: 'Enciende un fuego al instante (no se gasta).' },
   mochila: { key: 'mochila', name: 'Mochila', kind: 'herramienta', kg: 1, stack: 1, desc: '+4 huecos en el inventario.' },
   prismaticos: { key: 'prismaticos', name: 'Prismáticos', kind: 'herramienta', kg: 0.6, stack: 1, desc: '+20 % de visión de día.' },
   gafas: { key: 'gafas', name: 'Gafas nocturnas', kind: 'herramienta', kg: 0.4, stack: 1, desc: 'De noche ves casi como de día.' },
+  antorcha: { key: 'antorcha', name: 'Antorcha', kind: 'herramienta', kg: 0.6, stack: 1, uses: 300, desc: 'Encendida: ves de noche, das calor y espantas a las bestias… y todos te ven.' },
+  mapaSector: { key: 'mapaSector', name: 'Mapa del sector', kind: 'herramienta', kg: 0.1, stack: 1, desc: 'Al usarlo descubres todas las regiones de la arena.' },
   // ---- armas y munición
   cuchillo: { key: 'cuchillo', name: 'Cuchillo', kind: 'arma', kg: 0.4, stack: 1, weapon: 'cuchillo', desc: 'Rápido; hace sangrar.' },
   honda: { key: 'honda', name: 'Honda', kind: 'arma', kg: 0.2, stack: 1, weapon: 'honda', ammo: 'piedra', desc: 'A distancia. Dispara piedras.' },
@@ -85,13 +93,19 @@ const ITEM_DATA = {
   armadura: { key: 'armadura', name: 'Armadura ligera', kind: 'proteccion', kg: 6, stack: 1, armor: 'armadura', desc: 'Rara. −25 % de daño, −5 % de velocidad.' },
   // ---- medicina
   vendas: { key: 'vendas', name: 'Vendas', kind: 'medicina', kg: 0.1, stack: 5, hp: 8, cures: ['sangrado'], medkit: true, desc: 'Cortan la hemorragia.' },
-  unguento: { key: 'unguento', name: 'Ungüento', kind: 'medicina', kg: 0.2, stack: 3, hp: 20, desc: 'Cura heridas poco a poco… pero ya.' },
+  unguento: { key: 'unguento', name: 'Ungüento', kind: 'medicina', kg: 0.2, stack: 3, hp: 20, cures: ['quemado'], desc: 'Cura heridas y quemaduras.' },
   antidoto: { key: 'antidoto', name: 'Antídoto', kind: 'medicina', kg: 0.1, stack: 3, cures: ['envenenado'], desc: 'Contra el veneno.' },
   analgesico: { key: 'analgesico', name: 'Analgésico', kind: 'medicina', kg: 0.05, stack: 5, hp: 12, desc: 'Calma el dolor.' },
   estimulante: { key: 'estimulante', name: 'Estimulante', kind: 'medicina', kg: 0.1, stack: 3, energy: 45, desc: 'Energía al momento.' },
-  botiquin: { key: 'botiquin', name: 'Botiquín', kind: 'medicina', kg: 1, stack: 2, hp: 35, cures: ['sangrado', 'envenenado', 'enfermo'], medkit: true, desc: 'Lo cura casi todo.' },
+  botiquin: { key: 'botiquin', name: 'Botiquín', kind: 'medicina', kg: 1, stack: 2, hp: 35, cures: ['sangrado', 'envenenado', 'enfermo', 'fractura', 'quemado'], medkit: true, desc: 'Lo cura casi todo, fracturas incluidas.' },
   // ---- especiales
   veneno: { key: 'veneno', name: 'Veneno', kind: 'especial', kg: 0.2, stack: 3, desc: 'Unta el arma: tus tres golpes siguientes envenenan.' },
+  trampaLazo: { key: 'trampaLazo', name: 'Trampa de lazo', kind: 'especial', kg: 0.5, stack: 3, desc: 'Atrapa unos segundos a quien la pise. Solo la ves tú y tu alianza.' },
+  trampaPinchos: { key: 'trampaPinchos', name: 'Trampa de pinchos', kind: 'especial', kg: 1.2, stack: 2, desc: 'Hiere, hace sangrar y puede romper un hueso.' },
+  refugio: { key: 'refugio', name: 'Refugio plegado', kind: 'especial', kg: 3, stack: 1, desc: 'Móntalo: resguarda del frío y la lluvia, se descansa mejor y se esconde uno dentro.' },
+  bengala: { key: 'bengala', name: 'Bengala', kind: 'especial', kg: 0.3, stack: 3, desc: 'Lánzala a 14 casillas: ilumina la zona 30 s y deja ver a todos los que estén dentro.' },
+  humo: { key: 'humo', name: 'Bomba de humo', kind: 'especial', kg: 0.4, stack: 3, desc: 'Una nube que tapa la vista 25 s. En pleno combate, te deja escapar.' },
+  explosivo: { key: 'explosivo', name: 'Explosivo improvisado', kind: 'especial', kg: 1, stack: 2, desc: 'Lánzalo a 6 casillas: estalla a los 2 s y hiere a todos alrededor.' },
 } as const satisfies Record<string, ItemDef>;
 
 export type ItemKey = keyof typeof ITEM_DATA;
@@ -197,9 +211,12 @@ export interface RecipeDef {
   tool?: readonly ItemKey[];
   /** Ingenio mínimo. */
   ingenio?: number;
+  /** Hace falta un fuego encendido al lado (cocinar y hervir, GDD §8). */
+  station?: 'fuego';
 }
 
-const FIRE: readonly ItemKey[] = ['encendedor', 'pedernal'];
+/** Con qué se enciende un fuego (no se gasta). */
+export const FIRE_TOOLS: readonly ItemKey[] = ['encendedor', 'pedernal'];
 
 const RECIPE_DATA = {
   lanza: { key: 'lanza', name: 'Lanza', inputs: { palo: 1, piedra: 1, cuerda: 1 }, out: 'lanza', n: 1, secs: 12 },
@@ -213,9 +230,15 @@ const RECIPE_DATA = {
   vendas: { key: 'vendas', name: 'Vendas ×2', inputs: { tela: 1 }, out: 'vendas', n: 2, secs: 6 },
   unguento: { key: 'unguento', name: 'Ungüento', inputs: { hierbas: 2, aguaPotable: 1 }, out: 'unguento', n: 1, secs: 10 },
   veneno: { key: 'veneno', name: 'Veneno', inputs: { bayasOscuras: 2 }, out: 'veneno', n: 1, secs: 8, ingenio: 3 },
-  asar: { key: 'asar', name: 'Asar pescado', inputs: { pescado: 1, madera: 1 }, out: 'pescadoAsado', n: 1, secs: 12, tool: FIRE },
-  hervir: { key: 'hervir', name: 'Hervir agua', inputs: { aguaTurbia: 1, madera: 1 }, out: 'aguaPotable', n: 1, secs: 10, tool: FIRE },
+  asar: { key: 'asar', name: 'Asar pescado', inputs: { pescado: 1, madera: 1 }, out: 'pescadoAsado', n: 1, secs: 12, station: 'fuego' },
+  asarCarne: { key: 'asarCarne', name: 'Asar carne', inputs: { carneCruda: 1, madera: 1 }, out: 'carneAsada', n: 1, secs: 12, station: 'fuego' },
+  hervir: { key: 'hervir', name: 'Hervir agua', inputs: { aguaTurbia: 1, madera: 1 }, out: 'aguaPotable', n: 1, secs: 10, station: 'fuego' },
   potabilizar: { key: 'potabilizar', name: 'Potabilizar agua', inputs: { aguaTurbia: 1, pastillas: 1 }, out: 'aguaPotable', n: 1, secs: 2 },
+  antorcha: { key: 'antorcha', name: 'Antorcha', inputs: { palo: 1, tela: 1, resina: 1 }, out: 'antorcha', n: 1, secs: 8 },
+  trampaLazo: { key: 'trampaLazo', name: 'Trampa de lazo', inputs: { cuerda: 2, palo: 1 }, out: 'trampaLazo', n: 1, secs: 10 },
+  trampaPinchos: { key: 'trampaPinchos', name: 'Trampa de pinchos', inputs: { madera: 1, palo: 2, chatarra: 1 }, out: 'trampaPinchos', n: 1, secs: 14, ingenio: 5 },
+  refugio: { key: 'refugio', name: 'Refugio', inputs: { lona: 1, palo: 3, cuerda: 1 }, out: 'refugio', n: 1, secs: 16 },
+  explosivo: { key: 'explosivo', name: 'Explosivo improvisado', inputs: { chatarra: 2, resina: 1, yesca: 2, cuerda: 1 }, out: 'explosivo', n: 1, secs: 20, ingenio: 8 },
 } as const satisfies Record<string, RecipeDef & { out: ItemKey }>;
 
 export type RecipeKey = keyof typeof RECIPE_DATA;
@@ -230,8 +253,9 @@ export function isRecipeKey(k: string): k is RecipeKey {
  * Por qué no se puede fabricar ahora (null si se puede): Ingenio, herramienta, materiales y sitio para el
  * resultado contando lo que liberan los materiales (fabricar es atómico: o todo o nada).
  */
-export function recipeProblem(r: RecipeDef, inv: readonly Stack[], ingenio: number, maxKg: number): string | null {
+export function recipeProblem(r: RecipeDef, inv: readonly Stack[], ingenio: number, maxKg: number, nearFire = false): string | null {
   if (r.ingenio && ingenio < r.ingenio) return `Necesitas Ingenio ${r.ingenio}`;
+  if (r.station === 'fuego' && !nearFire) return 'Necesitas un fuego encendido al lado';
   if (r.tool && !r.tool.some((t) => countOf(inv, t) > 0)) return `Necesitas ${r.tool.map((t) => ITEMS[t].name.toLowerCase()).join(' o ')}`;
   const missing = Object.entries(r.inputs)
     .filter(([k, n]) => countOf(inv, k as ItemKey) < (n ?? 0))

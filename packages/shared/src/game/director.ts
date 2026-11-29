@@ -103,6 +103,23 @@ export const EVENT_KEYS = [
   'recompensa',
   'acampada',
   'silencio',
+  'bestias',
+  'inundacion',
+  'derrumbe',
+  'temblor',
+  'minas',
+  'sellado',
+  'mercado',
+  'rumor',
+  'dilema',
+  'tregua',
+  'mision',
+  'cenizas',
+  'intercambio',
+  'espejismo',
+  'marea',
+  'noche',
+  'loteria',
 ] as const;
 export type EventKey = (typeof EVENT_KEYS)[number];
 
@@ -124,6 +141,23 @@ export const EVENT_INFO: Record<EventKey, { name: string; cat: EventCategory; de
   recompensa: { name: 'Recompensa por el líder', cat: 'social', desc: 'Quien más ha eliminado aparece en el mapa cada 30 s.' },
   acampada: { name: 'Cazador de los Arquitectos', cat: 'organizacion', desc: 'Quien lleva mucho rato en el mismo sitio aparece en el mapa.' },
   silencio: { name: 'Silencio', cat: 'inesperado', desc: 'Nadie puede hablar durante 2 min.' },
+  bestias: { name: 'Manada de bestias', cat: 'ambiental', desc: 'Cazan por el olfato y temen el fuego. Se pueden abatir.' },
+  inundacion: { name: 'Inundación', cat: 'ambiental', desc: 'Las orillas de la zona marcada quedan bajo el agua 3 min.' },
+  derrumbe: { name: 'Derrumbe', cat: 'ambiental', desc: 'Las rocas cortan el paso en la zona marcada unos minutos.' },
+  temblor: { name: 'Temblor', cat: 'ambiental', desc: 'La tierra aturde a todos y abre una cueva con botín.' },
+  minas: { name: 'Campo de minas', cat: 'organizacion', desc: 'Minas ocultas en la zona marcada. Buscar las descubre.' },
+  sellado: { name: 'Sector sellado', cat: 'organizacion', desc: 'Dentro del sector marcado se pierde salud: sal de ahí.' },
+  mercado: { name: 'Mercado negro', cat: 'organizacion', desc: 'Un puesto vende lo de los mecenas a mitad de favor.' },
+  rumor: { name: 'Rumor', cat: 'social', desc: 'Los Arquitectos airean una alianza o un objetivo secreto.' },
+  dilema: { name: 'Dilema', cat: 'social', desc: 'Alguien queda atrapado y cae un suministro lejos: ¿liberarle o ir a por él?' },
+  tregua: { name: 'Tregua forzada', cat: 'social', desc: 'Un minuto sin poder atacar. Al final, un premio para todos.' },
+  mision: { name: 'Misión secreta', cat: 'social', desc: 'Cada uno recibe un punto al que llegar: hay premio.' },
+  cenizas: { name: 'Lluvia de ceniza', cat: 'inesperado', desc: 'Se ve peor y cuesta respirar: se recupera menos energía.' },
+  intercambio: { name: 'Intercambio forzoso', cat: 'inesperado', desc: 'Los Arquitectos cambian objetos de unas mochilas a otras.' },
+  espejismo: { name: 'Espejismo', cat: 'inesperado', desc: 'Tres cajas y solo una es real. Con Instinto 7 se notan las falsas.' },
+  marea: { name: 'Marea creciente', cat: 'inesperado', desc: 'El agua sube poco a poco en la zona marcada y luego baja.' },
+  noche: { name: 'Noche eterna', cat: 'inesperado', desc: 'Tres minutos de noche cerrada, sea la hora que sea.' },
+  loteria: { name: 'Lotería del favor', cat: 'inesperado', desc: 'Los que van por detrás reciben favor del público.' },
 };
 
 /** Evento en curso tal como lo ven todos (los eventos son públicos: es la tele de la Ciudadela). */
@@ -138,11 +172,13 @@ export interface EventDTO {
   x?: number;
   y?: number;
   r?: number;
+  /** Sector sellado: [x0, y0, x1, y1] (casillas, ambos incluidos). */
+  rect?: [number, number, number, number];
 }
 
 /** Marcas públicas del mapa: cajas anunciadas, desafíos, rayos a punto de caer y posiciones reveladas. */
 export interface MarkDTO {
-  kind: 'caja' | 'desafio' | 'rayo' | 'posicion';
+  kind: 'caja' | 'desafio' | 'rayo' | 'posicion' | 'mercado' | 'jaula';
   x: number;
   y: number;
   /** Rayo: cuándo cae. Posición: cuándo se tomó. */

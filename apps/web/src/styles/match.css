@@ -88,10 +88,15 @@
 .start-count { color: var(--oro-2); font-weight: 700; }
 .force-box { display: grid; gap: 0.35rem; padding-top: 0.75rem; border-top: 1px solid var(--line-soft); }
 
+/* En escritorio el mapa se queda a la vista (alto de la ventana) y el panel de la derecha se desplaza solo. */
+@media (min-width: 961px) {
+  .match-stage { position: sticky; top: 0.75rem; align-self: start; height: calc(100dvh - 5.5rem); min-height: 520px; }
+}
 @media (max-width: 960px) {
   .match { grid-template-columns: 1fr; padding-inline: 0.5rem; }
   .match-stage { min-height: 62dvh; }
-  .match-title { font-size: var(--fs-2); max-width: 60%; }
+  /* Una sola línea: así el resumen de medidores tiene su sitio fijo debajo. */
+  .match-title { font-size: var(--fs-2); max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tribute, .overlay { animation: none; }
@@ -172,3 +177,72 @@
 .arena-warn { margin: 0; color: #f1b3b9; }
 .arena-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
 .arena-events li { padding-left: 0.6rem; border-left: 2px solid var(--oro); }
+
+/* ---------------------------------------------------------------- fases 8 y 9 completas */
+.chip-quemado, .chip-fractura, .chip-atrapado { border-color: rgba(242, 106, 46, 0.6); color: #f7b28f; }
+.chip-frio { border-color: rgba(120, 180, 230, 0.55); color: #a9d2f2; }
+.chip-panico, .chip-aturdido { border-color: rgba(201, 162, 75, 0.6); color: #f2dfa6; }
+.warm-note { margin: 0.35rem 0 0; }
+
+.favor-panel h2 { margin: 0; }
+.favor-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; margin-bottom: 0.5rem; }
+.favor-amount { font-family: var(--font-display); font-size: 1.6rem; color: var(--oro); line-height: 1; }
+.objective { border-left: 2px solid var(--line); padding: 0.15rem 0 0.15rem 0.6rem; margin: 0.4rem 0; }
+.objective p { margin: 0.1rem 0 0; }
+.objective.done { border-left-color: var(--holo); }
+.objective.done p { color: var(--ceniza); }
+.objective.mission { border-left-color: rgba(230, 201, 126, 0.75); }
+.sponsor-eta { color: var(--holo); margin: 0.4rem 0; }
+.shop { margin-top: 0.5rem; }
+.shop summary { cursor: pointer; color: var(--ceniza); padding: 0.25rem 0; min-height: 32px; display: flex; align-items: center; gap: 0.45rem; list-style: none; }
+.shop summary::-webkit-details-marker { display: none; }
+.shop summary::before { content: ''; flex: none; width: 0.45rem; height: 0.45rem; border-right: 1.5px solid var(--oro); border-bottom: 1.5px solid var(--oro); transform: rotate(-45deg); transition: transform 0.15s ease-out; }
+.shop[open] summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .shop summary::before { transition: none; } }
+.shop summary:hover { color: var(--hueso); }
+.shop-list { list-style: none; margin: 0.35rem 0 0; padding: 0; display: grid; gap: 0.25rem; }
+.shop-list li { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+.shop-list .btn { min-width: 3.4rem; justify-content: center; }
+
+.combat-roster { list-style: none; margin: 0.2rem 0 0.6rem; padding: 0; display: grid; gap: 0.35rem; }
+.combat-roster li { display: grid; gap: 2px; padding-left: 0.5rem; border-left: 2px solid var(--line); }
+.combat-roster li.foe { border-left-color: rgba(212, 105, 58, 0.7); }
+.combat-roster .roster-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.pcard-actions .pact-note { margin: 0 0 0.4rem; color: #f2dfa6; }
+.trade-row .select { min-width: 0; flex: 1 1 7rem; }
+.pcard-relations { margin-top: 0.6rem; border-top: 1px solid var(--line-soft); padding-top: 0.5rem; }
+.pcard-relations ul { list-style: none; margin: 0.25rem 0 0; padding: 0; display: grid; gap: 0.15rem; }
+.pcard-relations .rel-traicion, .pcard-relations .rel-pactoRoto, .pcard-relations .rel-robo { color: #f1b3b9; }
+.pcard-relations .rel-pactoCumplido, .pcard-relations .rel-rescate { color: var(--holo); }
+
+.chat-tag { font-size: 0.68rem; margin-left: 0.4rem; padding: 0 0.35rem; border: 1px solid var(--line); color: var(--oro); vertical-align: 1px; }
+.chat-tag.spect { color: var(--holo); border-color: rgba(95, 227, 208, 0.45); }
+.match-chat .chat-log { max-height: 220px; }
+
+.winner-portraits { display: flex; justify-content: center; gap: 0.8rem; }
+
+/* Lanzar: aviso encima del mapa mientras se elige el sitio. */
+.aim-banner {
+  position: absolute; left: 50%; bottom: max(1rem, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 0.8rem; padding: 0.5rem 0.6rem 0.5rem 0.9rem;
+  background: var(--panel-bg); border: 1px solid rgba(242, 106, 46, 0.55); color: var(--hueso); font-size: 0.9rem; max-width: calc(100% - 1.5rem);
+}
+
+/* Móvil: resumen de los medidores sobre el mapa (en escritorio ya están en el panel). */
+.mobile-hud { display: none; }
+@media (max-width: 960px) {
+  .mobile-hud {
+    position: absolute; top: 3.1rem; left: max(0.6rem, env(safe-area-inset-left)); z-index: 2;
+    display: grid; gap: 3px; width: min(46vw, 190px); padding: 0.4rem 0.5rem;
+    background: rgba(13, 17, 18, 0.82); border: 1px solid var(--line-soft); pointer-events: none;
+  }
+  .mhud-bar { display: grid; grid-template-columns: 3.6rem 1fr 1.8rem; align-items: center; gap: 0.35rem; font-size: 0.7rem; color: var(--ceniza); }
+  .mhud-bar.warn { color: var(--ascua); }
+  .mhud-track { height: 6px; background: rgba(239, 231, 218, 0.1); overflow: hidden; display: block; }
+  .mhud-fill { display: block; height: 100%; }
+  .mhud-num { text-align: right; color: var(--hueso); }
+  .mhud-foot { font-size: 0.7rem; color: var(--ceniza); margin-top: 1px; }
+  .mhud-foot .num { color: var(--oro); }
+  .mhud-status { color: var(--ascua); }
+}

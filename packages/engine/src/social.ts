@@ -3,11 +3,30 @@
  * fase 9 las revelará); la reputación es pública y las traiciones se anuncian a todos, así que los bots las
  * recuerdan. Un humano responde a las ofertas desde su aviso; si no está al mando, responde su estrategia.
  */
-import { MAX_ALLIANCE, OFFER_MS, PERSONALITIES, REPUTATION } from '@ceniza/shared';
+import {
+  ACTION_ENERGY,
+  ACTION_TIMES,
+  ARENA,
+  ITEMS,
+  MAX_ALLIANCE,
+  OFFER_MS,
+  PERSONALITIES,
+  REPUTATION,
+  addItem,
+  countOf,
+  isItemKey,
+  removeItem,
+  roomFor,
+  type ItemKey,
+  type RelationDTO,
+  type RelationKind,
+} from '@ceniza/shared';
 import { want } from './speech.js';
-import { noteFor } from './survival.js';
+import { interrupt, maxKgOf, noteFor, statsOf } from './survival.js';
+import { gainFavor, onObjective } from './favor.js';
+import { forceEncounter } from './encounter.js';
 import { IntentError, actorById, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
-import { personalityOf } from './ai.js';
+import { acceptsPact, acceptsTrade, personalityOf } from './ai.js';
 
 export interface Alliance {
   id: number;
@@ -19,9 +38,42 @@ export interface Offer {
   id: number;
   from: string;
   to: string;
-  kind: 'alianza';
+  kind: 'alianza' | 'pacto' | 'trueque';
   at: number;
   expiresAt: number;
+  /** Pacto: minutos. Trueque: lo que da quien propone y lo que pide a cambio. */
+  min?: number;
+  give?: ItemKey;
+  get?: ItemKey;
+}
+
+/** Pacto de no agresión (GDD §10): atacar antes de que venza lo rompe, y eso se sabe. */
+export interface Pact {
+  id: number;
+  a: string;
+  b: string;
+  since: number;
+  until: number;
+}
+
+export interface Relation {
+  t: number;
+  kind: RelationKind;
+  a: string;
+  b: string;
+  pub?: boolean;
+  item?: string;
+  min?: number;
+}
+
+export function emptySocial() {
+  return { pacts: [] as Pact[], pactSeq: 1, relations: [] as Relation[] };
+}
+
+/** Apunta algo en el historial de relaciones de la partida. */
+export function logRelation(w: World, kind: RelationKind, a: string, b: string, extra: Partial<Pick<Relation, 'pub' | 'item' | 'min'>> = {}): void {
+  w.relations.push({ t: w.t, kind, a, b, ...extra });
+  if (w.relations.length > 300) w.relations.splice(0, w.relations.length - 300);
 }
 
 export function allianceOf(w: World, a: ActorState | string): Alliance | undefined {
@@ -72,9 +124,11 @@ export function respondOffer(w: World, a: ActorState, offerId: number, yes: bool
   w.offers = w.offers.filter((o) => o !== offer);
   const from = actorById(w, offer.from);
   if (!from?.alive) throw new IntentError('Ya no está en la arena');
-  const ev: WorldEvent[] = [{ type: 'respuesta', from: offer.from, to: a.id, yes }];
+  const ev: WorldEvent[] = [{ type: 'respuesta', from: offer.from, to: a.id, yes, kind: offer.kind }];
   if (a.kind === 'bot') want(w, a, yes ? 'acepta' : 'rechaza', from.id, 1);
   if (!yes) return ev;
+  if (offer.kind === 'pacto') return [...ev, ...signPact(w, from, a, offer.min ?? 5)];
+  if (offer.kind === 'trueque') return [...ev, ...doTrade(w, from, a, offer.give!, offer.get!)];
   if (allianceOf(w, a)) throw new IntentError('Ya estás en una alianza');
   let al = allianceOf(w, from);
   if (al && al.members.length >= (w.rules.allianceMax ?? MAX_ALLIANCE)) throw new IntentError('Su alianza ya está completa');
@@ -86,6 +140,9 @@ export function respondOffer(w: World, a: ActorState, offerId: number, yes: bool
     w.alliances.push(al);
     ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'formada' });
   }
+  logRelation(w, 'alianza', from.id, a.id);
+  gainFavor(w, a, 'alianza', ev);
+  gainFavor(w, from, 'alianza', ev);
   // Cancelar otras propuestas que ya no tienen sentido.
   w.offers = w.offers.filter((o) => o.from !== a.id && o.to !== a.id);
   return ev;
@@ -102,6 +159,7 @@ export function leaveAlliance(w: World, a: ActorState, why: 'abandona' | 'traici
   al.members = al.members.filter((id) => id !== a.id);
   if (why === 'abandona') changeRep(a, REPUTATION.abandon);
   const ev: WorldEvent[] = [];
+  if (why === 'abandona') for (const id of al.members) logRelation(w, 'abandono', a.id, id);
   if (al.members.length < 2) {
     w.alliances = w.alliances.filter((x) => x !== al);
     ev.push({ type: 'alianza', members: before, actorId: a.id, result: 'deshecha' });
@@ -112,6 +170,7 @@ export function leaveAlliance(w: World, a: ActorState, why: 'abandona' | 'traici
 /** Limpia todo lo social de alguien que cae: su alianza y las propuestas con él. */
 export function forgetActor(w: World, a: ActorState): WorldEvent[] {
   w.offers = w.offers.filter((o) => o.from !== a.id && o.to !== a.id);
+  w.pacts = w.pacts.filter((p) => p.a !== a.id && p.b !== a.id);
   return leaveAlliance(w, a, 'cae');
 }
 
@@ -157,8 +216,9 @@ export function offersStep(w: World, ev: WorldEvent[]): void {
     }
     const auto = to.kind === 'bot' || to.control !== 'jugador';
     if (auto && w.t - o.at >= 1500) {
+      const yes = o.kind === 'pacto' ? acceptsPact(w, to, from) : o.kind === 'trueque' ? !!o.give && !!o.get && countOf(to.inv, o.get) > 0 && acceptsTrade(to, o.give, o.get) : acceptsOffer(w, to, from);
       try {
-        ev.push(...respondOffer(w, to, o.id, acceptsOffer(w, to, from)));
+        ev.push(...respondOffer(w, to, o.id, yes));
       } catch (e) {
         if (!(e instanceof IntentError)) throw e;
       }
@@ -173,3 +233,229 @@ export function distance(w: World, a: ActorState, b: ActorState): number {
   return Math.hypot(p.x - q.x, p.y - q.y);
 }
 
+
+// ------------------------------------------------------------------ pactos, trueques e información (GDD §10)
+export function pactBetween(w: World, a: string, b: string): Pact | undefined {
+  return w.pacts.find((p) => (p.a === a && p.b === b) || (p.a === b && p.b === a));
+}
+
+function guardOffer(w: World, a: ActorState, b: ActorState | undefined, what: string): asserts b is ActorState {
+  if (!b || !b.alive || b.id === a.id) throw new IntentError(`No puedes proponerle ${what} a esa persona`);
+  if (!seesOther(w, a, b)) throw new IntentError('Tienes que verle para proponérselo');
+  if (w.offers.some((o) => o.from === a.id)) throw new IntentError('Ya tienes una propuesta pendiente');
+  if (w.offers.some((o) => o.from === b.id && o.to === a.id)) throw new IntentError(`${b.name} ya te ha propuesto algo: respóndele`);
+}
+
+export function proposePact(w: World, a: ActorState, targetId: string, min: number): WorldEvent[] {
+  const b = actorById(w, targetId);
+  guardOffer(w, a, b, 'un pacto');
+  if (areAllies(w, a.id, b.id)) throw new IntentError('Sois aliados: ya no os atacáis');
+  if (pactBetween(w, a.id, b.id)) throw new IntentError('Ya tenéis un pacto');
+  if (![5, 10, 15].includes(min)) throw new IntentError('Un pacto dura 5, 10 o 15 min');
+  const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'pacto', at: w.t, expiresAt: w.t + OFFER_MS, min };
+  w.offers.push(offer);
+  if (a.kind === 'bot') want(w, a, 'propuesta', b.id, 1);
+  return [{ type: 'oferta', offer: { ...offer } }];
+}
+
+function signPact(w: World, a: ActorState, b: ActorState, min: number): WorldEvent[] {
+  if (pactBetween(w, a.id, b.id)) throw new IntentError('Ya tenéis un pacto');
+  // Labia: los pactos duran un 50 % más (GDD §5.3).
+  const labia = (a.build?.abilities ?? []).includes('labia' as never) || (b.build?.abilities ?? []).includes('labia' as never);
+  const ms = Math.round(min * 60_000 * (labia ? 1.5 : 1));
+  w.pacts.push({ id: w.pactSeq++, a: a.id, b: b.id, since: w.t, until: w.t + ms });
+  logRelation(w, 'pacto', a.id, b.id, { min: Math.round(ms / 60_000) });
+  return [{ type: 'pacto', a: a.id, b: b.id, result: 'firmado', min: Math.round(ms / 60_000) }];
+}
+
+/** Atacar a alguien con quien hay un pacto lo rompe: −15 de reputación y se entera toda la arena. */
+export function breakPact(w: World, a: ActorState, b: ActorState, ev: WorldEvent[]): void {
+  const p = pactBetween(w, a.id, b.id);
+  if (!p) return;
+  w.pacts = w.pacts.filter((x) => x !== p);
+  changeRep(a, REPUTATION.breakPact);
+  logRelation(w, 'pactoRoto', a.id, b.id, { pub: true });
+  ev.push({ type: 'pacto', a: a.id, b: b.id, result: 'roto' });
+}
+
+/** Pactos que vencen sin romperse: los dos ganan reputación. */
+export function pactsStep(w: World, ev: WorldEvent[]): void {
+  if (!w.pacts.length) return;
+  for (const p of [...w.pacts]) {
+    if (w.t < p.until) continue;
+    w.pacts = w.pacts.filter((x) => x !== p);
+    const a = actorById(w, p.a);
+    const b = actorById(w, p.b);
+    if (!a?.alive || !b?.alive) continue;
+    changeRep(a, REPUTATION.keepPact);
+    changeRep(b, REPUTATION.keepPact);
+    logRelation(w, 'pactoCumplido', a.id, b.id);
+    ev.push({ type: 'pacto', a: a.id, b: b.id, result: 'cumplido' });
+  }
+}
+
+export function proposeTrade(w: World, a: ActorState, targetId: string, giveKey: string, getKey: string): WorldEvent[] {
+  const b = actorById(w, targetId);
+  guardOffer(w, a, b, 'un trueque');
+  if (!isItemKey(giveKey) || !isItemKey(getKey)) throw new IntentError('Ese objeto no existe');
+  if (giveKey === getKey) throw new IntentError('Pide algo distinto de lo que das');
+  if (!countOf(a.inv, giveKey)) throw new IntentError('No llevas lo que ofreces');
+  if (distance(w, a, b) > 3) throw new IntentError('Para un trueque tenéis que estar a 3 casillas o menos');
+  if (a.enc != null || b.enc != null) throw new IntentError('En pleno combate no se negocia');
+  const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'trueque', at: w.t, expiresAt: w.t + OFFER_MS, give: giveKey, get: getKey };
+  w.offers.push(offer);
+  return [{ type: 'oferta', offer: { ...offer } }];
+}
+
+/** Intercambio atómico (GDD §10): o cambian los dos objetos de mano, o no cambia nada. */
+function doTrade(w: World, from: ActorState, to: ActorState, giveKey: ItemKey, getKey: ItemKey): WorldEvent[] {
+  if (!countOf(from.inv, giveKey)) throw new IntentError(`${from.name} ya no lleva ${ITEMS[giveKey].name.toLowerCase()}`);
+  if (!countOf(to.inv, getKey)) throw new IntentError(`No llevas ${ITEMS[getKey].name.toLowerCase()}`);
+  if (distance(w, from, to) > 3.5) throw new IntentError('Os habéis alejado demasiado');
+  const fs = from.inv.find((x) => x.k === giveKey)!;
+  const ts = to.inv.find((x) => x.k === getKey)!;
+  const fu = fs.u;
+  const tu = ts.u;
+  const fromAfter = from.inv.map((x) => ({ ...x }));
+  const toAfter = to.inv.map((x) => ({ ...x }));
+  removeItem(fromAfter, giveKey, 1);
+  removeItem(toAfter, getKey, 1);
+  if (roomFor(fromAfter, getKey, maxKgOf(from)) < 1 || roomFor(toAfter, giveKey, maxKgOf(to)) < 1) throw new IntentError('A alguno no le cabe lo que recibe');
+  addItem(fromAfter, getKey, 1, maxKgOf(from), tu);
+  addItem(toAfter, giveKey, 1, maxKgOf(to), fu);
+  from.inv = fromAfter;
+  to.inv = toAfter;
+  for (const x of [from, to]) {
+    if (x.eq.w && !countOf(x.inv, x.eq.w)) x.eq.w = null;
+    if (x.eq.a && !countOf(x.inv, x.eq.a)) x.eq.a = null;
+    changeRep(x, REPUTATION.trade);
+  }
+  logRelation(w, 'trueque', from.id, to.id, { item: `${ITEMS[giveKey].name.toLowerCase()} por ${ITEMS[getKey].name.toLowerCase()}` });
+  const ev: WorldEvent[] = [];
+  noteFor(ev, from, `Trueque hecho: das ${ITEMS[giveKey].name.toLowerCase()} y recibes ${ITEMS[getKey].name.toLowerCase()}.`);
+  noteFor(ev, to, `Trueque hecho: das ${ITEMS[getKey].name.toLowerCase()} y recibes ${ITEMS[giveKey].name.toLowerCase()}.`);
+  return ev;
+}
+
+/** Compartir información: regiones descubiertas y trampas conocidas. Sube la reputación (cada 2 min como mucho). */
+export function shareInfo(w: World, a: ActorState, targetId: string): WorldEvent[] {
+  const b = actorById(w, targetId);
+  if (!b || !b.alive || b.id === a.id) throw new IntentError('No puedes contárselo a esa persona');
+  if (!areAllies(w, a.id, b.id) && (!seesOther(w, a, b) || distance(w, a, b) > 3)) throw new IntentError('Tiene que ser tu aliado o estar a 3 casillas o menos');
+  const before = b.explored;
+  b.explored |= a.explored;
+  let traps = 0;
+  for (const p of w.props) {
+    if ((p.kind !== 'trampa' && p.kind !== 'mina') || !(p.owner === a.id || p.known?.includes(a.id)) || p.known?.includes(b.id) || p.owner === b.id) continue;
+    (p.known ??= []).push(b.id);
+    traps++;
+  }
+  let regions = 0;
+  for (let x = (b.explored & ~before) >>> 0; x; x &= x - 1) regions++;
+  if (w.t - (a.sharedAt ?? -Infinity) >= 120_000) {
+    a.sharedAt = w.t;
+    changeRep(a, REPUTATION.share);
+  }
+  logRelation(w, 'informacion', a.id, b.id);
+  const ev: WorldEvent[] = [];
+  const what = [regions ? `${regions} ${regions === 1 ? 'región' : 'regiones'}` : '', traps ? `${traps} ${traps === 1 ? 'trampa' : 'trampas'}` : ''].filter(Boolean).join(' y ');
+  noteFor(ev, a, `Le cuentas a ${b.name} lo que sabes${what ? ` (${what})` : ''}.`);
+  noteFor(ev, b, `${a.name} te cuenta lo que sabe${what ? `: descubres ${what}` : ', aunque no te dice nada nuevo'}.`);
+  return ev;
+}
+
+// ------------------------------------------------------------------ robar y liberar (GDD §6)
+export function startSteal(w: World, a: ActorState, targetId: string): WorldEvent[] {
+  const b = actorById(w, targetId);
+  if (!b || !b.alive || b.id === a.id) throw new IntentError('No puedes robarle a esa persona');
+  if (a.enc != null || b.enc != null) throw new IntentError('En pleno combate no se roba');
+  if (distance(w, a, b) > ARENA.stealReach) throw new IntentError('Tienes que estar pegado a su lado');
+  if (a.energy < ACTION_ENERGY.robar) throw new IntentError('Estás agotado: descansa un poco');
+  a.energy -= ACTION_ENERGY.robar;
+  a.busy = { kind: 'robar', from: w.t, until: w.t + ACTION_TIMES.robar, target: b.id };
+  a.stance = 'normal';
+  return [];
+}
+
+/** Sigilo contra Instinto: si sale bien, se lleva algo que no tenga equipado; si no, el otro se le echa encima. */
+export function finishSteal(w: World, a: ActorState, targetId: string | undefined, ev: WorldEvent[]): WorldEvent[] {
+  const b = targetId ? actorById(w, targetId) : undefined;
+  if (!b?.alive || distance(w, a, b) > ARENA.stealReach + 0.4 || b.enc != null) {
+    noteFor(ev, a, 'Se ha alejado: no hay robo.');
+    return [];
+  }
+  const sees = seenBy(w, b).has(a.id);
+  const chance = Math.max(0.1, Math.min(0.9, 0.5 + 0.06 * (statsOf(a).stealthPower - statsOf(b).detectionPower) + (b.stance === 'descansar' ? 0.25 : 0) + (b.busy ? 0.15 : 0) - (b.stance === 'vigilar' ? 0.3 : 0) + (sees ? 0 : 0.15)));
+  const ally = areAllies(w, a.id, b.id);
+  if (w.rng.chance(chance)) {
+    const pool = b.inv.filter((s) => s.k !== b.eq.w && s.k !== b.eq.a);
+    if (!pool.length) {
+      noteFor(ev, a, `${b.name} no lleva nada que puedas quitarle.`);
+      return [];
+    }
+    const s = pool[w.rng.int(0, pool.length - 1)];
+    const k = s.k;
+    const u = s.u;
+    removeItem(b.inv, k, 1);
+    const got = addItem(a.inv, k, 1, maxKgOf(a), u);
+    if (!got) {
+      addItem(b.inv, k, 1, maxKgOf(b), u);
+      noteFor(ev, a, 'No te cabe lo que ibas a robar.');
+      return [];
+    }
+    logRelation(w, 'robo', a.id, b.id, { item: ITEMS[k].name.toLowerCase() });
+    noteFor(ev, a, `Le robas ${ITEMS[k].name.toLowerCase()} a ${b.name}${sees ? '… y te ha visto' : ' sin que se dé cuenta'}.`);
+    noteFor(ev, b, sees ? `¡${a.name} te ha robado ${ITEMS[k].name.toLowerCase()}!` : `Te falta ${ITEMS[k].name.toLowerCase()}: alguien te ha robado.`);
+    if (ally) betrayBySteal(w, a, b, ev);
+    return [];
+  }
+  noteFor(ev, a, `${b.name} te pilla con la mano en su mochila.`);
+  noteFor(ev, b, `¡${a.name} intenta robarte! Te lanzas sobre él.`);
+  if (ally) betrayBySteal(w, a, b, ev);
+  interrupt(b);
+  return forceEncounter(w, b, a);
+}
+
+function betrayBySteal(w: World, a: ActorState, b: ActorState, ev: WorldEvent[]): void {
+  ev.push(...leaveAlliance(w, a, 'traiciona'));
+  changeRep(a, REPUTATION.betray);
+  w.betrayals.push({ by: a.id, victim: b.id, t: w.t });
+  b.venganza = a.id;
+  logRelation(w, 'traicion', a.id, b.id, { pub: true });
+  ev.push({ type: 'traicion', by: a.id, victim: b.id });
+  gainFavor(w, a, 'traicion', ev);
+  onObjective(w, a, 'traidor', ev);
+}
+
+export function startFree(w: World, a: ActorState, targetId: string): WorldEvent[] {
+  const b = actorById(w, targetId);
+  if (!b || !b.alive || b.id === a.id) throw new IntentError('No puedes liberar a esa persona');
+  if (!((b.fx.atrapado ?? 0) > w.t)) throw new IntentError('No está atrapado');
+  if (a.enc != null) throw new IntentError('Estás en pleno combate');
+  if (distance(w, a, b) > 1.6) throw new IntentError('Ponte a su lado');
+  a.busy = { kind: 'liberar', from: w.t, until: w.t + ACTION_TIMES.liberar, target: b.id };
+  a.stance = 'normal';
+  return [];
+}
+
+export function finishFree(w: World, a: ActorState, targetId: string | undefined, ev: WorldEvent[]): void {
+  const b = targetId ? actorById(w, targetId) : undefined;
+  if (!b?.alive || !((b.fx.atrapado ?? 0) > w.t) || distance(w, a, b) > 2) return;
+  delete b.fx.atrapado;
+  logRelation(w, 'rescate', a.id, b.id);
+  noteFor(ev, a, `Liberas a ${b.name}.`);
+  noteFor(ev, b, `${a.name} te libera.`);
+  gainFavor(w, a, 'rescate', ev);
+  if (areAllies(w, a.id, b.id)) changeRep(a, 2);
+}
+
+/** Historial que conoce quien mira: lo público, lo suyo y lo de su alianza (los caídos y quien mira, todo). */
+export function relationsFor(w: World, a: ActorState | undefined, all: boolean): RelationDTO[] {
+  const team = new Set(a ? [a.id, ...alliesOf(w, a)] : []);
+  const out: RelationDTO[] = [];
+  for (let i = w.relations.length - 1; i >= 0 && out.length < 24; i--) {
+    const r = w.relations[i];
+    if (all || r.pub || team.has(r.a) || team.has(r.b)) out.push({ ...r });
+  }
+  return out.reverse();
+}

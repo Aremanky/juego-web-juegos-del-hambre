@@ -35,8 +35,13 @@ import {
   type ZoneDTO,
 } from '@ceniza/shared';
 import { inBounds, tileAt, type GameMap } from './map.js';
-import { cellOf, dropAt, give, maxHpOf, maxKgOf, noteFor, statsOf } from './survival.js';
+import { cellOf, dropAt, give, inflictStatus, maxHpOf, maxKgOf, noteFor, statsOf } from './survival.js';
 import { T } from './terrain.js';
+import { addProp, freeCellNear, isRubble, removeProp, setFlood, setRubble, shelterAt, spawnBeasts, warmed } from './arena.js';
+import { endAllEncounters } from './encounter.js';
+import { gainFavor, giveMission, onObjective } from './favor.js';
+import { logRelation } from './social.js';
+import { SURVIVAL, addItem as addInv, removeItem as removeInv, roomFor, ITEMS, OBJECTIVE_INFO } from '@ceniza/shared';
 import { eliminate, positionAt, type ActorState, type World, type WorldEvent, type WorldRules } from './world.js';
 
 export interface ZonePlan {
@@ -53,6 +58,8 @@ export interface ActiveEvent {
   x?: number;
   y?: number;
   r?: number;
+  /** Sector sellado: [x0, y0, x1, y1]. */
+  rect?: [number, number, number, number];
   /** Estado propio de cada evento (líder señalado, rayos pendientes…). */
   data: Record<string, unknown>;
 }
@@ -258,8 +265,11 @@ const active = (w: World, k: EventKey) => w.events.some((e) => e.key === k && e.
 
 /** Multiplicador de visión por eventos (niebla espesa ×0,4, eclipse ×0,5). */
 export function eventVision(w: World): number {
-  return (active(w, 'niebla') ? 0.4 : 1) * (active(w, 'eclipse') ? 0.5 : 1);
+  return (active(w, 'niebla') ? 0.4 : 1) * (active(w, 'eclipse') ? 0.5 : 1) * (active(w, 'cenizas') ? 0.75 : 1);
 }
+
+/** Lluvia de ceniza: se recupera menos energía. */
+export const ashFall = (w: World) => active(w, 'cenizas');
 
 /** Con niebla o eclipse hay «niebla de guerra» aunque la sala sea visible. */
 export const eventFog = (w: World) => active(w, 'niebla') || active(w, 'eclipse');
@@ -276,6 +286,7 @@ export const isBurning = (w: World, x: number, y: number) => w.fire.burning[cell
 /** Resguardado del frío: en cueva o espesura, o descansando con algo de cobertura. */
 export function sheltered(w: World, a: ActorState): boolean {
   const c = cellOf(w, a);
+  if (w.props?.length && shelterAt(w, c.x, c.y)) return true;
   const cover = isAsh(w, c.x, c.y) ? 0 : TERRAIN_RULES[TERRAIN_KINDS[tileAt(w.map, c.x, c.y)] ?? 'pradera'].cover;
   return cover >= 6 || (a.stance === 'descansar' && cover >= 4);
 }
@@ -377,6 +388,7 @@ const DEFS: Record<EventKey, EventDef> = {
         if (Math.hypot(p.x - e.x!, p.y - e.y!) > 1.5) continue;
         const got = rollLoot(() => w.rng.next(), REWARD);
         give(w, a, got.k, got.n, ev);
+        gainFavor(w, a, 'desafio', ev);
         e.data.winner = a.id;
         e.data.prize = got.k;
         e.until = w.t;
@@ -395,16 +407,12 @@ const DEFS: Record<EventKey, EventDef> = {
     ok: (w) => night(w),
     tick(w, _e, ev) {
       for (const a of alive(w)) {
-        if (sheltered(w, a)) continue;
-        if (!a.cold) noteFor(ev, a, 'Tienes frío: busca refugio (cueva o espesura) o descansa a cubierto.');
-        a.cold = true;
-        a.energy = Math.max(0, a.energy - 0.3);
+        if (sheltered(w, a) || warmed(w, a)) continue;
+        // El frío lo marca la supervivencia (energía y estado); la helada, además, hiere un poco.
+        a.fx.frio = w.t + 10_000;
         hurt(w, a, maxHpOf(a) * 0.002, 'evento', ev);
         if (w.phase !== 'en_curso') return;
       }
-    },
-    end(w) {
-      for (const a of w.actors) a.cold = false;
     },
   },
   tormenta: {
@@ -588,7 +596,549 @@ const DEFS: Record<EventKey, EventDef> = {
       w.silentUntil = e.until;
     },
   },
+  // ---------------------------------------------------------------- 0.8.1: el resto del catálogo
+  bestias: {
+    weight: 1.5,
+    harmful: true,
+    warnMs: 12_000,
+    durMs: 150_000,
+    ok: (w) => alive(w).length >= 2,
+    setup(w, e) {
+      const p = spot(w, 10);
+      if (!p) return false;
+      Object.assign(e, p, { r: 3 });
+      return true;
+    },
+    start(w, e) {
+      spawnBeasts(w, e.x!, e.y!, Math.max(2, Math.min(5, 2 + Math.floor(alive(w).length / 5))), e.id, e.until);
+    },
+    end(w, e) {
+      w.props = w.props.filter((p) => !(p.kind === 'bestia' && p.eventId === e.id));
+    },
+  },
+  inundacion: {
+    weight: 1.2,
+    warnMs: 15_000,
+    durMs: 180_000,
+    ok: (w) => hasWater(w),
+    setup(w, e) {
+      const c = waterSpot(w);
+      if (!c) return false;
+      Object.assign(e, c, { r: 10 });
+      return true;
+    },
+    start(w, e, ev) {
+      const cells = shoreCells(w, e.x!, e.y!, e.r!, 1);
+      e.data.cells = cells;
+      setFlood(w, cells, true);
+      wetNotes(w, cells, ev);
+    },
+    end(w, e) {
+      setFlood(w, (e.data.cells as number[]) ?? [], false);
+    },
+  },
+  marea: {
+    weight: 0.8,
+    warnMs: 15_000,
+    durMs: 240_000,
+    ok: (w) => hasWater(w),
+    setup(w, e) {
+      const c = waterSpot(w);
+      if (!c) return false;
+      Object.assign(e, c, { r: 16 });
+      return true;
+    },
+    tick(w, e, ev) {
+      // Sube por escalones (1, 2 y 3 casillas desde el agua) y baja en el último minuto.
+      const since = w.t - e.startsAt;
+      const left = e.until - w.t;
+      const level = left <= 30_000 ? 1 : left <= 60_000 ? 2 : since >= 90_000 ? 3 : since >= 45_000 ? 2 : 1;
+      if (level === e.data.level) return;
+      e.data.level = level;
+      const next = shoreCells(w, e.x!, e.y!, e.r!, level);
+      const prev = (e.data.cells as number[]) ?? [];
+      const keep = new Set(next);
+      setFlood(w, prev.filter((i) => !keep.has(i)), false);
+      setFlood(w, next, true);
+      e.data.cells = next;
+      wetNotes(w, next.filter((i) => !prev.includes(i)), ev);
+    },
+    end(w, e) {
+      setFlood(w, (e.data.cells as number[]) ?? [], false);
+    },
+  },
+  derrumbe: {
+    weight: 1,
+    harmful: true,
+    warnMs: 12_000,
+    durMs: 300_000,
+    ok: () => true,
+    setup(w, e) {
+      for (let i = 0; i < 30; i++) {
+        const p = spot(w, 3);
+        if (!p) return false;
+        if (rocky(w, p.x, p.y) || i >= 25) {
+          Object.assign(e, p, { r: 2 });
+          return true;
+        }
+      }
+      return false;
+    },
+    start(w, e, ev) {
+      const cells: number[] = [];
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        const x = e.x! + dx;
+        const y = e.y! + dy;
+        if (Math.hypot(dx, dy) > 1.6 || !walkable(w.map, x, y) || tileAt(w.map, x, y) === T.PLAZA) continue;
+        cells.push(y * SIDE(w) + x);
+      }
+      e.data.cells = cells;
+      setRubble(w, cells, true);
+      for (const a of alive(w)) {
+        const c = cellOf(w, a);
+        if (!isRubble(w, c.x, c.y)) continue;
+        const d = hurt(w, a, maxHpOf(a) * 0.2, 'evento', ev);
+        if (!a.alive) continue;
+        inflictStatus(w, a, 'fractura', SURVIVAL.fractureMs, 0.5);
+        const out = freeCellNear(w, c.x, c.y);
+        if (out) {
+          a.x = out.x;
+          a.y = out.y;
+          a.route = null;
+        }
+        noteFor(ev, a, `¡Te pilla el derrumbe! −${Math.round(d)} de salud.`);
+      }
+    },
+    end(w, e) {
+      setRubble(w, (e.data.cells as number[]) ?? [], false);
+    },
+  },
+  temblor: {
+    weight: 1,
+    harmful: true,
+    warnMs: 10_000,
+    durMs: 1_000,
+    ok: () => true,
+    start(w, e, ev) {
+      for (const a of alive(w)) {
+        const c = cellOf(w, a);
+        const t = tileAt(w.map, c.x, c.y);
+        if (t === T.AGUA || t === T.RIO) continue;
+        if (a.enc == null && inflictStatus(w, a, 'aturdido', SURVIVAL.stunMs)) a.busy = null;
+        hurt(w, a, maxHpOf(a) * 0.05, 'evento', ev);
+        if (w.phase !== 'en_curso') return;
+      }
+      // Se abre una cueva con botín (un lugar temporal).
+      for (let i = 0; i < 20; i++) {
+        const p = spot(w, 6);
+        if (!p) break;
+        if (rocky(w, p.x, p.y) || i >= 15) {
+          addProp(w, { kind: 'cueva', x: p.x, y: p.y, hp: 4, until: w.t + 8 * 60_000 });
+          Object.assign(e, p, { r: 1 });
+          break;
+        }
+      }
+    },
+  },
+  minas: {
+    weight: 1,
+    harmful: true,
+    warnMs: 15_000,
+    durMs: 180_000,
+    ok: (w) => alive(w).length >= 2,
+    setup(w, e) {
+      const p = spot(w, 4);
+      if (!p) return false;
+      Object.assign(e, p, { r: 5 });
+      return true;
+    },
+    start(w, e) {
+      const people = alive(w).map((a) => positionAt(a, w.t));
+      let placed = 0;
+      for (let i = 0; i < 80 && placed < 10; i++) {
+        const ang = w.rng.next() * Math.PI * 2;
+        const d = Math.sqrt(w.rng.next()) * e.r!;
+        const x = Math.round(e.x! + Math.cos(ang) * d);
+        const y = Math.round(e.y! + Math.sin(ang) * d);
+        if (!walkable(w.map, x, y) || people.some((p) => Math.hypot(p.x - x, p.y - y) < 1.5) || w.props.some((p) => p.kind === 'mina' && p.x === x && p.y === y)) continue;
+        addProp(w, { kind: 'mina', x, y, eventId: e.id, known: [] });
+        placed++;
+      }
+    },
+    end(w, e) {
+      w.props = w.props.filter((p) => !(p.kind === 'mina' && p.eventId === e.id));
+    },
+  },
+  sellado: {
+    weight: 1,
+    harmful: true,
+    warnMs: 30_000,
+    durMs: 240_000,
+    ok: (w) => w.map.size >= 48 && w.stage !== 'final',
+    setup(w, e) {
+      const n = Math.max(4, Math.round(SIDE(w) / 12));
+      const g = zoneGoal(w);
+      for (let i = 0; i < 20; i++) {
+        const sx = w.rng.int(0, Math.floor(SIDE(w) / n) - 1);
+        const sy = w.rng.int(0, Math.floor(SIDE(w) / n) - 1);
+        const cx = sx * n + n / 2;
+        const cy = sy * n + n / 2;
+        // Nunca el sector del centro del próximo círculo: siempre hay a dónde ir.
+        if (g && g.x >= sx * n && g.x < (sx + 1) * n && g.y >= sy * n && g.y < (sy + 1) * n) continue;
+        if (g && Math.hypot(cx - g.x, cy - g.y) > g.r + n) continue;
+        if (!walkable(w.map, Math.round(cx), Math.round(cy))) continue;
+        e.rect = [sx * n, sy * n, (sx + 1) * n - 1, (sy + 1) * n - 1];
+        Object.assign(e, { x: Math.round(cx), y: Math.round(cy), r: n / 2 });
+        return true;
+      }
+      return false;
+    },
+    tick(w, e, ev) {
+      const [x0, y0, x1, y1] = e.rect!;
+      for (const a of alive(w)) {
+        const p = positionAt(a, w.t);
+        const inside = p.x >= x0 - 0.5 && p.x <= x1 + 0.5 && p.y >= y0 - 0.5 && p.y <= y1 + 0.5;
+        if (!inside) continue;
+        if (!(e.data.warned as string[] | undefined)?.includes(a.id)) {
+          ((e.data.warned as string[]) ??= []).push(a.id);
+          noteFor(ev, a, 'Estás en el sector sellado: pierdes salud hasta que salgas.');
+        }
+        hurt(w, a, (maxHpOf(a) * 0.15) / 60, 'evento', ev);
+        if (w.phase !== 'en_curso') return;
+      }
+    },
+  },
+  mercado: {
+    weight: 1.2,
+    convergence: true,
+    warnMs: 15_000,
+    durMs: 180_000,
+    ok: (w) => alive(w).length >= 2 && alive(w).some((a) => (a.favor ?? 0) >= 8),
+    setup(w, e) {
+      const p = spot(w, 8);
+      if (!p) return false;
+      Object.assign(e, p, { r: 2 });
+      mark(w, { kind: 'mercado', x: p.x, y: p.y }, e);
+      return true;
+    },
+  },
+  rumor: {
+    weight: 1,
+    warnMs: 5_000,
+    durMs: 1_000,
+    ok: (w) => w.alliances.some((al) => al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive).length >= 2) || alive(w).some((a) => a.obj && !a.obj.done),
+    start(w, e) {
+      const als = w.alliances.filter((al) => al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive).length >= 2);
+      const secrets = alive(w).filter((a) => a.obj && !a.obj.done);
+      if (als.length && (w.rng.chance(0.6) || !secrets.length)) {
+        const al = als[w.rng.int(0, als.length - 1)];
+        const who = al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive);
+        e.data.who = who;
+        e.data.info = 'alianza';
+        for (let i = 1; i < who.length; i++) logRelation(w, 'rumor', who[0], who[i], { pub: true });
+      } else if (secrets.length) {
+        const a = secrets[w.rng.int(0, secrets.length - 1)];
+        e.data.who = [a.id];
+        e.data.info = OBJECTIVE_INFO[a.obj!.key].text.toLowerCase();
+      }
+    },
+  },
+  dilema: {
+    weight: 1,
+    warnMs: 10_000,
+    durMs: 90_000,
+    ok: (w) => w.alliances.some((al) => al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive).length >= 2),
+    setup(w, e) {
+      const als = w.alliances.filter((al) => al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive).length >= 2);
+      if (!als.length) return false;
+      const al = als[w.rng.int(0, als.length - 1)];
+      const members = al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive);
+      const trapped = w.actors.find((a) => a.id === members[w.rng.int(0, members.length - 1)])!;
+      const p = positionAt(trapped, w.t);
+      const ang = w.rng.next() * Math.PI * 2;
+      const box = nearestLand(w.map, p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, 5);
+      if (!box) return false;
+      e.data.trapped = trapped.id;
+      e.data.box = box;
+      Object.assign(e, { x: Math.round(p.x), y: Math.round(p.y), r: 1 });
+      mark(w, { kind: 'caja', x: box.x, y: box.y }, e);
+      return true;
+    },
+    start(w, e, ev) {
+      const a = w.actors.find((x) => x.id === e.data.trapped);
+      if (!a?.alive) {
+        e.until = w.t;
+        return;
+      }
+      const c = cellOf(w, a);
+      a.route = null;
+      a.x = c.x;
+      a.y = c.y;
+      a.fx.atrapado = e.until;
+      a.busy = null;
+      e.x = c.x;
+      e.y = c.y;
+      mark(w, { kind: 'jaula', x: c.x, y: c.y, actorId: a.id }, e);
+      const box = e.data.box as { x: number; y: number };
+      for (let i = 0; i < 2; i++) {
+        const got = rollLoot(() => w.rng.next(), OBELISK_LOOT);
+        dropAt(w, box.x, box.y, got.k, got.n);
+      }
+      noteFor(ev, a, 'Los Arquitectos te encierran: tu alianza puede liberarte (4 s a tu lado)… o ir a por el suministro.');
+      for (const al of w.alliances) {
+        if (!al.members.includes(a.id)) continue;
+        for (const id of al.members) {
+          const o = w.actors.find((x) => x.id === id);
+          if (o && o !== a && o.alive) noteFor(ev, o, `¡${a.name} está atrapado! Libéralo o ve a por el suministro marcado.`);
+        }
+      }
+    },
+    tick(w, e, ev) {
+      const a = w.actors.find((x) => x.id === e.data.trapped);
+      if (!a?.alive || !((a.fx.atrapado ?? 0) > w.t)) {
+        e.until = w.t;
+        return;
+      }
+      hurt(w, a, maxHpOf(a) * 0.003, 'evento', ev);
+    },
+    end(w, e) {
+      const a = w.actors.find((x) => x.id === e.data.trapped);
+      if (a) delete a.fx.atrapado;
+    },
+  },
+  tregua: {
+    weight: 0.8,
+    warnMs: 10_000,
+    durMs: 60_000,
+    ok: (w) => w.stage !== 'estallido' && alive(w).length >= 3,
+    start(w, e, ev) {
+      w.truceUntil = e.until;
+      endAllEncounters(w, ev);
+      for (const a of w.actors) a.pursuit = null;
+    },
+    end(w, _e, ev) {
+      for (const a of alive(w)) {
+        a.hp = Math.min(maxHpOf(a), a.hp + maxHpOf(a) * 0.1);
+        a.favor = (a.favor ?? 0) + 5;
+        noteFor(ev, a, 'La tregua termina con premio: +10 % de salud y +5 de favor.');
+      }
+    },
+  },
+  mision: {
+    weight: 1,
+    warnMs: 5_000,
+    durMs: 180_000,
+    ok: (w) => alive(w).length >= 2,
+    start(w, e, ev) {
+      const g = zoneGoal(w);
+      for (const a of alive(w)) {
+        const p = positionAt(a, w.t);
+        for (let i = 0; i < 12; i++) {
+          const ang = w.rng.next() * Math.PI * 2;
+          const d = 10 + w.rng.next() * 10;
+          const q = nearestLand(w.map, p.x + Math.cos(ang) * d, p.y + Math.sin(ang) * d, 3);
+          if (!q || (g && Math.hypot(q.x - g.x, q.y - g.y) > g.r)) continue;
+          giveMission(w, a, q.x, q.y, e.until);
+          noteFor(ev, a, 'Misión secreta: llega al punto marcado en tu mapa antes de 3 min.');
+          break;
+        }
+      }
+    },
+    end(w) {
+      for (const a of w.actors) a.mission = null;
+      w.props = w.props.filter((p) => p.kind !== 'mision');
+    },
+  },
+  cenizas: { weight: 1, warnMs: 10_000, durMs: 90_000, ok: () => true },
+  intercambio: {
+    weight: 0.8,
+    warnMs: 5_000,
+    durMs: 1_000,
+    ok: (w) => alive(w).filter((a) => a.inv.some((s) => s.k !== a.eq.w && s.k !== a.eq.a)).length >= 4,
+    start(w, e, ev) {
+      const pool = alive(w).filter((a) => a.inv.some((s) => s.k !== a.eq.w && s.k !== a.eq.a));
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = w.rng.int(0, i);
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      let pairs = 0;
+      for (let i = 0; i + 1 < pool.length && pairs < 2; i += 2) {
+        const [a, b] = [pool[i], pool[i + 1]];
+        const pa = a.inv.filter((s) => s.k !== a.eq.w && s.k !== a.eq.a);
+        const pb = b.inv.filter((s) => s.k !== b.eq.w && s.k !== b.eq.a);
+        const sa = pa[w.rng.int(0, pa.length - 1)];
+        const sb = pb[w.rng.int(0, pb.length - 1)];
+        const ka = sa.k;
+        const kb = sb.k;
+        const ua = sa.u;
+        const ub = sb.u;
+        const aAfter = a.inv.map((x) => ({ ...x }));
+        const bAfter = b.inv.map((x) => ({ ...x }));
+        removeInv(aAfter, ka, 1);
+        removeInv(bAfter, kb, 1);
+        if (roomFor(aAfter, kb, maxKgOf(a)) < 1 || roomFor(bAfter, ka, maxKgOf(b)) < 1) continue;
+        addInv(aAfter, kb, 1, maxKgOf(a), ub);
+        addInv(bAfter, ka, 1, maxKgOf(b), ua);
+        a.inv = aAfter;
+        b.inv = bAfter;
+        pairs++;
+        noteFor(ev, a, `Intercambio forzoso: los Arquitectos te quitan ${ITEMS[ka].name.toLowerCase()} y te dan ${ITEMS[kb].name.toLowerCase()}.`);
+        noteFor(ev, b, `Intercambio forzoso: los Arquitectos te quitan ${ITEMS[kb].name.toLowerCase()} y te dan ${ITEMS[ka].name.toLowerCase()}.`);
+      }
+      e.data.info = String(pairs);
+    },
+  },
+  espejismo: {
+    weight: 1,
+    convergence: true,
+    warnMs: 10_000,
+    durMs: 120_000,
+    ok: (w) => alive(w).length >= 3,
+    setup(w, e) {
+      const boxes: { x: number; y: number }[] = [];
+      for (let i = 0; i < 20 && boxes.length < 3; i++) {
+        const p = spot(w, 6);
+        if (p && boxes.every((b) => Math.hypot(b.x - p.x, b.y - p.y) >= 6)) boxes.push(p);
+      }
+      if (boxes.length < 3) return false;
+      const real = w.rng.int(0, 2);
+      e.data.real = real;
+      boxes.forEach((b, i) => addProp(w, { kind: 'espejismo', x: b.x, y: b.y, eventId: e.id, fake: i !== real, until: e.until }));
+      return true;
+    },
+    start(w, e) {
+      const real = w.props.find((p) => p.kind === 'espejismo' && p.eventId === e.id && !p.fake);
+      if (!real) return;
+      for (let i = 0; i < 2; i++) {
+        const got = rollLoot(() => w.rng.next(), OBELISK_LOOT);
+        dropAt(w, real.x, real.y, got.k, got.n);
+      }
+    },
+    tick(w, e, ev) {
+      for (const box of w.props.filter((p) => p.kind === 'espejismo' && p.eventId === e.id)) {
+        const a = alive(w).find((x) => Math.hypot(positionAt(x, w.t).x - box.x, positionAt(x, w.t).y - box.y) <= 1.2);
+        if (!a) continue;
+        removeProp(w, box);
+        if (!box.fake) continue;
+        const p = positionAt(a, w.t);
+        mark(w, { kind: 'posicion', x: Math.round(p.x), y: Math.round(p.y), at: w.t, actorId: a.id, until: w.t + 10_000 });
+        noteFor(ev, a, '¡Era un espejismo! La caja se deshace en humo… y te has delatado.');
+      }
+    },
+    end(w, e) {
+      w.props = w.props.filter((p) => !(p.kind === 'espejismo' && p.eventId === e.id));
+    },
+  },
+  noche: {
+    weight: 0.8,
+    warnMs: 10_000,
+    durMs: 180_000,
+    ok: (w) => !night(w),
+    start(w, e) {
+      w.nightUntil = e.until;
+    },
+  },
+  loteria: {
+    weight: 1,
+    warnMs: 5_000,
+    durMs: 1_000,
+    ok: (w) => alive(w).length >= 3,
+    start(w, e, ev) {
+      const list = [...alive(w)].sort((a, b) => a.kills - b.kills || (a.favor ?? 0) - (b.favor ?? 0) || a.hp - b.hp);
+      const n = Math.ceil(list.length / 3);
+      for (const a of list.slice(0, n)) {
+        const k = 20 + w.rng.int(0, 20);
+        a.favor = (a.favor ?? 0) + k;
+        noteFor(ev, a, `Lotería del favor: el público te regala ${k} de favor.`);
+      }
+      e.data.info = String(n);
+    },
+  },
 };
+
+// ------------------------------------------------------------------ ayudas de los eventos de 0.8.1
+const waterTiles = new WeakMap<GameMap, boolean>();
+function hasWater(w: World): boolean {
+  let v = waterTiles.get(w.map);
+  if (v === undefined) waterTiles.set(w.map, (v = w.map.tiles.some((t) => t === T.AGUA || t === T.RIO)));
+  return v;
+}
+
+const isWater = (m: GameMap, x: number, y: number) => inBounds(m, x, y) && (tileAt(m, x, y) === T.AGUA || tileAt(m, x, y) === T.RIO);
+
+/** Un sitio junto al agua, cerca de alguien si se puede (las inundaciones y mareas son donde hay gente). */
+function waterSpot(w: World): { x: number; y: number } | null {
+  const people = alive(w);
+  for (let i = 0; i < 12; i++) {
+    const a = people[w.rng.int(0, people.length - 1)];
+    const p = positionAt(a, w.t);
+    for (let k = 0; k < 10; k++) {
+      const x = Math.round(p.x + w.rng.int(-18, 18));
+      const y = Math.round(p.y + w.rng.int(-18, 18));
+      if (walkable(w.map, x, y) && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isWater(w.map, x + dx, y + dy))) return { x, y };
+    }
+  }
+  return null;
+}
+
+/** Tierra a `ring` casillas o menos del agua, dentro del radio (lo que se inunda). */
+function shoreCells(w: World, cx: number, cy: number, r: number, ring: number): number[] {
+  const out: number[] = [];
+  const S = SIDE(w);
+  for (let y = Math.max(0, cy - r); y <= Math.min(S - 1, cy + r); y++) {
+    for (let x = Math.max(0, cx - r); x <= Math.min(S - 1, cx + r); x++) {
+      if (Math.hypot(x - cx, y - cy) > r || !walkable(w.map, x, y)) continue;
+      const t = tileAt(w.map, x, y);
+      if (t === T.PLAZA || t === T.MONTANA) continue;
+      let near = false;
+      for (let dy = -ring; dy <= ring && !near; dy++) for (let dx = -ring; dx <= ring && !near; dx++) near = isWater(w.map, x + dx, y + dy);
+      if (near) out.push(y * S + x);
+    }
+  }
+  return out;
+}
+
+function wetNotes(w: World, cells: number[], ev: WorldEvent[]): void {
+  if (!cells.length) return;
+  const set = new Set(cells);
+  for (const a of alive(w)) {
+    const c = cellOf(w, a);
+    if (set.has(c.y * SIDE(w) + c.x)) noteFor(ev, a, 'El agua te alcanza: aquí se nada, no se camina.');
+  }
+}
+
+/** Zona de roca o montaña cerca (derrumbes y cuevas). */
+function rocky(w: World, x: number, y: number): boolean {
+  for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+    if (!inBounds(w.map, x + dx, y + dy)) continue;
+    const t = tileAt(w.map, x + dx, y + dy);
+    if (t === T.ROCA || t === T.MONTANA) return true;
+  }
+  return false;
+}
+
+/** Quién está «dentro» de un evento dañino ahora (para el favor y el objetivo de sobrevivir a uno). */
+function exposedTo(w: World, e: ActiveEvent, a: ActorState): boolean {
+  const p = positionAt(a, w.t);
+  switch (e.key) {
+    case 'tormenta':
+    case 'minas':
+    case 'derrumbe':
+      return e.x !== undefined && Math.hypot(p.x - e.x, p.y - e.y!) <= (e.r ?? 0) + 1;
+    case 'incendio':
+      return e.x !== undefined && Math.hypot(p.x - e.x, p.y - e.y!) <= (e.r ?? 0) + 4;
+    case 'sellado': {
+      const r = e.rect;
+      return !!r && p.x >= r[0] - 0.5 && p.x <= r[2] + 0.5 && p.y >= r[1] - 0.5 && p.y <= r[3] + 0.5;
+    }
+    case 'helada':
+      return (a.fx.frio ?? 0) > w.t;
+    case 'bestias':
+      return w.props.some((b) => b.kind === 'bestia' && b.eventId === e.id && Math.hypot(b.x - p.x, b.y - p.y) <= 6);
+    default:
+      return false;
+  }
+}
 
 /** Quien lleva 4 min o más sin alejarse 4 casillas (anti-acampada). */
 function campers(w: World): ActorState[] {
@@ -679,12 +1229,31 @@ export function directorStep(w: World, ev: WorldEvent[]): void {
     if (e.phase === 'aviso' && w.t >= e.startsAt) {
       e.phase = 'activo';
       def.start?.(w, e, ev);
-      ev.push({ type: 'evento', key: e.key, phase: 'inicio', id: e.id, at: e.until, ...(e.x !== undefined ? { x: e.x, y: e.y, r: e.r } : {}) });
+      ev.push({
+        type: 'evento',
+        key: e.key,
+        phase: 'inicio',
+        id: e.id,
+        at: e.until,
+        ...(e.x !== undefined ? { x: e.x, y: e.y, r: e.r } : {}),
+        ...(e.data.who ? { who: e.data.who as string[] } : {}),
+        ...(e.data.info ? { info: e.data.info as string } : {}),
+      });
     }
-    if (e.phase === 'activo') def.tick?.(w, e, ev);
+    if (e.phase === 'activo') {
+      def.tick?.(w, e, ev);
+      if (def.harmful) for (const a of alive(w)) if (exposedTo(w, e, a)) ((e.data.exposed as string[]) ??= []).includes(a.id) || (e.data.exposed as string[]).push(a.id);
+    }
     if (w.phase !== 'en_curso') return;
     if (w.t >= e.until && !(def.lingers?.(w, e) ?? false)) {
       def.end?.(w, e, ev);
+      // Quien estaba dentro y sigue en pie: el público lo premia (y quizá cumple su objetivo).
+      for (const id of (e.data.exposed as string[] | undefined) ?? []) {
+        const a = w.actors.find((x) => x.id === id);
+        if (!a?.alive) continue;
+        gainFavor(w, a, 'evento', ev);
+        onObjective(w, a, 'superviviente', ev);
+      }
       w.events = w.events.filter((x) => x !== e);
       w.marks = w.marks.filter((m) => m.eventId !== e.id || m.kind === 'posicion');
       ev.push({ type: 'evento', key: e.key, phase: 'fin', id: e.id, ...(e.data.winner ? { winnerId: e.data.winner as string, prize: e.data.prize as string } : {}) });
@@ -702,7 +1271,7 @@ export function onDeath(w: World): void {
 
 // ------------------------------------------------------------------ vistas públicas
 export function eventsView(w: World): EventDTO[] {
-  return w.events.map((e) => ({ id: e.id, key: e.key, phase: e.phase, startsAt: e.startsAt, until: e.until, ...(e.x !== undefined ? { x: e.x, y: e.y, r: e.r } : {}) }));
+  return w.events.map((e) => ({ id: e.id, key: e.key, phase: e.phase, startsAt: e.startsAt, until: e.until, ...(e.x !== undefined ? { x: e.x, y: e.y, r: e.r } : {}), ...(e.rect ? { rect: e.rect } : {}) }));
 }
 
 export function marksView(w: World): MarkDTO[] {

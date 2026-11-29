@@ -1,8 +1,9 @@
 /**
- * Combate dentro de la partida (GDD §9) con el motor por rondas de la fase 5. Un encuentro enfrenta a dos
- * luchadores; aliados y espontáneos a ≤3 casillas se unen como apoyo (flanqueo, §9.9) y toman el relevo si
- * cae el suyo. Cada 2,5 s se resuelve una ronda: los humanos al mando eligen su acción (la última elección
- * se mantiene, salvo las de un solo uso); si no eligen, decide su estrategia, igual que a los bots.
+ * Combate dentro de la partida (GDD §9) con el motor por rondas de la fase 5. Un encuentro tiene dos bandos y,
+ * dentro, uno o varios duelos simultáneos: cada luchador se bate con uno del otro bando y los que sobran
+ * flanquean (+10 % de acierto y su daño, §9.9) un duelo de su bando. Si cae o huye alguien, los que quedan se
+ * vuelven a emparejar (el relevo). Cada 2,5 s se resuelven todos los duelos: los humanos al mando eligen su
+ * acción (la última se mantiene, salvo las de un solo uso); si no eligen, decide su estrategia, como a los bots.
  */
 import {
   COMBAT_CHOICES,
@@ -20,17 +21,26 @@ import { personalityOf } from './ai.js';
 import { advantage, chooseAction, createFighter, resolveRound, startCombat, type Combat, type CombatAction, type CombatEvent, type Fighter, type PolicyOptions, type Support } from './combat.js';
 import { inBounds, tileAt, type Cell } from './map.js';
 import { want } from './speech.js';
-import { allianceOf, areAllies, changeRep, leaveAlliance } from './social.js';
-import { armorOf, cellOf, effectiveSpeed, interrupt, medkitsOf, noteFor, spendAmmo, spendMedkit, statsOf, inflictStatus, weaponOf } from './survival.js';
+import { allianceOf, areAllies, breakPact, changeRep, leaveAlliance, logRelation, pactBetween } from './social.js';
+import { armorOf, cellOf, effectiveSpeed, interrupt, maxHpOf, medkitsOf, noteFor, spendAmmo, spendMedkit, statsOf, inflictStatus, weaponOf } from './survival.js';
+import { arenaMap, throwSmoke } from './arena.js';
+import { creditKill, gainFavor, onObjective } from './favor.js';
 import { T } from './terrain.js';
 import { routeEnd, routeEndTime, truncateAfterCurrent } from './route.js';
 import { IntentError, actorById, eliminate, planRoute, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
 
+/** Un duelo dentro del encuentro: `a` es del bando 0 y `b` del bando 1. */
+export interface Duel {
+  a: string;
+  b: string;
+  combat: Combat;
+}
+
 export interface Encounter {
   id: number;
-  /** Bandos: el primero de cada uno pelea; los demás apoyan. */
+  /** Bandos: todos los que pelean de cada lado (en duelo o flanqueando). */
   sides: [string[], string[]];
-  combat: Combat;
+  duels: Duel[];
   nextAt: number;
   /** Elección de cada humano para la próxima ronda. */
   chosen: Record<string, CombatChoice>;
@@ -40,6 +50,8 @@ export interface Encounter {
   /** Traicionado que no puede defenderse en la primera ronda (GDD §10). */
   betrayed: string | null;
   startedAt: number;
+  /** Encuentros guardados antes de la 0.8.1 (un solo combate). */
+  combat?: Combat;
 }
 
 export const ROUND_MS = 2_500;
@@ -67,12 +79,17 @@ export function encounterOf(w: World, a: ActorState): Encounter | undefined {
 }
 
 const sideOf = (e: Encounter, id: string): 0 | 1 => (e.sides[0].includes(id) ? 0 : 1);
-const mainOf = (w: World, e: Encounter, i: 0 | 1) => actorById(w, e.sides[i][0])!;
+const duelOf = (e: Encounter, id: string) => e.duels.find((d) => d.a === id || d.b === id);
+const slot = (d: Duel, id: string): 0 | 1 => (d.a === id ? 0 : 1);
+const idAt = (d: Duel, i: 0 | 1) => (i === 0 ? d.a : d.b);
 
-/** Con quién pelea (el luchador del otro bando). */
+/** Con quién pelea: su rival de duelo o, si flanquea, el primero del otro bando. */
 export function foeOf(w: World, a: ActorState): string | null {
   const e = encounterOf(w, a);
-  return e ? (e.sides[1 - sideOf(e, a.id)][0] ?? null) : null;
+  if (!e) return null;
+  const d = duelOf(e, a.id);
+  if (d) return idAt(d, (1 - slot(d, a.id)) as 0 | 1);
+  return e.sides[1 - sideOf(e, a.id)][0] ?? null;
 }
 
 export function truceLeft(w: World, a: string, b: string): number {
@@ -97,9 +114,16 @@ function fighterFor(w: World, a: ActorState, foe: ActorState): Fighter {
   });
 }
 
-/** Apoyo de un bando (GDD §9.9): suma el daño de quienes ayudan, con +10 % de acierto por cada uno (flanqueo). */
-function supportOf(w: World, e: Encounter, i: 0 | 1): Support | null {
-  const helpers = e.sides[i].slice(1).map((id) => actorById(w, id)!).filter((a) => a?.alive);
+/** Los que flanquean cada duelo: los que no tienen pareja se reparten entre los duelos de su bando. */
+function flankers(e: Encounter, k: number, side: 0 | 1): string[] {
+  const free = e.sides[side].filter((id) => !e.duels.some((d) => d.a === id || d.b === id));
+  if (!e.duels.length) return [];
+  return free.filter((_, i) => i % e.duels.length === k);
+}
+
+/** Apoyo de un bando en un duelo (GDD §9.9): suma el daño de quienes flanquean, con +10 % de acierto por cada uno. */
+function supportOf(w: World, ids: string[]): Support | null {
+  const helpers = ids.map((id) => actorById(w, id)!).filter((a) => a?.alive);
   if (!helpers.length) return null;
   let hit = 0;
   let damage = 0;
@@ -139,7 +163,10 @@ function betray(w: World, att: ActorState, victim: ActorState, ev: WorldEvent[])
   changeRep(att, REPUTATION.betray);
   w.betrayals.push({ by: att.id, victim: victim.id, t: w.t });
   victim.venganza = att.id;
+  logRelation(w, 'traicion', att.id, victim.id, { pub: true });
   ev.push({ type: 'traicion', by: att.id, victim: victim.id });
+  gainFavor(w, att, 'traicion', ev);
+  onObjective(w, att, 'traidor', ev);
   if (att.kind === 'bot') want(w, att, 'traicion', victim.id, 1);
 }
 
@@ -154,6 +181,8 @@ export function attackIntent(w: World, a: ActorState, targetId: string): WorldEv
   const b = actorById(w, targetId);
   if (!b || !b.alive || b.id === a.id) throw new IntentError('No puedes atacar a esa persona');
   if (a.enc != null) throw new IntentError('Ya estás en un combate');
+  if ((a.fx.panico ?? 0) > w.t) throw new IntentError('El pánico no te deja: espera a calmarte');
+  if (w.truceUntil > w.t) throw new IntentError('Tregua forzada de los Arquitectos: nadie puede atacar ahora');
   const left = truceLeft(w, a.id, b.id);
   if (left > 0) throw new IntentError(`Aún no: os separa una tregua o una huida (${Math.ceil(left / 1000)} s)`);
   if (!seenBy(w, a).has(b.id)) throw new IntentError('No le ves');
@@ -175,13 +204,17 @@ function canEngage(w: World, a: ActorState, b: ActorState): boolean {
 
 function engage(w: World, a: ActorState, b: ActorState): WorldEvent[] {
   a.pursuit = null;
-  return b.enc != null ? joinEncounter(w, a, b) : startEncounter(w, a, b);
+  const ev: WorldEvent[] = [];
+  // Atacar a quien tienes un pacto lo rompe (y se sabe).
+  if (pactBetween(w, a.id, b.id)) breakPact(w, a, b, ev);
+  ev.push(...(b.enc != null ? joinEncounter(w, a, b) : startEncounter(w, a, b)));
+  return ev;
 }
 
 function chase(w: World, a: ActorState, b: ActorState): void {
   const p = positionAt(b, w.t);
   const goal = { x: Math.round(p.x), y: Math.round(p.y) };
-  const plan = planRoute(w.map, a, goal, w.t, effectiveSpeed(a), a.costs);
+  const plan = planRoute(arenaMap(w), a, goal, w.t, effectiveSpeed(a), a.costs);
   if (!plan.ok) return;
   if (!a.route && plan.route) {
     a.x = plan.route.cells[0];
@@ -195,7 +228,7 @@ export function pursuitStep(w: World, ev: WorldEvent[]): void {
   for (const a of w.actors) {
     if (!a.alive || !a.pursuit || a.enc != null) continue;
     const b = actorById(w, a.pursuit);
-    if (!b?.alive || truceLeft(w, a.id, b.id) > 0 || !seenBy(w, a).has(b.id)) {
+    if (!b?.alive || truceLeft(w, a.id, b.id) > 0 || w.truceUntil > w.t || !seenBy(w, a).has(b.id)) {
       a.pursuit = null;
       if (b?.alive) noteFor(ev, a, `Le pierdes la pista a ${b.name}.`);
       continue;
@@ -207,6 +240,12 @@ export function pursuitStep(w: World, ev: WorldEvent[]): void {
     }
     if (w.tick % 10 === 0 || !a.route) chase(w, a, b);
   }
+}
+
+/** Empieza un combate sin las comprobaciones de un ataque (un robo pillado, por ejemplo). */
+export function forceEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[] {
+  if (!att.alive || !def.alive || att.enc != null || def.enc != null) return [];
+  return startEncounter(w, att, def);
 }
 
 function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[] {
@@ -231,7 +270,7 @@ function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[
   const e: Encounter = {
     id: w.encSeq++,
     sides: [[att.id], [def.id]],
-    combat: null as unknown as Combat,
+    duels: [],
     nextAt: w.t + ROUND_MS,
     chosen: {},
     x: Math.round(p.x),
@@ -240,7 +279,7 @@ function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[
     betrayed: betrayal ? def.id : null,
     startedAt: w.t,
   };
-  // Defensa automática: los aliados de cada uno a ≤3 casillas se unen como apoyo.
+  // Defensa automática: los aliados de cada uno a ≤3 casillas se unen.
   for (const [i, who] of [[0, att], [1, def]] as const) {
     const al = allianceOf(w, who);
     if (!al) continue;
@@ -258,14 +297,40 @@ function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[
   // La traición golpea ×1,5 por sorpresa (GDD §10).
   const realWeapon = fa.weapon;
   if (betrayal) fa.weapon = { ...realWeapon, base: Math.round(realWeapon.base * 1.5) };
-  e.combat = startCombat(fa, fd, { distance, surprise: surprise ? 0 : null, support: [supportOf(w, e, 0), supportOf(w, e, 1)] }, w.rng);
+  const main: Duel = { a: att.id, b: def.id, combat: null as unknown as Combat };
+  e.duels.push(main);
+  main.combat = startCombat(fa, fd, { distance, surprise: surprise ? 0 : null, support: [supportOf(w, flankers(e, 0, 0)), supportOf(w, flankers(e, 0, 1))] }, w.rng);
   fa.weapon = realWeapon;
   w.encounters.push(e);
-  for (const side of e.sides) for (const id of side) actorById(w, id)!.enc = e.id;
+  for (const side of e.sides) for (const id of side) {
+    const x = actorById(w, id)!;
+    x.enc = e.id;
+    x.lastCombatAt = w.t;
+  }
+  pairUp(w, e, ev);
   ev.push({ type: 'ataque', by: att.id, to: def.id, surprise, x: e.x, y: e.y });
-  digest(w, e, e.combat.log.slice(), [0, 0], ev);
+  digest(w, e, main, main.combat.log.slice(), [0, 0], ev);
   settle(w, e, ev);
   return ev;
+}
+
+/**
+ * Empareja a quien no tiene duelo con alguien libre del otro bando (los que sobran flanquean). Así entra en
+ * juego el que se une a un combate o el que toma el relevo de quien ha caído.
+ */
+function pairUp(w: World, e: Encounter, ev: WorldEvent[]): void {
+  e.duels = e.duels.filter((d) => e.sides[0].includes(d.a) && e.sides[1].includes(d.b));
+  const free0 = e.sides[0].filter((id) => !e.duels.some((d) => d.a === id));
+  const free1 = e.sides[1].filter((id) => !e.duels.some((d) => d.b === id));
+  const lines: string[] = [];
+  while (free0.length && free1.length) {
+    const a = actorById(w, free0.shift()!)!;
+    const b = actorById(w, free1.shift()!)!;
+    const combat = startCombat(fighterFor(w, a, b), fighterFor(w, b, a), { distance: 'cerca', surprise: null, support: [null, null] }, w.rng);
+    e.duels.push({ a: a.id, b: b.id, combat });
+    lines.push(`${a.name} y ${b.name} se enfrentan.`);
+  }
+  pushLines(e, lines, ev);
 }
 
 function joinEncounter(w: World, a: ActorState, target: ActorState): WorldEvent[] {
@@ -279,26 +344,51 @@ function joinEncounter(w: World, a: ActorState, target: ActorState): WorldEvent[
   a.pursuit = null;
   e.sides[1 - si].push(a.id);
   a.enc = e.id;
+  a.lastCombatAt = w.t;
   ev.push({ type: 'ataque', by: a.id, to: target.id, surprise: false, x: e.x, y: e.y });
-  pushLines(e, [`${a.name} se une al combate.`], ev, w);
+  pushLines(e, [`${a.name} se une al combate.`], ev);
+  pairUp(w, e, ev);
   return ev;
 }
 
 // ------------------------------------------------------------------ rondas
+/** Encuentros guardados antes de la 0.8.1: su combate pasa a ser el primer duelo. */
+function migrate(e: Encounter): void {
+  if (e.duels) return;
+  e.duels = e.combat ? [{ a: e.sides[0][0], b: e.sides[1][0], combat: e.combat }] : [];
+  delete e.combat;
+}
+
 export function encountersStep(w: World, ev: WorldEvent[]): void {
   for (const e of [...w.encounters]) {
     if (w.phase !== 'en_curso') return;
+    migrate(e);
     if (!w.encounters.includes(e) || w.t < e.nextAt) continue;
-    const c = e.combat;
-    // La zona o un evento pueden haberle quitado salud entre rondas: el combate parte de la real.
-    for (const i of [0, 1] as const) c.fighters[i].hp = Math.min(c.fighters[i].hp, mainOf(w, e, i).hp);
-    c.support = [supportOf(w, e, 0), supportOf(w, e, 1)];
-    const meds: [number, number] = [c.fighters[0].medkits, c.fighters[1].medkits];
-    const acts: [CombatAction, CombatAction] = [actionFor(w, e, 0), actionFor(w, e, 1)];
+    for (const id of [...e.sides[0], ...e.sides[1]]) {
+      const x = actorById(w, id);
+      if (x && x.kind === 'bot' && x.inv.some((st) => st.k === 'humo') && x.hp / maxHpOf(x) < 0.25 && w.rng.chance(0.5)) smokeEscape(w, x, ev);
+    }
+    if (!w.encounters.includes(e)) continue;
+    pairUp(w, e, ev);
+    for (const [k, d] of [...e.duels.entries()]) {
+      const c = d.combat;
+      const A = actorById(w, d.a)!;
+      const B = actorById(w, d.b)!;
+      // La zona, un evento o una bestia pueden haberle quitado salud entre rondas: el combate parte de la real.
+      c.fighters[0].hp = Math.min(c.fighters[0].hp, A.hp);
+      c.fighters[1].hp = Math.min(c.fighters[1].hp, B.hp);
+      c.support = [supportOf(w, flankers(e, k, 0)), supportOf(w, flankers(e, k, 1))];
+      const meds: [number, number] = [c.fighters[0].medkits, c.fighters[1].medkits];
+      const acts: [CombatAction, CombatAction] = [actionFor(w, e, d, 0), actionFor(w, e, d, 1)];
+      const evs = resolveRound(c, acts, w.rng);
+      digest(w, e, d, evs, meds, ev);
+    }
     e.betrayed = null;
-    const evs = resolveRound(c, acts, w.rng);
     e.nextAt = w.t + ROUND_MS;
-    digest(w, e, evs, meds, ev);
+    for (const side of e.sides) for (const id of side) {
+      const x = actorById(w, id);
+      if (x) x.lastCombatAt = w.t;
+    }
     settle(w, e, ev);
   }
 }
@@ -352,10 +442,10 @@ function toAction(c: Combat, i: 0 | 1, ch: CombatChoice): CombatAction | null {
   }
 }
 
-function actionFor(w: World, e: Encounter, i: 0 | 1): CombatAction {
-  const c = e.combat;
-  const a = mainOf(w, e, i);
-  const foe = mainOf(w, e, (1 - i) as 0 | 1);
+function actionFor(w: World, e: Encounter, d: Duel, i: 0 | 1): CombatAction {
+  const c = d.combat;
+  const a = actorById(w, idAt(d, i))!;
+  const foe = actorById(w, idAt(d, (1 - i) as 0 | 1))!;
   let act: CombatAction | null = null;
   const choice = e.chosen[a.id];
   if (choice && a.kind === 'human' && a.control === 'jugador') {
@@ -384,19 +474,20 @@ function actionFor(w: World, e: Encounter, i: 0 | 1): CombatAction {
   return act;
 }
 
-/** Elección de un humano para la próxima ronda (o retirarse, si solo apoya). */
+/** Elección de un humano para la próxima ronda (o retirarse, si solo flanquea). */
 export function combatChoice(w: World, a: ActorState, choice: CombatChoice): WorldEvent[] {
   const e = encounterOf(w, a);
   if (!e) throw new IntentError('No estás en ningún combate');
-  const si = sideOf(e, a.id);
+  migrate(e);
   const ev: WorldEvent[] = [];
-  if (e.sides[si][0] !== a.id) {
-    if (choice !== 'huir') throw new IntentError('Solo estás apoyando: puedes retirarte');
+  const d = duelOf(e, a.id);
+  if (!d) {
+    if (choice !== 'huir') throw new IntentError('Ahora flanqueas: puedes retirarte');
     leaveEncounter(w, a, ev);
     noteFor(ev, a, 'Te retiras del combate.');
     return ev;
   }
-  if (!toAction(e.combat, si, choice)) throw new IntentError('Ahora no puedes hacer eso');
+  if (!toAction(d.combat, slot(d, a.id), choice)) throw new IntentError('Ahora no puedes hacer eso');
   e.chosen[a.id] = choice;
   return ev;
 }
@@ -425,25 +516,24 @@ function lineOf(c: Combat, x: CombatEvent): string | null {
     case 'ultimoAliento':
       return `${n(x.who)} aguanta en pie con su último aliento.`;
     case 'apoyo':
-      return `Su apoyo golpea a ${n(x.to)}: −${x.damage}.`;
+      return `El flanqueo golpea a ${n(x.to)}: −${x.damage}.`;
     case 'caido':
       return `${n(x.who)} cae.`;
     case 'tregua':
-      return 'Tregua: los dos bajan las armas.';
+      return `Tregua entre ${n(0)} y ${n(1)}.`;
   }
 }
 
-function pushLines(e: Encounter, lines: string[], ev: WorldEvent[], w: World): void {
+function pushLines(e: Encounter, lines: string[], ev: WorldEvent[]): void {
   if (!lines.length) return;
   e.log.push(...lines);
-  if (e.log.length > 12) e.log.splice(0, e.log.length - 12);
+  if (e.log.length > 14) e.log.splice(0, e.log.length - 14);
   ev.push({ type: 'combate', enc: e.id, a: e.sides[0][0] ?? '', b: e.sides[1][0] ?? '', lines, x: e.x, y: e.y });
-  void w;
 }
 
 /** Munición, veneno y botiquines gastados; la salud y la energía vuelven a los personajes. */
-function digest(w: World, e: Encounter, evs: CombatEvent[], meds: [number, number], ev: WorldEvent[]): void {
-  const c = e.combat;
+function digest(w: World, e: Encounter, d: Duel, evs: CombatEvent[], meds: [number, number], ev: WorldEvent[]): void {
+  const c = d.combat;
   const lines: string[] = [];
   for (const x of evs) {
     const l = lineOf(c, x);
@@ -451,55 +541,90 @@ function digest(w: World, e: Encounter, evs: CombatEvent[], meds: [number, numbe
     if (x.type === 'golpe' || x.type === 'fallo') {
       if (x.type === 'golpe' && x.counter) continue;
       const i = x.by as 0 | 1;
-      const a = mainOf(w, e, i);
+      const a = actorById(w, idAt(d, i))!;
       if (c.fighters[i].weapon.range === 'lejos' && !spendAmmo(a)) {
         c.fighters[i].weapon = weaponOf(a);
         lines.push(`${a.name} se queda sin munición.`);
       }
       if (x.type === 'golpe' && a.poison > 0) {
         a.poison--;
-        const victim = mainOf(w, e, x.to as 0 | 1);
+        const victim = actorById(w, idAt(d, x.to as 0 | 1))!;
         if (inflictStatus(w, victim, 'envenenado', 45_000)) lines.push(`${victim.name} queda envenenado.`);
+      }
+      // Contundente: a veces fractura (GDD §9.6).
+      if (x.type === 'golpe' && x.crit && c.fighters[i].weapon.tags.includes('contundente')) {
+        const victim = actorById(w, idAt(d, x.to as 0 | 1))!;
+        if (inflictStatus(w, victim, 'fractura', 5 * 60_000, 0.5)) lines.push(`${victim.name} se rompe algo.`);
       }
     }
   }
   for (const i of [0, 1] as const) {
-    const a = mainOf(w, e, i);
+    const a = actorById(w, idAt(d, i))!;
     const f = c.fighters[i];
     for (let k = f.medkits; k < meds[i]; k++) spendMedkit(a);
     a.hp = Math.max(0, f.hp);
     a.energy = Math.max(0, f.energy);
     if (f.bleed > 0) a.fx.sangrado = Math.max(a.fx.sangrado ?? 0, w.t + 15_000 + f.bleed * 5_000);
   }
-  pushLines(e, lines, ev, w);
+  pushLines(e, lines, ev);
 }
 
-/** Desenlace de la ronda: alguien cae (y le releva su apoyo), huye, hay tregua o se agotan las rondas. */
+/**
+ * Desenlace de cada duelo terminado: alguien cae, huye, hay tregua o se agotan las rondas. Los que quedan se
+ * vuelven a emparejar; si un bando se queda sin nadie, el encuentro termina.
+ */
 function settle(w: World, e: Encounter, ev: WorldEvent[]): void {
-  const c = e.combat;
-  if (!c.over || !w.encounters.includes(e)) return;
-  if (c.winner !== null) {
-    const loser = mainOf(w, e, (1 - c.winner) as 0 | 1);
-    const winner = mainOf(w, e, c.winner);
-    winner.kills++;
-    loser.killerId = winner.id;
-    loser.hp = 0;
-    ev.push(...eliminate(w, loser.id, 'combate', winner.id));
+  let last: { result: 'cae' | 'huye' | 'tregua' | 'tablas'; winnerId: string | null; loserId: string | null } | null = null;
+  for (const d of [...e.duels]) {
+    const c = d.combat;
+    if (!c.over || !w.encounters.includes(e) || !e.duels.includes(d)) continue;
+    e.duels = e.duels.filter((x) => x !== d);
+    const A = actorById(w, d.a)!;
+    const B = actorById(w, d.b)!;
+    if (c.winner !== null) {
+      const winner = c.winner === 0 ? A : B;
+      const loser = c.winner === 0 ? B : A;
+      const before = winner.kills;
+      winner.kills++;
+      loser.killerId = winner.id;
+      loser.hp = 0;
+      creditKill(w, winner, loser, before, ev);
+      last = { result: 'cae', winnerId: winner.id, loserId: loser.id };
+      ev.push(...eliminate(w, loser.id, 'combate', winner.id));
+      if (w.phase !== 'en_curso') return;
+      continue;
+    }
+    if (c.fled !== null) {
+      const runner = c.fled === 0 ? A : B;
+      const other = c.fled === 0 ? B : A;
+      if (runner.hp / maxHpOf(runner) < 0.3) gainFavor(w, runner, 'huida', ev);
+      removeFrom(w, e, runner);
+      escape(w, runner, other);
+      for (const id of [other.id, ...e.sides[sideOf(e, other.id)]]) w.truces[pairKey(runner.id, id)] = w.t + FLED_MS;
+      last = { result: 'huye', winnerId: other.id, loserId: runner.id };
+      continue;
+    }
+    const truce = c.log[c.log.length - 1]?.type === 'tregua';
+    removeFrom(w, e, A);
+    removeFrom(w, e, B);
+    w.truces[pairKey(A.id, B.id)] = w.t + (truce ? TRUCE_MS : FLED_MS);
+    last = { result: truce ? 'tregua' : 'tablas', winnerId: null, loserId: null };
+  }
+  if (!w.encounters.includes(e)) return;
+  if (!e.sides[0].length || !e.sides[1].length) {
+    endEncounter(w, e, ev, last?.result ?? 'tablas', last?.winnerId ?? null, last?.loserId ?? null);
     return;
   }
-  const a = mainOf(w, e, 0);
-  const b = mainOf(w, e, 1);
-  if (c.fled !== null) {
-    const runner = c.fled === 0 ? a : b;
-    const other = c.fled === 0 ? b : a;
-    endEncounter(w, e, ev, 'huye', other.id, runner.id);
-    escape(w, runner, other);
-    w.truces[pairKey(a.id, b.id)] = w.t + FLED_MS;
-    return;
-  }
-  const truce = c.log[c.log.length - 1]?.type === 'tregua';
-  endEncounter(w, e, ev, truce ? 'tregua' : 'tablas', null, null);
-  w.truces[pairKey(a.id, b.id)] = w.t + (truce ? TRUCE_MS : FLED_MS);
+  pairUp(w, e, ev);
+}
+
+/** Saca a alguien del encuentro (sin terminarlo). */
+function removeFrom(w: World, e: Encounter, a: ActorState): void {
+  e.sides = [e.sides[0].filter((id) => id !== a.id), e.sides[1].filter((id) => id !== a.id)];
+  e.duels = e.duels.filter((d) => d.a !== a.id && d.b !== a.id);
+  delete e.chosen[a.id];
+  if (a.enc === e.id) a.enc = null;
+  void w;
 }
 
 function endEncounter(w: World, e: Encounter, ev: WorldEvent[], result: 'cae' | 'huye' | 'tregua' | 'tablas', winnerId: string | null, loserId: string | null): void {
@@ -508,36 +633,49 @@ function endEncounter(w: World, e: Encounter, ev: WorldEvent[], result: 'cae' | 
     const a = actorById(w, id);
     if (a && a.enc === e.id) a.enc = null;
   }
-  ev.push({ type: 'fincombate', enc: e.id, a: e.combat.fighters[0].id, b: e.combat.fighters[1].id, result, winnerId, loserId, x: e.x, y: e.y });
+  const a = winnerId ?? e.sides[0][0] ?? loserId ?? '';
+  const b = loserId ?? e.sides[1][0] ?? winnerId ?? '';
+  ev.push({ type: 'fincombate', enc: e.id, a, b, result, winnerId, loserId, x: e.x, y: e.y });
 }
 
 /**
- * Sale de su combate (cae, se desconecta y queda fuera, abandona o se retira si solo apoyaba). Si era quien
- * peleaba, le releva el siguiente de su bando; si no queda nadie, el combate termina.
+ * Sale de su combate (cae, se desconecta y queda fuera, abandona o se retira si solo flanquea). Su rival de
+ * duelo queda libre y se empareja con otro en la ronda siguiente; si su bando se queda vacío, termina.
  */
 export function leaveEncounter(w: World, a: ActorState, ev: WorldEvent[]): void {
   const e = encounterOf(w, a);
   a.enc = null;
   if (!e) return;
+  migrate(e);
   const si = sideOf(e, a.id);
-  const wasMain = e.sides[si][0] === a.id;
-  e.sides[si] = e.sides[si].filter((id) => id !== a.id);
-  delete e.chosen[a.id];
-  if (!wasMain) return;
-  const next = e.sides[si].map((id) => actorById(w, id)!).find((x) => x?.alive);
-  const other = e.sides[1 - si][0] ? mainOf(w, e, (1 - si) as 0 | 1) : null;
-  if (next && other) {
-    e.sides[si] = [next.id, ...e.sides[si].filter((id) => id !== next.id)];
-    e.combat.fighters[si] = fighterFor(w, next, other);
-    e.combat.over = false;
-    e.combat.winner = null;
-    e.combat.fled = null;
-    e.combat.distance = 'cerca';
-    e.nextAt = w.t + ROUND_MS;
-    pushLines(e, [`${next.name} toma el relevo.`], ev, w);
+  const d = duelOf(e, a.id);
+  const rival = d ? actorById(w, idAt(d, (1 - slot(d, a.id)) as 0 | 1)) : undefined;
+  removeFrom(w, e, a);
+  if (!e.sides[si].length || !e.sides[1 - si].length) {
+    endEncounter(w, e, ev, a.alive ? 'huye' : 'cae', rival?.id ?? e.sides[1 - si][0] ?? null, a.id);
     return;
   }
-  endEncounter(w, e, ev, a.alive ? 'huye' : 'cae', other?.id ?? null, a.id);
+  const before = e.duels.length;
+  pairUp(w, e, ev);
+  if (rival?.alive && e.duels.length > before) {
+    const nd = duelOf(e, rival.id);
+    const relief = nd ? actorById(w, idAt(nd, (1 - slot(nd, rival.id)) as 0 | 1)) : undefined;
+    if (relief) pushLines(e, [`${relief.name} toma el relevo.`], ev);
+  }
+}
+
+/** Bomba de humo en pleno combate: la nube le tapa y sale corriendo sin que nadie pueda seguirle de cerca. */
+export function smokeEscape(w: World, a: ActorState, ev: WorldEvent[]): void {
+  const e = encounterOf(w, a);
+  throwSmoke(w, a, ev);
+  if (!e) return;
+  const d = duelOf(e, a.id);
+  const rival = d ? actorById(w, idAt(d, (1 - slot(d, a.id)) as 0 | 1)) : actorById(w, e.sides[1 - sideOf(e, a.id)][0] ?? '');
+  const enemies = [...e.sides[1 - sideOf(e, a.id)]];
+  leaveEncounter(w, a, ev);
+  for (const id of enemies) w.truces[pairKey(a.id, id)] = w.t + FLED_MS;
+  if (rival) escape(w, a, rival);
+  pushLines(e, [`${a.name} desaparece en una nube de humo.`], ev);
 }
 
 /** Tras huir con éxito: se aleja unas casillas del rival (GDD §9.7). */
@@ -545,14 +683,15 @@ function escape(w: World, a: ActorState, threat: ActorState): void {
   const me = cellOf(w, a);
   const t = positionAt(threat, w.t);
   const away = Math.atan2(me.y - t.y, me.x - t.x);
+  const map = arenaMap(w);
   for (const d of [6, 4, 3]) {
     for (const k of [0, 1, -1, 2, -2]) {
       const ang = away + (k * Math.PI) / 6;
       const goal: Cell = { x: Math.round(me.x + Math.cos(ang) * d), y: Math.round(me.y + Math.sin(ang) * d) };
       if (!inBounds(w.map, goal.x, goal.y)) continue;
-      const tile = tileAt(w.map, goal.x, goal.y);
+      const tile = tileAt(map, goal.x, goal.y);
       if (tile === T.AGUA || tile === T.CUMBRE) continue;
-      const plan = planRoute(w.map, a, goal, w.t, effectiveSpeed(a), a.costs);
+      const plan = planRoute(map, a, goal, w.t, effectiveSpeed(a), a.costs);
       if (!plan.ok || !plan.route) continue;
       a.x = plan.route.cells[0];
       a.y = plan.route.cells[1];
@@ -562,26 +701,45 @@ function escape(w: World, a: ActorState, threat: ActorState): void {
   }
 }
 
+/** Fin de todos los combates (tregua forzada de los Arquitectos). */
+export function endAllEncounters(w: World, ev: WorldEvent[]): void {
+  for (const e of [...w.encounters]) {
+    for (const s0 of e.sides[0]) for (const s1 of e.sides[1]) w.truces[pairKey(s0, s1)] = Math.max(w.truces[pairKey(s0, s1)] ?? 0, w.truceUntil);
+    endEncounter(w, e, ev, 'tregua', null, null);
+  }
+}
+
 /** Resumen del combate para quien participa (panel de combate). */
 export function combatView(w: World, a: ActorState) {
   const e = encounterOf(w, a);
   if (!e) return null;
+  migrate(e);
   const si = sideOf(e, a.id);
-  const support = e.sides[si][0] !== a.id;
-  const fi = (1 - si) as 0 | 1;
-  const foe = e.combat.fighters[fi];
+  const d = duelOf(e, a.id);
+  const support = !d;
+  const foeId = foeOf(w, a) ?? '';
+  const c = d?.combat ?? e.duels[0]?.combat;
+  const fi = d ? ((1 - slot(d, a.id)) as 0 | 1) : 0;
+  const foeF = d ? d.combat.fighters[fi] : null;
+  const foeA = actorById(w, foeId);
+  const hpOf = (x: ActorState | undefined) => (x ? Math.round((x.hp / maxHpOf(x)) * 100) / 100 : 0);
   return {
     id: e.id,
-    foe: foe.id,
+    foe: foeId,
     allies: e.sides[si].filter((id) => id !== a.id),
-    enemies: e.sides[fi].slice(1),
+    enemies: e.sides[1 - si].filter((id) => id !== foeId),
     support,
-    distance: e.combat.distance,
-    round: e.combat.round,
+    distance: c?.distance ?? 'cerca',
+    round: Math.max(0, ...e.duels.map((x) => x.combat.round)),
     nextAt: e.nextAt,
-    foeHp: Math.round((foe.hp / foe.maxHp) * 100) / 100,
+    foeHp: foeF ? Math.round((foeF.hp / foeF.maxHp) * 100) / 100 : hpOf(foeA),
     chosen: e.chosen[a.id] ?? null,
-    can: support ? (['huir'] as CombatChoice[]) : availableChoices(e.combat, si),
+    can: support || !d ? (['huir'] as CombatChoice[]) : availableChoices(d.combat, slot(d, a.id)),
     log: e.log.slice(-6),
+    roster: [...e.sides[si], ...e.sides[1 - si]].map((id) => {
+      const x = actorById(w, id);
+      const dd = duelOf(e, id);
+      return { id, mine: e.sides[si].includes(id), hp: hpOf(x), vs: dd ? idAt(dd, (1 - slot(dd, id)) as 0 | 1) : null };
+    }),
   };
 }

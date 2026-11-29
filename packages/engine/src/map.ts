@@ -36,6 +36,8 @@ export interface GameMap {
   rivers: Cell[][];
   /** Recorrido de cada camino, desde la explanada. */
   roads: Cell[][];
+  /** Casillas cortadas en la partida (derrumbes): no se pasa. Solo en el mapa con capas (`arenaMap`). */
+  blocked?: Uint8Array;
 }
 
 export const MAP_SIZES = { pequeno: 64, mediano: 96, grande: 128 } as const;

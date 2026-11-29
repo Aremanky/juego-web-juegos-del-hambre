@@ -98,7 +98,12 @@ control de la Ciudadela.
 zona, o al 55 % de la duración objetivo sin zona) y final (quedan 3 o menos, o llega el último cierre) se
 anuncian y se ven en el panel de la arena. En la intensificación se encuentra un 20 % menos al buscar, y en
 el final un 40 % menos. Con 16 bots en el mapa grande y zona normal, las partidas de Estándar acaban entre
-20 y 34 min. *Pendiente:* los objetivos secretos de la cuenta atrás y la victoria de distrito.
+20 y 34 min.
+
+*Hecho en la 0.8.1:* los objetivos secretos se reparten en la cuenta atrás y la victoria de distrito de la sala ya
+cuenta: si quedan dos del mismo distrito, ganan juntos y comparten el primer puesto (el desempate va por salud,
+eliminaciones y favor). Con todo el catálogo de eventos, seis partidas de 16 bots en Estándar acabaron entre 15 y
+41 min (cinco de ellas entre 29 y 41).
 
 Desempate si los dos últimos caen en el mismo tick: más PV antes del tick → más eliminaciones → más favor.
 Opción de sala **"Victoria de distrito"** (desactivada por defecto): si los dos últimos vivos son del mismo
@@ -174,9 +179,14 @@ los 20; caminando, antes. A 0, la sed quita 0,6 PV/s y el hambre 0,25 (nada mata
 tiempo: Sangrado (de los filos, 0,4 PV/s), Envenenado (bayas oscuras o arma untada, 0,35 PV/s) y Enfermo
 (agua turbia o pescado crudo: la mitad de regeneración de energía y más sed); Aguante reduce la
 probabilidad y la duración. Sediento, Hambriento, Exhausto, Herido, Oculto, Vigilando, Descansando y Sed de
-venganza se deducen del estado. Descansar regenera el doble; vigilar no regenera. *Pendiente:* el fuego
-como objeto en el mapa (hoy asar y hervir piden encendedor o pedernal, sin humo), Quemado, Aturdido fuera
-del combate, Fractura, Frío y Pánico, que llegan con los eventos de la fase 9.
+venganza se deducen del estado. Descansar regenera el doble; vigilar no regenera.
+
+*Hecho en la 0.8.1:* el fuego es un objeto del mapa: se enciende con madera y yesca (y un encendedor o un
+pedernal), dura 3 min, da calor y luz a 2,5 casillas y su humo se ve a 25; asar y hervir piden un fuego al lado, y
+la lluvia lo apaga salvo bajo un refugio. Estados nuevos: Quemado (0,5 PV/s; lo calman el agua, un ungüento o un
+botiquín), Aturdido fuera del combate (no se puede actuar unos segundos), Fractura (−20 % de velocidad hasta un
+botiquín), Frío (de noche en montaña o con helada, sin fuego, refugio, antorcha ni chaqueta: gasta energía y, sin
+ella, salud), Pánico (no deja empezar ataques; Sangre fría es inmune) y Atrapado (lazo y dilema).
 
 ---
 
@@ -327,6 +337,10 @@ traiciona a un aliado · elimina a alguien con más eliminaciones que tú · exp
 arma · recoge un envío de mecenas · cura a un aliado · que una trampa tuya hiera a alguien · sobrevive
 dentro de un evento · termina entre los 5 últimos.
 
+*Hecho en la 0.8.1:* los once objetivos de la lista, con su propio azar (no cambia el del mundo). Se ven en el
+panel de favor con su progreso cuando lo tienen; cumplirlo da +40 de favor (con el Carisma) y un premio pequeño.
+«Cura a un aliado» se cumple dándole medicina.
+
 ### 5.8 Estrategia (piloto automático y rondas sin respuesta)
 
 - **Combate:** Agresiva · Equilibrada · Defensiva · Huidiza.
@@ -431,7 +445,13 @@ orilla, un río o un manantial (3 s), usar, equipar, tirar y recoger, fabricar, 
 vigilar, esconderse (2 s, con cobertura 5 o Camuflaje), atacar (si está lejos, persigue y ataca al
 alcanzarle), negociar alianzas, abandonarlas, dar objetos a un aliado y traicionar. Todo pasa por una sola
 intención validada, `match:act`, igual para humanos y bots; moverse o ser atacado interrumpe lo que se
-hacía sin gastar nada. *Pendiente:* trampas, encender fuego, robar y pedir mecenas (fases 9 y 11).
+hacía sin gastar nada.
+
+*Hecho en la 0.8.1:* encender fuego (5 s), poner una trampa (6 s; con Trampero, la mitad y una activa más; la
+más antigua se desmonta), montar el refugio (8 s), lanzar una bengala (14 casillas) o un explosivo (6), la bomba
+de humo (también para escapar de un combate), la antorcha, robar (3 s y 10 de energía; Sigilo contra Instinto;
+si sale mal, el otro ataca; a un aliado es traición), liberar a quien está atrapado (4 s), pedir a los mecenas,
+comprar en el mercado negro, proponer pactos y trueques y contar lo que sabes. Todo por `match:act`.
 
 ---
 
@@ -500,8 +520,12 @@ Cada cierre avisa 30 s antes y se cierra en 60–90 s. Fuera se pierde del 10 % 
 minuto, según la etapa, y no se regenera. Dos minutos después del último cierre llega un derrumbe que deja la
 zona en nada, para que ninguna partida se quede con dos escondidos que no se cruzan. La velocidad (Lenta ×1,25,
 Normal, Rápida ×0,75) sale de la sala; con ritmo Ilimitado o «Desactivada» no hay zona. Los incendios dejan
-ceniza sin botín ni cobertura. *Pendiente:* inundaciones, derrumbes de pasos, sectores sellados y lugares
-temporales.
+ceniza sin botín ni cobertura.
+
+*Hecho en la 0.8.1:* inundaciones y marea creciente (la tierra junto al agua pasa a ser agua: se nada, no se
+esconde nadie y se apagan los fuegos), derrumbes que cortan el paso 5 min, sectores sellados (una casilla de la
+retícula A–L × 1–12, nunca la del centro del próximo círculo) y lugares temporales: la cueva que abre un temblor
+y el mercado negro. El servidor planifica las rutas con esas capas y la vista previa del cliente, con las mismas.
 
 ### 7.4 Visibilidad
 
@@ -544,7 +568,13 @@ están en `public/map/`.
 - *Desde la 0.7:* la tarjeta muestra la salud que se le ve, el arma, la reputación y los estados visibles,
   y desde ella se ataca (o se traiciona), se propone o abandona una alianza y se le dan cosas a un aliado.
   El mapa pinta los objetos del suelo, las cajas del alijo, el destello de los golpes y la barra de salud de
-  quien está herido o peleando. Las capas de peligros y eventos llegan con la fase 9.
+  quien está herido o peleando. Las capas de peligros y eventos llegaron con la fase 9.
+- *Desde la 0.8.1:* el mapa pinta fuegos con su humo y su luz de noche, trampas (las tuyas y las descubiertas),
+  refugios, nubes de humo, bengalas, explosivos con su radio, drones de mecenas, bestias, minas descubiertas,
+  cuevas nuevas, las cajas del espejismo y tu misión; el agua desbordada y la ceniza con bordes orgánicos, las rocas
+  de un derrumbe, el sector sellado rayado y la lluvia de ceniza. La tarjeta añade pactos, trueques, robar,
+  liberar y contar lo que sabes, y el historial de tratos con esa persona. En escritorio el mapa se queda a la vista
+  mientras se desplaza el panel; en el móvil, un resumen de los medidores va encima del mapa.
 
 ---
 
@@ -580,7 +610,12 @@ recetas atómicas (se validan al empezar y al terminar; los materiales se gastan
 veneno (Ing 3), asar pescado y hervir agua (con encendedor o pedernal) y potabilizar con pastillas. Una
 prueba comprueba que todas se pueden hacer con lo que da la arena y que ninguna necesita su propio
 resultado. Arco, honda y cuchillos arrojadizos gastan munición; al caer, todo lo que llevabas queda en el
-suelo para quien llegue. *Pendiente:* antorcha, trampas, refugio, bengala, bomba de humo y explosivo.
+suelo para quien llegue.
+
+*Hecho en la 0.8.1:* 60 objetos y 20 recetas: antorcha (5 min de llama), trampa de lazo, trampa de pinchos
+(Ing 5), refugio, explosivo improvisado (Ing 8) y asar carne (la que dejan las bestias); yesca, resina, lona y
+chatarra salen en las tablas de botín, y la bengala y la bomba de humo, en ruinas y en el alijo. Asar y hervir
+piden un fuego al lado en vez de un encendedor.
 
 ---
 
@@ -615,8 +650,13 @@ uso, como huir, curarse o pedir tregua, se gastan); sin elegir, decide su estrat
 Sorpresa si el otro no te ve o está distraído y no se da cuenta a tiempo; apoyo y relevo de los aliados a
 3 casillas o menos (flanqueo); huida con unos segundos de ventaja; tregua de un minuto si la piden los dos;
 la salud, la energía, la munición y los botiquines vuelven al personaje. Las rondas llegan a los
-participantes y a quien ve el sitio, y quedan en el registro de la partida. *Pendiente:* el combate de más
-de dos luchadores a la vez (hoy, uno contra uno con apoyos) y el aturdimiento fuera del combate.
+participantes y a quien ve el sitio, y quedan en el registro de la partida.
+
+*Hecho en la 0.8.1:* combates de más de dos a la vez. Un encuentro tiene dos bandos y varios duelos simultáneos:
+cada uno se bate con alguien del otro bando y los que sobran flanquean un duelo de su bando (+10 % de acierto
+por cada uno y su daño). Si alguien cae o huye, los demás se vuelven a emparejar (el relevo). El panel enseña a
+todos los que pelean, su salud y contra quién. Los críticos contundentes pueden fracturar, y los bots que van
+perdiendo usan la bomba de humo para escapar.
 
 ---
 
@@ -643,8 +683,14 @@ alianzas de hasta 3, secretas para los demás, con visión compartida, aliados s
 defensa automática a 3 casillas o menos, +15 % al buscar con un aliado cerca, dar objetos y chat privado
 de alianza (no se guarda). Abandonar cuesta 5 de reputación; traicionar, 30, se anuncia a todos, golpea
 ×1,5 por sorpresa, el traicionado no puede defenderse en la primera ronda y gana Sed de venganza (+10 % de
-daño contra quien le traicionó). *Pendiente:* pactos de no agresión e intercambio atómico como contratos
-aparte, compartir información, historial de relaciones entre partidas y el chat de espectadores.
+daño contra quien le traicionó).
+
+*Hecho en la 0.8.1:* pactos de no agresión de 5, 10 o 15 min (Labia, un 50 % más largos): atacar antes lo rompe
+(−15 de reputación y se entera toda la arena) y cumplirlo da +3 a los dos. Trueques atómicos a 3 casillas o menos.
+Contar lo que sabes (las regiones descubiertas y las trampas vistas). Robar a un aliado es traición. Historial de
+relaciones de la partida en la tarjeta de cada participante: lo público, lo tuyo y lo de tu alianza. Chat de
+espectadores para los caídos y quien solo mira, que los vivos no leen; el chat de partida (alianza o todos) ya
+está en la pantalla de la partida. *Pendiente:* el historial de relaciones entre partidas (con la fase 10).
 
 ---
 
@@ -657,6 +703,12 @@ nueva región +3, sobrevivir dentro de un evento +8.
 **Catálogo de mecenas** (entrega en 20 s; el dron se ve cerca): agua potable 12, ración 15, vendas 18,
 antídoto 25, estimulante 25, flechas ×5 20, cuchillo 30, mapa del sector 35, gafas nocturnas 40,
 botiquín 45, chaleco de cuero 50, arco 55.
+
+*Hecho en la 0.8.1:* el favor con todas sus fuentes, multiplicado por `favorMult` (Carisma, Distrito XI, Showman,
+Sangre fría, Antipático) y por Dramático (+30 % en combates y eventos) y Oportunista (+50 % en traiciones). El
+catálogo entero con el precio de cada uno (−3 % por punto de Carisma sobre 5; Showman, −20 %): el dron sale del
+borde, se ve a 12 casillas y llega en 20 s adonde estés. El mercado negro vende lo mismo a mitad de favor y al
+momento. Los bots piden lo que les falta (medicina, agua, comida o un arma).
 
 ---
 
@@ -691,10 +743,15 @@ líder, cazador de los Arquitectos (anti-acampada: quien lleva 4 min quieto apar
 (callan el chat de sala y los bots). Todo lo dañino avisa con 10 s o más y, entre la zona y los eventos,
 nadie pierde más del 35 % de su salud máxima en ningún minuto. Los eventos y sus marcas son públicos (los ve
 toda la Ciudadela) y los bots los tienen en cuenta: vuelven a la zona, esquivan rayos y fuego, van a por las
-cajas y los desafíos y apuntan las posiciones reveladas. *Pendiente:* manada de bestias, inundación,
-derrumbe, temblor, campo de minas, sector sellado, mercado negro, rumor, dilema, tregua forzada, misión
-secreta, lluvia de ceniza, intercambio forzoso, espejismo, marea creciente, noche eterna y lotería del favor
-(los tres últimos dependen del favor de la sección 11).
+cajas y los desafíos y apuntan las posiciones reveladas.
+
+*Hecho en la 0.8.1:* los 17 que faltaban, 32 en total: manada de bestias (cazan por el olfato, temen el fuego y
+las antorchas, se abaten y dejan carne), inundación, derrumbe, temblor (aturde y abre una cueva con botín), campo
+de minas (buscar las descubre), sector sellado, mercado negro, rumor (airea una alianza o un objetivo secreto),
+dilema (un aliado atrapado frente a un suministro lejano), tregua forzada con premio, misión secreta, lluvia de
+ceniza, intercambio forzoso, espejismo (con Instinto 7 se notan las cajas falsas), marea creciente, noche eterna y
+lotería del favor (para los que van por detrás). Quien sobrevive dentro de un evento dañino gana 8 de favor. Los
+bots huyen de bestias, minas y sectores sellados, van a por su misión y al mercado, y liberan a su aliado.
 
 ---
 
@@ -845,7 +902,7 @@ combatir—, Artesano, Favorito del público, Explorador…).
 | Semilla del mapa | Texto opcional | Aleatoria |
 
 *Desde la 0.8* el motor usa también la zona segura, la intensidad de eventos, el equipo inicial («Básico»:
-vendas, agua potable y una ración) y el tamaño máximo de alianza. La victoria de distrito sigue sin efecto.
+vendas, agua potable y una ración) y el tamaño máximo de alianza. Desde la 0.8.1, también la victoria de distrito.
 
 **Autonomía:** cualquiera añade y edita bots, elige plaza, se marca listo y chatea. La partida arranca sola
 cuando todos los humanos conectados están listos (no hace falta el anfitrión). El anfitrión configura,
