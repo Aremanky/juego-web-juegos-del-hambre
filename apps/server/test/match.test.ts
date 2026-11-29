@@ -212,6 +212,46 @@ describe('partida en tiempo real', () => {
     expect(world().t).toBeGreaterThan(t2);
   });
 
+  it('fase 8: buscar, equipar y atacar por el socket; los avisos son privados y el combate llega a quien lo ve', async () => {
+    const w = world();
+    const me = actorOf(host.id);
+    const rival = actorOf(guest.id);
+    const c = w.map.center;
+    Object.assign(me, { x: c.x, y: c.y, route: null, busy: null });
+    Object.assign(rival, { x: c.x + 1, y: c.y, route: null, busy: null });
+    const bad = await H.emit('match:act', { type: 'usar', item: 'nada' });
+    expect(bad.ok).toBe(false);
+    expect((await H.emit('match:act', { type: 'buscar' })).ok).toBe(true);
+    await MH.wait((m) => m.events.some((e) => e.kind === 'nota' && /alijo/.test(e.text)), 6000);
+    await MH.wait((m) => (m.actors.get(me.id)?.self?.inv.length ?? 0) >= 1);
+    expect(MG.events.some((e) => e.kind === 'nota' && /alijo/.test(e.text))).toBe(false);
+    // Del otro solo se ve lo público: ni medidores ni inventario.
+    expect(MG.actors.get(me.id)?.self).toBeFalsy();
+    me.inv.push({ k: 'cuchillo', n: 1 });
+    expect((await H.emit('match:act', { type: 'equipar', item: 'cuchillo' })).ok).toBe(true);
+    await MG.wait((m) => m.actors.get(me.id)?.weapon === 'cuchillo');
+    expect((await H.emit('match:act', { type: 'atacar', target: rival.id })).ok).toBe(true);
+    await MG.wait((m) => m.events.some((e) => e.kind === 'ataque'));
+    await MG.wait((m) => m.actors.get(rival.id)?.self?.combat?.foe === me.id);
+    const blocked = await G.emit('match:move', { x: c.x + 6, y: c.y });
+    expect(blocked.ok).toBe(false);
+    expect((await G.emit('match:act', { type: 'combate', choice: 'tregua' })).ok).toBe(true);
+    expect((await H.emit('match:act', { type: 'combate', choice: 'tregua' })).ok).toBe(true);
+    await MH.wait((m) => m.events.some((e) => e.kind === 'fincombate' && /tregua/.test(e.text)), 8000);
+    await MG.wait((m) => m.events.some((e) => e.kind === 'fincombate'));
+    expect(actorOf(host.id).enc).toBeNull();
+    // Alianza: la propuesta llega a quien la recibe, se acepta y abre el chat privado de la alianza.
+    expect((await H.emit('match:act', { type: 'aliarse', target: rival.id })).ok).toBe(true);
+    const offer = (await MG.wait((m) => m.events.some((e) => e.kind === 'oferta'))).events.find((e) => e.kind === 'oferta')!.offer!;
+    expect((await G.emit('match:act', { type: 'responder', offer: offer.id, yes: true })).ok).toBe(true);
+    await MH.wait((m) => m.events.some((e) => e.kind === 'alianza'));
+    await MH.wait((m) => m.actors.get(rival.id)?.ally === true);
+    const got: { body: string; alliance?: boolean }[] = [];
+    G.socket.on('chat:message', (msg: { body: string; alliance?: boolean }) => got.push(msg));
+    expect((await H.emit('chat:send', { channel: 'room', body: 'Vamos al río' })).ok).toBe(true);
+    await MG.wait(() => got.some((x) => x.body === 'Vamos al río' && x.alliance === true));
+  });
+
   it('abandonar: la partida termina con ganador, la sala queda terminada y todo queda registrado', async () => {
     expect((await G.emit('match:forfeit')).ok).toBe(true);
     await MH.wait((m) => m.winnerId != null);

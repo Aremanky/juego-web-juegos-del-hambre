@@ -8,6 +8,7 @@ import {
   ChatSendSchema,
   JoinRoomPayload,
   KickPayload,
+  ActPayload,
   MovePayload,
   ResumePayload,
   VotePayload,
@@ -154,6 +155,8 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     on('match:vote', VotePayload, async ({ yes }) => room().requireMatch().vote(socket.data.user.id, yes));
     on('match:resume', ResumePayload, async ({ ready }) => room().requireMatch().resume(socket.data.user.id, ready));
     on('match:forfeit', z.object({}), async () => room().requireMatch().forfeit(socket.data.user.id));
+    // Fase 8: buscar, beber, usar, equipar, fabricar, atacar, combatir, aliarse… (una sola carga con `type`).
+    on('match:act', ActPayload, async (act) => room().requireMatch().act(socket.data.user.id, act));
     on('match:sync', z.object({}), async () => room().requireMatch().snapshot(socket.data.user.id));
 
     on('chat:send', ChatSendSchema, async ({ channel, body }) => {
@@ -162,7 +165,21 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
       if (channel === 'room') {
         const rt = room();
         if (rt.status === 'in_game' && rt.config.matchChat !== 'todos') {
-          throw invalidState(rt.config.matchChat === 'desactivado' ? 'El chat está desactivado durante la partida.' : 'Durante la partida, en esta sala solo se habla dentro de una alianza.');
+          if (rt.config.matchChat === 'desactivado') throw invalidState('El chat está desactivado durante la partida.');
+          // Chat de alianza (GDD §10): solo lo reciben sus miembros, y no se guarda en el historial de la sala.
+          const targets = rt.match?.allianceSockets(u.id) ?? null;
+          if (!targets) throw invalidState('Durante la partida solo se habla dentro de una alianza, y aún no estás en ninguna.');
+          const msg = {
+            id: `alianza-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+            channel: 'room' as const,
+            roomId: rt.id,
+            user: { id: u.id, displayName: u.displayName, photo: u.defaultPhotoId ? { id: u.defaultPhotoId, v: u.defaultPhotoV } : null },
+            body,
+            createdAt: new Date().toISOString(),
+            alliance: true,
+          };
+          for (const s of targets) io.to(s).emit('chat:message', msg);
+          return undefined;
         }
         const msg = await ctx.chat.post('room', rt.id, u, body);
         io.to(roomChannel(rt.id)).emit('chat:message', msg);

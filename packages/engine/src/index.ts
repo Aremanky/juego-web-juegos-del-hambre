@@ -7,3 +7,6 @@ export * from './combat.js';
 export * from './balance.js';
 export * from './ai.js';
 export * from './speech.js';
+export * from './survival.js';
+export * from './encounter.js';
+export * from './social.js';

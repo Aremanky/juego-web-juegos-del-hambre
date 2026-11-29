@@ -50,3 +50,13 @@ describe('tarjeta del participante', () => {
     expect(statusText(actor('b'), 'yo')).toBe('Bot');
   });
 });
+
+describe('tarjeta con la fase 8', () => {
+  it('cuenta cómo cayó cada uno y marca a los aliados', () => {
+    expect(statusText(actor('b', { alive: false, place: 4, cause: 'combate' }), 'yo')).toBe('Cayó en combate · puesto 4');
+    expect(statusText(actor('b', { alive: false, place: 3, cause: 'sed' }), 'yo')).toBe('Murió de sed · puesto 3');
+    expect(statusText(actor('b', { alive: false, place: 2, cause: 'heridas' }), 'yo')).toBe('Sucumbió a sus heridas · puesto 2');
+    expect(statusText(actor('b', { ally: true }), 'yo')).toBe('Tu aliado');
+    expect(participantCard(actor('b', { ally: true }), ctx).status).toBe('Tu aliado');
+  });
+});

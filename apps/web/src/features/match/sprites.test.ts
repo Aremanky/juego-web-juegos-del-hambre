@@ -113,3 +113,12 @@ describe('figuras guardadas como imagen', () => {
     expect(f.made.flat().filter((c) => c.startsWith('clearRect(')).length).toBe(2);
   });
 });
+
+describe('fotogramas al pelear (fase 8)', () => {
+  it('un golpe no se guarda en la caché: se dibuja tal cual', async () => {
+    const { animFrame } = await import('./sprites');
+    const pose = { facing: 'S' as const, t: 1000, moving: false, running: false, swimming: false, crouched: false, dead: false, celebrating: false, climbing: false };
+    expect(animFrame(pose)).not.toBeNull();
+    expect(animFrame({ ...pose, attack: 0.3 })).toBeNull();
+  });
+});

@@ -116,10 +116,16 @@ test('dos amigos preparan una partida juntos en tiempo real', async ({ browser }
   await a.locator('.prow', { hasText: 'Lo añadió Lucia' }).first().locator('.prow-main').click();
   await expect(a.getByRole('heading', { name: /Bot|[A-Z]/ }).first()).toBeVisible();
   await a.getByRole('button', { name: 'Experto' }).click();
+  // Desde la fase 8 los bots pelean: en esta prueba son pacíficos, para que nadie caiga antes de tiempo.
+  await a.getByRole('combobox', { name: /^Personalidad/ }).selectOption('pacifico');
   await shot(a, '09-editor-bot');
   await a.getByRole('button', { name: 'Guardar cambios' }).click();
   await a.locator('.modal-foot').getByRole('button', { name: 'Cerrar', exact: true }).click();
   await expect(b.getByText(/experto/).first()).toBeVisible();
+  await a.locator('.prow', { hasText: 'Lo añadió Lucia' }).nth(1).locator('.prow-main').click();
+  await a.getByRole('combobox', { name: /^Personalidad/ }).selectOption('pacifico');
+  await a.getByRole('button', { name: 'Guardar cambios' }).click();
+  await a.locator('.modal-foot').getByRole('button', { name: 'Cerrar', exact: true }).click();
 
   // ── La amiga crea su personaje en la sala y ocupa plaza
   await b.getByRole('tab', { name: 'Mi personaje' }).click();
@@ -249,6 +255,17 @@ test('dos amigos preparan una partida juntos en tiempo real', async ({ browser }
   await expect(a.getByText(/^Noche 1\. Amanece en/)).toBeVisible({ timeout: 20_000 });
   await a.waitForTimeout(1500);
   await shot(a, '22-noche', false);
+
+  // Fase 8: medidores, acciones del sitio e inventario con sus recetas.
+  await expect(a.locator('.survival .meter')).toHaveCount(4);
+  await a.locator('.place-actions').getByRole('button', { name: 'Descansar' }).click();
+  await expect(a.locator('.place-actions').getByRole('button', { name: 'Descansar' })).toHaveAttribute('aria-pressed', 'true');
+  await a.getByRole('tab', { name: 'Fabricar' }).click();
+  await expect(a.locator('.recipes li')).toHaveCount(14);
+  await shot(a, '23-supervivencia');
+  await a.getByRole('tab', { name: /Inventario/ }).click();
+  await expect(b.locator('.survival')).toBeVisible();
+  await shot(b, '24-supervivencia-movil');
 
   // Recargar a mitad de partida devuelve a la arena con la instantánea completa.
   await b.reload();

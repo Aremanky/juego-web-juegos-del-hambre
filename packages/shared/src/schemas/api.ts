@@ -126,4 +126,6 @@ export interface ChatMessageDTO {
   body: string;
   createdAt: string;
   system?: boolean;
+  /** Mensaje de alianza durante la partida: solo lo reciben sus miembros y no se guarda. */
+  alliance?: boolean;
 }

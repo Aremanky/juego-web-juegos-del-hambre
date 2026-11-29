@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ActorView, DayCycleDTO, MatchEventDTO, MatchFrame, MatchSnapshot, PoiDTO } from '@ceniza/shared';
+import type { ActorView, DayCycleDTO, DropDTO, MatchEventDTO, MatchFrame, MatchSnapshot, PoiDTO } from '@ceniza/shared';
 import { decodeTiles, heightsFromTiles, routePosition } from '@ceniza/engine';
 import { getSocket } from '../lib/socket';
 import { trackFalls, trackSight, type LastSeen } from './sight';
@@ -38,6 +38,11 @@ interface MatchStore {
   lastSeen: Record<string, LastSeen>;
   /** Hora local a la que cayó cada uno delante de ti, para animar la caída. */
   fellAt: Record<string, number>;
+  /** Objetos en el suelo a la vista y lo que queda en el alijo del Obelisco (fase 8). */
+  drops: DropDTO[];
+  cache: number;
+  /** Golpes recientes a la vista (dónde y cuándo, hora local) para el destello del choque en el mapa. */
+  clashes: { x: number; y: number; at: number }[];
   applySnapshot(snap: MatchSnapshot): void;
   reset(): void;
   wire(): void;
@@ -72,6 +77,9 @@ const empty = {
   speech: {},
   lastSeen: {},
   fellAt: {},
+  drops: [] as DropDTO[],
+  cache: 0,
+  clashes: [] as { x: number; y: number; at: number }[],
 };
 
 /** Posición (con decimales) de un participante en el instante t de la partida. */
@@ -117,6 +125,9 @@ export const useMatch = create<MatchStore>((set, get) => ({
         clock: { t: snap.clock.t, at: snap.clock.now, running: snap.clock.running },
         log: same ? get().log : [],
         speech: same ? get().speech : {},
+        drops: snap.drops ?? [],
+        cache: snap.cache ?? 0,
+        clashes: [],
         ...sight,
       });
   },
@@ -140,6 +151,8 @@ export const useMatch = create<MatchStore>((set, get) => ({
         winnerId: f.winnerId,
         actors,
         clock: { t: f.clock.t, at: f.clock.now, running: f.clock.running },
+        ...(f.drops ? { drops: f.drops } : {}),
+        ...(f.cache !== undefined ? { cache: f.cache } : {}),
       });
     });
     s.on('match:event', (e: MatchEventDTO) => {
@@ -150,12 +163,22 @@ export const useMatch = create<MatchStore>((set, get) => ({
         set({ log: [...get().log, e].slice(-40), speech: { ...Object.fromEntries(recent), [e.actorId]: { text: e.say, at: now } } });
         return;
       }
+      if (e.kind === 'combate') {
+        // Las rondas van al panel de combate (y al destello del mapa), no al registro: lo inundarían.
+        if (e.x !== undefined && e.y !== undefined) {
+          const now = Date.now();
+          set({ clashes: [...get().clashes.filter((c) => now - c.at < 1500), { x: e.x, y: e.y, at: now }] });
+        }
+        return;
+      }
       set({ log: [...get().log, e].slice(-40) });
       const found = e.kind === 'descubre' ? e.poi : undefined;
       if (found) set({ pois: get().pois.map((p) => (p.id === found.id ? { ...p, name: found.name } : p)) });
       if (e.kind === 'fin' && e.pois) set({ pois: e.pois });
       if (e.kind === 'fin') toast.success(e.text);
-      else if (e.kind === 'eliminado' || e.kind === 'pausa' || e.kind === 'votacion' || e.kind === 'descubre') toast.info(e.text);
+      else if (e.kind === 'traicion') toast.error(e.text);
+      else if (e.kind === 'eliminado' || e.kind === 'pausa' || e.kind === 'votacion' || e.kind === 'descubre' || e.kind === 'nota' || e.kind === 'oferta' || e.kind === 'respuesta' || e.kind === 'alianza') toast.info(e.text);
+      else if (e.kind === 'ataque' && (e.text.startsWith('¡') || get().actors[get().me ?? '']?.self?.combat)) toast.info(e.text);
     });
   },
 }));

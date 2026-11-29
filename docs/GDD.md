@@ -162,6 +162,16 @@ altura/helada sin fuego, refugio ni abrigo), Pánico, Oculto, Vigilando, Exhaust
 **Fuego:** cocina, hierve agua, da calor y luz. Pero el humo te delata a 25 casillas y anula tu
 ocultación de noche. Riesgo frente a recompensa.
 
+*Hecho en la 0.7:* los cuatro medidores con las fórmulas derivadas (`packages/engine/src/survival.ts`,
+cifras en `packages/shared/src/game/survival.ts`). Quieto, la sed avisa hacia los 11 min y el hambre hacia
+los 20; caminando, antes. A 0, la sed quita 0,6 PV/s y el hambre 0,25 (nada mata de golpe). Estados con
+tiempo: Sangrado (de los filos, 0,4 PV/s), Envenenado (bayas oscuras o arma untada, 0,35 PV/s) y Enfermo
+(agua turbia o pescado crudo: la mitad de regeneración de energía y más sed); Aguante reduce la
+probabilidad y la duración. Sediento, Hambriento, Exhausto, Herido, Oculto, Vigilando, Descansando y Sed de
+venganza se deducen del estado. Descansar regenera el doble; vigilar no regenera. *Pendiente:* el fuego
+como objeto en el mapa (hoy asar y hervir piden encendedor o pedernal, sin humo), Quemado, Aturdido fuera
+del combate, Fractura, Frío y Pánico, que llegan con los eventos de la fase 9.
+
 ---
 
 ## 5. Construcción de personaje
@@ -334,8 +344,9 @@ combate, resultados y perfil. También sirve para crear el personaje a su imagen
 - Los estados se ven en el personaje: herido, envenenado, agotado o escondido.
 - *Hecho en la 0.6:* esqueleto de piezas dibujado en el cliente, vistas de frente, espalda y lado (espejo
   para el otro lado) y animaciones de reposo, andar, correr, nadar, agacharse en la maleza, caído y
-  celebración. El peinado sale del camafeo, la ropa del color del jugador y el ribete del distrito. Atacar,
-  buscar, fabricar, comer y los estados llegan con sus acciones en la fase 8.
+  celebración. El peinado sale del camafeo, la ropa del color del jugador y el ribete del distrito.
+  *Desde la 0.7:* golpea en bucle mientras pelea, se agacha al buscar, beber, fabricar, curarse o descansar,
+  se ve medio transparente para sí y sus aliados cuando está oculto y lleva sobre la cabeza lo que hace.
 - *Hecho en la 0.6.1:* figura nueva de proporciones de juego con sombreado y contorno, y una pestaña
   **Apariencia** en el editor: piel (8 tonos), 9 peinados, 10 colores de pelo, 6 prendas (túnica, chaqueta,
   capa, peto, vestido, mono), color de ropa y de ribete, pantalón, complemento (bufanda, mochila, carcaj o
@@ -407,6 +418,14 @@ en el servidor, reutilizables entre partidas y dispositivos.
 | Compartir | Instantánea | — | ≤3 casillas | Sube reputación |
 | Robar | 3 s | 10 energía | Adyacente | Sigilo vs Instinto; si fallas, combate. A un aliado = traición |
 | Pedir mecenas | 20 s de entrega | Favor | — | El dron es visible para los cercanos |
+
+*Hecho en la 0.7:* buscar (8 s, 6 de energía; agota un radio de 2 casillas durante 5 min), investigar un
+punto de interés (14 s, existencias limitadas), rebuscar en el alijo del Obelisco (3 s), beber junto a una
+orilla, un río o un manantial (3 s), usar, equipar, tirar y recoger, fabricar, curarse (4 s), descansar,
+vigilar, esconderse (2 s, con cobertura 5 o Camuflaje), atacar (si está lejos, persigue y ataca al
+alcanzarle), negociar alianzas, abandonarlas, dar objetos a un aliado y traicionar. Todo pasa por una sola
+intención validada, `match:act`, igual para humanos y bots; moverse o ser atacado interrumpe lo que se
+hacía sin gastar nada. *Pendiente:* trampas, encender fuego, robar y pedir mecenas (fases 9 y 11).
 
 ---
 
@@ -507,8 +526,10 @@ están en `public/map/`.
   tiempo, y el clic va. Con el dedo, el primer toque los enseña y el segundo en la misma casilla (o el botón
   «Ir · ≈ tiempo») va; caduca a los 8 s. Si está demasiado lejos para una orden, se dice ahí mismo. Es el
   mismo cálculo que hace el servidor al recibir la orden.
-- La salud visible y las alianzas en la tarjeta llegan con la fase 8; las capas de peligros, recursos y
-  eventos, con las fases 8 y 9.
+- *Desde la 0.7:* la tarjeta muestra la salud que se le ve, el arma, la reputación y los estados visibles,
+  y desde ella se ataca (o se traiciona), se propone o abandona una alianza y se le dan cosas a un aliado.
+  El mapa pinta los objetos del suelo, las cajas del alijo, el destello de los golpes y la barra de salud de
+  quien está herido o peleando. Las capas de peligros y eventos llegan con la fase 9.
 
 ---
 
@@ -535,6 +556,16 @@ Utilidad.
 piedra), honda (cuerda + tela), hacha de piedra, maza, escudo, vendas ×2 (tela), ungüento (hierbas + agua
 potable), antorcha, trampa de lazo, trampa de pinchos (Ing 5), refugio, veneno (bayas oscuras ×2),
 explosivo (Ing 8, raro). Cocinar y purificar requieren fuego.
+
+*Hecho en la 0.7:* 46 objetos con peso y pila (`packages/shared/src/game/catalog.ts`), 8 huecos (+4 con
+mochila) y la carga de Potencia: por encima va un 30 % más lento y no pasa del 150 %. Tablas de botín por
+terreno, por tipo de lugar y del alijo del Obelisco (1,6 objetos por participante) en `loot.ts`. Catorce
+recetas atómicas (se validan al empezar y al terminar; los materiales se gastan al final): lanza, arco
+(Ing 4), flechas ×5, honda, hacha de piedra (Ing 3), maza, escudo, cuerda trenzada, vendas ×2, ungüento,
+veneno (Ing 3), asar pescado y hervir agua (con encendedor o pedernal) y potabilizar con pastillas. Una
+prueba comprueba que todas se pueden hacer con lo que da la arena y que ninguna necesita su propio
+resultado. Arco, honda y cuchillos arrojadizos gastan munición; al caer, todo lo que llevabas queda en el
+suelo para quien llegue. *Pendiente:* antorcha, trampas, refugio, bengala, bomba de humo y explosivo.
 
 ---
 
@@ -563,6 +594,15 @@ explosivo (Ing 8, raro). Cocinar y purificar requieren fuego.
     ronda y resultado. Los espectadores cercanos lo siguen en vivo.
 11. **Registro persistente** de cada combate (participantes, rondas, daño, desenlace) en el historial.
 
+*Hecho en la 0.7:* el motor por rondas de la fase 5 dentro de la partida (`packages/engine/src/encounter.ts`).
+Una ronda cada 2,5 s; quien está al mando elige y su elección se repite hasta que cambie (las de un solo
+uso, como huir, curarse o pedir tregua, se gastan); sin elegir, decide su estrategia, como a los bots.
+Sorpresa si el otro no te ve o está distraído y no se da cuenta a tiempo; apoyo y relevo de los aliados a
+3 casillas o menos (flanqueo); huida con unos segundos de ventaja; tregua de un minuto si la piden los dos;
+la salud, la energía, la munición y los botiquines vuelven al personaje. Las rondas llegan a los
+participantes y a quien ve el sitio, y quedan en el registro de la partida. *Pendiente:* el combate de más
+de dos luchadores a la vez (hoy, uno contra uno con apoyos) y el aturdimiento fuera del combate.
+
 ---
 
 ## 10. Social: alianzas, pactos y traiciones
@@ -581,6 +621,15 @@ explosivo (Ing 8, raro). Cocinar y purificar requieren fuego.
 - **Historial de relaciones** por partida (cronología de alianzas, pactos y traiciones).
 - **Chat:** global (todo el servidor), de sala (lobby) y de partida (desactivado / solo alianza / todos,
   según configuración). Los eliminados pasan al chat de espectadores.
+
+*Hecho en la 0.7:* propuestas que caducan a los 30 s (un bot o el piloto automático responden tras un
+momento, según su sociabilidad, su lealtad, la reputación de quien propone y si ha traicionado antes),
+alianzas de hasta 3, secretas para los demás, con visión compartida, aliados siempre visibles entre sí,
+defensa automática a 3 casillas o menos, +15 % al buscar con un aliado cerca, dar objetos y chat privado
+de alianza (no se guarda). Abandonar cuesta 5 de reputación; traicionar, 30, se anuncia a todos, golpea
+×1,5 por sorpresa, el traicionado no puede defenderse en la primera ronda y gana Sed de venganza (+10 % de
+daño contra quien le traicionó). *Pendiente:* pactos de no agresión e intercambio atómico como contratos
+aparte, compartir información, historial de relaciones entre partidas y el chat de espectadores.
 
 ---
 
@@ -640,7 +689,8 @@ las **mismas intenciones** que un humano por la misma API validada.
   - Ocho voces según la personalidad (fiero, prudente, receloso, frío, cordial, taimado, curioso y
     caótico) y trece situaciones. Ya se dicen las de la arena actual: al estallar la partida, al
     anochecer y al amanecer, al descubrir una región, al acechar o huir de alguien, al caer otro y al
-    ganar. Las de alianzas, traición y súplica están escritas y se dirán con la fase 8.
+    ganar. *Desde la 0.7* también las de proponer, aceptar o rechazar una alianza, traicionar y suplicar
+    una tregua (tres frases por voz en cada situación).
   - Frases cortas (64 caracteres como mucho antes de poner el nombre), sin género gramatical de quien
     habla ni de a quien se dirige, y sin nada que el bot no haya percibido: ni lugares ni datos de nadie.
   - Solo hablan los bots: el piloto automático nunca habla por su jugador. Con el chat de partida
@@ -674,7 +724,15 @@ las **mismas intenciones** que un humano por la misma API validada.
   Decide entre ir al Obelisco al empezar, explorar regiones, acechar a quien cree poder vencer, huir de quien
   le supera, esconderse y esperar. La misma IA lleva a los humanos desconectados en piloto automático, con
   su estrategia. Con 23 bots en el mapa grande cuesta de media 1 ms por tick (p95 5 ms, de 100 disponibles):
-  no necesita GPU. Comer, beber, fabricar, aliarse y atacar llegan con la fase 8.
+  no necesita GPU.
+- *Hecho en la 0.7:* además ataca (persigue y ataca a quien cree vencer), bebe, busca (con hambre, donde hay
+  comida), fabrica lo que más le conviene, descansa, recoge lo que vale la pena del suelo, propone
+  alianzas, ayuda a un aliado que pelea y traiciona al final si su lealtad es baja. Sin pensarlo como
+  acción, empuña lo mejor que lleva, se pone la mejor protección, come, bebe, se cura y tira lo que menos
+  le sirve si va lleno. Estima los combates con el motor real usando lo que se ve (arma, protección y
+  fracción de salud) y, cuantos menos quedan, menos ventaja necesita para atacar. Percibe con la misma
+  regla que la vista de un humano (niebla, escondidos y visión compartida de su alianza). Con 16 bots en el
+  mapa grande y niebla, un tick cuesta unos 0,05 ms.
 - *Hecho en la 0.6.2:* las frases, el estilo de juego en la IA, estimaciones de combate sin builds
   secretas y sin tirón al empezar. Las estadísticas de cada luchador se guardan por situación, cada tick
   tiene un presupuesto de 120 simulaciones entre todos los bots (lo que no cabe se afina en los siguientes

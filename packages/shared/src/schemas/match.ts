@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Look, Portrait } from './character.js';
 import type { Gender } from '../game/districts.js';
+import { STANCES, type Stance, type StatusKey } from '../game/survival.js';
 
 /**
  * Protocolo de partida (GDD §3). El servidor es la autoridad: el cliente solo envía intenciones
@@ -13,9 +14,38 @@ export const MovePayload = z.object({ x: z.number().int().min(0).max(255), y: z.
 export const VotePayload = z.object({ yes: z.boolean() });
 export const ResumePayload = z.object({ ready: z.boolean() });
 
+/** Lo que se puede elegir en cada ronda de un combate (GDD §9.3). Golpe brutal y contraataque son habilidades. */
+export const COMBAT_CHOICES = ['atacar', 'brutal', 'defender', 'esquivar', 'contraataque', 'acercarse', 'alejarse', 'huir', 'intimidar', 'curarse', 'tregua'] as const;
+export type CombatChoice = (typeof COMBAT_CHOICES)[number];
+
+const Key = z.string().min(1).max(40);
+/**
+ * Acciones de la fase 8 (GDD §6, §8–§10). Una sola carga con `type`: el motor valida cada una (objeto conocido,
+ * alcance, aliados…) igual para humanos y bots.
+ */
+export const ActPayload = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('buscar') }),
+  z.object({ type: z.literal('beber') }),
+  z.object({ type: z.literal('usar'), item: Key }),
+  z.object({ type: z.literal('equipar'), item: Key }),
+  z.object({ type: z.literal('tirar'), item: Key, n: z.number().int().min(1).max(99).optional() }),
+  z.object({ type: z.literal('recoger'), drop: z.number().int().min(0) }),
+  z.object({ type: z.literal('fabricar'), recipe: Key }),
+  z.object({ type: z.literal('postura'), stance: z.enum(STANCES) }),
+  z.object({ type: z.literal('atacar'), target: Key }),
+  z.object({ type: z.literal('combate'), choice: z.enum(COMBAT_CHOICES) }),
+  z.object({ type: z.literal('aliarse'), target: Key }),
+  z.object({ type: z.literal('responder'), offer: z.number().int().min(0), yes: z.boolean() }),
+  z.object({ type: z.literal('abandonar') }),
+  z.object({ type: z.literal('dar'), target: Key, item: Key }),
+  z.object({ type: z.literal('cancelar') }),
+]);
+export type Act = z.infer<typeof ActPayload>;
+
 // ---------- Estado visible ----------
 export type MatchPhase = 'presentacion' | 'cuenta_atras' | 'en_curso' | 'terminada';
-export type EliminationCause = 'abandono' | 'desconexion';
+/** Por qué cae alguien. «heridas»: desangrado o envenenado fuera de un combate. */
+export type EliminationCause = 'abandono' | 'desconexion' | 'combate' | 'sed' | 'hambre' | 'heridas';
 /** Quién mueve al personaje: su jugador, el piloto automático o nadie (a cubierto). */
 export type ActorControl = 'jugador' | 'piloto' | 'protegido';
 
@@ -56,6 +86,103 @@ export interface ActorView {
   x: number;
   y: number;
   route: RouteDTO | null;
+  /** Salud (0–1, a pasos de 0,05) de quien se ve: GDD §5.4, «la salud si es visible». */
+  hp?: number | null;
+  /** Arma en la mano (se ve). */
+  weapon?: string | null;
+  /** Lo que se le ve hacer, para la figura: buscar, beber, fabricar, curarse, combatir o una postura. */
+  act?: ActorActivity | null;
+  /** Estados que se le notan (herido, sangrando, agotado…); «oculto» solo lo ven él y sus aliados. */
+  fx?: StatusKey[];
+  /** Es aliado de quien mira. Las alianzas son secretas para los demás. */
+  ally?: boolean;
+  /** Reputación pública 0–100 (GDD §10). */
+  rep?: number;
+  /** Con quién pelea ahora, si se le ve pelear. */
+  foe?: string | null;
+  /** Solo el propio personaje: medidores, inventario, combate y ofertas. */
+  self?: SelfDTO | null;
+}
+
+export type ActorActivity = 'buscar' | 'investigar' | 'beber' | 'fabricar' | 'curarse' | 'combate' | 'descansar' | 'vigilar' | 'esconder';
+
+export interface StackDTO {
+  k: string;
+  n: number;
+  u?: number;
+}
+
+/** Combate en curso visto por uno de sus participantes (GDD §9.10). */
+export interface CombatDTO {
+  id: number;
+  foe: string;
+  /** Apoyos de cada lado (aliados o espontáneos que se han unido). */
+  allies: string[];
+  enemies: string[];
+  /** true si solo apoyas: no te pueden golpear, pero tampoco eliges la acción. */
+  support: boolean;
+  distance: 'cerca' | 'lejos';
+  round: number;
+  /** Cuándo se resuelve la siguiente ronda (ms de juego). */
+  nextAt: number;
+  foeHp: number;
+  /** Lo que tienes elegido para la próxima ronda; null = lo decide tu estrategia. */
+  chosen: CombatChoice | null;
+  /** Acciones disponibles ahora (habilidades sin gastar, con qué curarse…). */
+  can: CombatChoice[];
+  /** Últimas líneas del combate. */
+  log: string[];
+}
+
+export interface OfferDTO {
+  id: number;
+  from: string;
+  to: string;
+  kind: 'alianza';
+  expiresAt: number;
+}
+
+export interface SelfDTO {
+  hp: number;
+  maxHp: number;
+  energy: number;
+  maxEnergy: number;
+  water: number;
+  food: number;
+  /** Estados con su hora de fin (ms de juego) si la tienen. */
+  status: { key: StatusKey; until?: number }[];
+  inv: StackDTO[];
+  slots: number;
+  kg: number;
+  maxKg: number;
+  eq: { w: string | null; a: string | null };
+  /** Golpes envenenados que le quedan al arma. */
+  poison: number;
+  busy: { kind: ActorActivity; until: number; label: string } | null;
+  stance: Stance;
+  /** A quién persigue para atacar. */
+  pursuit: string | null;
+  combat: CombatDTO | null;
+  allies: string[];
+  /** Ofertas que te han hecho y la que has hecho tú. */
+  offers: OfferDTO[];
+  rep: number;
+  kills: number;
+  /** Ingenio del personaje (algunas recetas lo piden). */
+  ingenio: number;
+  /** Beber aquí es posible (orilla, río o manantial al lado) y si el agua es potable. */
+  water_here: 'potable' | 'turbia' | null;
+  /** Qué rinde buscar aquí: alijo del Obelisco, un punto de interés, el terreno o nada (agotado). */
+  search_here: 'alijo' | 'lugar' | 'terreno' | 'agotado' | null;
+}
+
+/** Objetos tirados en el suelo (al soltarlos o al caer alguien). */
+export interface DropDTO {
+  id: number;
+  x: number;
+  y: number;
+  k: string;
+  n: number;
 }
 
 export interface PauseDTO {
@@ -133,6 +260,10 @@ export interface MatchSnapshot {
   winnerId: string | null;
   visibility: 'visible' | 'niebla';
   day?: DayCycleDTO;
+  /** Objetos en el suelo a la vista. */
+  drops?: DropDTO[];
+  /** Objetos que quedan en el alijo del Obelisco. */
+  cache?: number;
 }
 
 /** Fotograma incremental: solo los personajes que han cambiado para este destinatario. */
@@ -146,10 +277,32 @@ export interface MatchFrame {
   winnerId: string | null;
   actors: ActorView[];
   gone: string[];
+  /** Solo si han cambiado: los objetos en el suelo a la vista (lista completa). */
+  drops?: DropDTO[];
+  cache?: number;
 }
 
 export interface MatchEventDTO {
-  kind: 'fase' | 'eliminado' | 'pausa' | 'reanudada' | 'votacion' | 'fin' | 'conexion' | 'descubre' | 'anochece' | 'amanece' | 'dice';
+  kind:
+    | 'fase'
+    | 'eliminado'
+    | 'pausa'
+    | 'reanudada'
+    | 'votacion'
+    | 'fin'
+    | 'conexion'
+    | 'descubre'
+    | 'anochece'
+    | 'amanece'
+    | 'dice'
+    | 'nota'
+    | 'ataque'
+    | 'combate'
+    | 'fincombate'
+    | 'traicion'
+    | 'alianza'
+    | 'oferta'
+    | 'respuesta';
   /** Texto para el registro de la partida («Nombre: «frase»» en las frases de los bots). */
   text: string;
   at: number;
@@ -160,4 +313,13 @@ export interface MatchEventDTO {
   poi?: { id: number; name: string };
   /** «fin»: todos los lugares con su nombre. */
   pois?: PoiDTO[];
+  /** «combate»: las líneas de la ronda. */
+  lines?: string[];
+  /** «oferta»: la oferta, para responder desde el aviso. */
+  offer?: OfferDTO;
+  /** Combates y emboscadas: dónde ha sido. */
+  x?: number;
+  y?: number;
+  /** «eliminado»: quién cae (para la figura) y quién le ha vencido. */
+  killerId?: string | null;
 }

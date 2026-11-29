@@ -93,3 +93,13 @@ describe('trepar y caer', () => {
     for (const facing of ['S', 'SE', 'E', 'NE', 'N'] as Facing[]) expect(record({ facing, climbing: true }), facing).not.toEqual(record({ facing }));
   });
 });
+
+describe('figura peleando (fase 8)', () => {
+  it('el golpe mueve el brazo de delante y cambia a lo largo del ciclo', () => {
+    const rest = record({ moving: false });
+    const up = record({ moving: false, attack: 0.5 });
+    const end = record({ moving: false, attack: 0.98 });
+    expect(up).not.toEqual(rest);
+    expect(up).not.toEqual(end);
+  });
+});

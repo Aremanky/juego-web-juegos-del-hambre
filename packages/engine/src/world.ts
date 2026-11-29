@@ -21,8 +21,50 @@ import {
   type RngState,
   type SpeechSituation,
   type VoteDTO,
+  HIDE_COVER,
+  OBELISK_PER_ACTOR,
+  POI_STOCK,
+  SURVIVAL,
+  TERRAIN_KINDS,
+  TERRAIN_RULES,
+  type Act,
+  type ActorActivity,
+  type DropDTO,
+  type ItemKey,
+  type SelfDTO,
+  type Stack,
+  type Stance,
+  type StatusKey,
+  type TimedStatus,
 } from '@ceniza/shared';
 import { beginTickBudget, endTickBudget, think, type BotMind } from './ai.js';
+import { attackIntent, combatChoice, combatView, encountersStep, foeOf, leaveEncounter, pursuitStep, type Encounter } from './encounter.js';
+import { alliesOf, allianceOf, areAllies, changeRep, forgetActor, leaveAlliance, offersStep, proposeAlliance, respondOffer, type Alliance, type Offer } from './social.js';
+import {
+  busyLabel,
+  busyStep,
+  dropAll,
+  dropItem,
+  effectiveSpeed,
+  equipItem,
+  giveItem,
+  initSurvival,
+  isMoving,
+  maxKgOf,
+  pickUp,
+  searchKind,
+  setStance,
+  startCraft,
+  startDrink,
+  startSearch,
+  statsOf,
+  survivalStep,
+  useItem,
+  waterKind,
+  type Busy,
+  type Drop,
+} from './survival.js';
+import { slotsOf, weightOf } from '@ceniza/shared';
 import { onElimination, speechTriggers, victoryLine, type TalkState } from './speech.js';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
@@ -98,6 +140,33 @@ export interface ActorState {
   offlineSince: number | null;
   /** Cuándo vuelve a decidir el piloto automático (ms de juego). */
   nextThinkAt: number;
+  // ---- Fase 8 (GDD §4, §8–§10). Las partidas guardadas antes de la 0.7 los reciben al restaurarse.
+  hp: number;
+  energy: number;
+  /** Hidratación y nutrición, 0–100. */
+  water: number;
+  food: number;
+  /** Estados con su hora de fin (ms de juego). */
+  fx: Partial<Record<TimedStatus, number>>;
+  inv: Stack[];
+  /** Arma y protección equipadas (claves de objetos del inventario). */
+  eq: { w: ItemKey | null; a: ItemKey | null };
+  /** Golpes envenenados que le quedan al arma. */
+  poison: number;
+  stance: Stance;
+  busy: Busy | null;
+  /** A quién persigue para atacar al alcanzarle. */
+  pursuit: string | null;
+  /** Combate en el que está. */
+  enc: number | null;
+  /** Reputación pública 0–100. */
+  rep: number;
+  kills: number;
+  killerId: string | null;
+  /** Quien le traicionó: Sed de venganza (+10 % de daño contra él). */
+  venganza: string | null;
+  /** Última vez que compartió algo con un aliado (la reputación sube como mucho cada 2 min). */
+  sharedAt?: number;
 }
 
 export interface WorldRules {
@@ -150,11 +219,30 @@ export interface World {
   night?: boolean;
   /** Cuándo habló un bot por última vez en la partida (separación entre frases). */
   speechAt?: number;
+  // ---- Fase 8
+  drops: Drop[];
+  dropSeq: number;
+  encounters: Encounter[];
+  encSeq: number;
+  alliances: Alliance[];
+  allianceSeq: number;
+  offers: Offer[];
+  offerSeq: number;
+  /** Casillas buscadas hace poco (se agotan en un radio de 2 durante 5 min). */
+  searched: { x: number; y: number; t: number }[];
+  /** Objetos que quedan en el alijo del Obelisco. */
+  cache: number;
+  /** Existencias de cada punto de interés, por id. */
+  poiStock: number[];
+  /** Treguas y ventajas de huida entre parejas («a|b» → hasta cuándo). */
+  truces: Record<string, number>;
+  /** Traiciones (públicas: se anuncian a todos y los bots las recuerdan). */
+  betrayals: { by: string; victim: string; t: number }[];
 }
 
 export type WorldEvent =
   | { type: 'fase'; phase: MatchPhase }
-  | { type: 'eliminado'; actorId: string; cause: EliminationCause; place: number }
+  | { type: 'eliminado'; actorId: string; cause: EliminationCause; place: number; killerId?: string | null }
   | { type: 'fin'; winnerId: string | null }
   | { type: 'pausa'; reason: 'votacion' | 'reinicio' }
   | { type: 'reanudada' }
@@ -163,7 +251,16 @@ export type WorldEvent =
   | { type: 'descubre'; actorId: string; region: number }
   | { type: 'anochece' }
   | { type: 'amanece' }
-  | { type: 'dice'; actorId: string; situation: SpeechSituation; line: string; text: string; to: string | null };
+  | { type: 'dice'; actorId: string; situation: SpeechSituation; line: string; text: string; to: string | null }
+  /** Aviso privado para un jugador (botín, estados, lo que no ha podido hacer…). */
+  | { type: 'nota'; actorId: string; text: string }
+  | { type: 'ataque'; by: string; to: string; surprise: boolean; x: number; y: number }
+  | { type: 'combate'; enc: number; a: string; b: string; lines: string[]; x: number; y: number }
+  | { type: 'fincombate'; enc: number; a: string; b: string; result: 'cae' | 'huye' | 'tregua' | 'tablas'; winnerId: string | null; loserId: string | null; x: number; y: number }
+  | { type: 'traicion'; by: string; victim: string }
+  | { type: 'alianza'; members: string[]; actorId: string; result: 'formada' | 'entra' | 'abandona' | 'deshecha' }
+  | { type: 'oferta'; offer: Offer }
+  | { type: 'respuesta'; from: string; to: string; yes: boolean };
 
 export class IntentError extends Error {}
 
@@ -215,8 +312,9 @@ export function createWorld(opts: { seed: string; mapSize: number; actors: Actor
       control: a.kind === 'bot' ? 'piloto' : 'jugador',
       offlineSince: null,
       nextThinkAt: startAt + rng.int(300, 2500),
-    };
+    } as unknown as ActorState;
   });
+  for (const a of actors) initSurvival(a);
   return {
     v: 1,
     seed: opts.seed,
@@ -231,6 +329,26 @@ export function createWorld(opts: { seed: string; mapSize: number; actors: Actor
     rng,
     rules: opts.rules,
     winnerId: null,
+    ...emptyPhase8(map, actors.length),
+  };
+}
+
+/** Lo que la fase 8 añade al mundo (también para partidas guardadas antes de la 0.7). */
+function emptyPhase8(map: GameMap, n: number) {
+  return {
+    drops: [] as Drop[],
+    dropSeq: 1,
+    encounters: [] as Encounter[],
+    encSeq: 1,
+    alliances: [] as Alliance[],
+    allianceSeq: 1,
+    offers: [] as Offer[],
+    offerSeq: 1,
+    searched: [] as { x: number; y: number; t: number }[],
+    cache: Math.ceil(n * OBELISK_PER_ACTOR),
+    poiStock: map.pois.map((p) => (p.kind === 'obelisco' ? 0 : POI_STOCK)),
+    truces: {} as Record<string, number>,
+    betrayals: [] as { by: string; victim: string; t: number }[],
   };
 }
 
@@ -251,8 +369,68 @@ export function visionAt(w: World, a: ActorState, p: { x: number; y: number }): 
   const x = Math.min(w.map.size - 1, Math.max(0, Math.round(p.x)));
   const y = Math.min(w.map.size - 1, Math.max(0, Math.round(p.y)));
   const tile = tileAt(w.map, x, y);
-  if (w.night && a.visionNight) return a.visionNight[tile] ?? a.vision * 0.6;
-  return (a.visionBy?.[tile] ?? a.vision) * (w.night ? 0.6 : 1);
+  const day = a.visionBy?.[tile] ?? a.vision;
+  const carries = (k: ItemKey) => !!a.inv?.some((s) => s.k === k);
+  // Gafas nocturnas: de noche casi como de día. Prismáticos: +20 % de día.
+  if (w.night) {
+    if (carries('gafas')) return day * 0.9;
+    if (a.visionNight) return a.visionNight[tile] ?? a.vision * 0.6;
+    return day * 0.6;
+  }
+  return carries('prismaticos') ? day * 1.2 : day;
+}
+
+const coverAt = (w: World, p: { x: number; y: number }) => {
+  const x = Math.min(w.map.size - 1, Math.max(0, Math.round(p.x)));
+  const y = Math.min(w.map.size - 1, Math.max(0, Math.round(p.y)));
+  return TERRAIN_RULES[TERRAIN_KINDS[tileAt(w.map, x, y)] ?? 'pradera'].cover;
+};
+
+/** Escondido de verdad: en postura de esconderse, quieto y con cobertura (o Camuflaje). */
+export function isHidden(w: World, a: ActorState, p = positionAt(a, w.t)): boolean {
+  if (a.stance !== 'esconder' || isMoving(w, a)) return false;
+  return coverAt(w, p) >= HIDE_COVER || (a.build?.abilities ?? []).includes('camuflaje' as never);
+}
+
+/** Fracción de su radio de visión a la que un observador descubre a alguien escondido (GDD §5.1). */
+function spotFactor(w: World, obs: ActorState, o: ActorState, p: { x: number; y: number }): number {
+  const det = statsOf(obs).detectionPower + (obs.stance === 'vigilar' ? 5 : 0) - (obs.stance === 'descansar' ? 8 : 0);
+  const stealth = statsOf(o).stealthPower + coverAt(w, p) + (w.night ? 5 : 0);
+  return Math.max(0.12, Math.min(0.8, 0.35 + (det - stealth) / 25));
+}
+
+/**
+ * A quién ve `a` ahora mismo (GDD §7.4 y §10): con niebla, a quien cae en su radio de visión; a los
+ * escondidos, solo de cerca; y todo lo que ven sus aliados (visión compartida), que además se ven siempre.
+ * Es la misma regla para la vista de un humano y para la percepción de un bot.
+ */
+export function seenBy(w: World, a: ActorState): Set<string> {
+  const out = new Set<string>();
+  const observers: ActorState[] = [a];
+  for (const id of allianceOf(w, a)?.members ?? []) {
+    const o = actorById(w, id);
+    if (o && o !== a && o.alive) {
+      observers.push(o);
+      out.add(o.id);
+    }
+  }
+  const fog = w.rules.visibility === 'niebla' && w.phase === 'en_curso';
+  const pos = observers.map((o) => positionAt(o, w.t));
+  const radius = observers.map((o, i) => visionAt(w, o, pos[i]));
+  for (const o of w.actors) {
+    if (o === a || !o.alive || out.has(o.id)) continue;
+    const p = positionAt(o, w.t);
+    const hidden = w.phase === 'en_curso' && isHidden(w, o, p);
+    for (let i = 0; i < observers.length; i++) {
+      let r = fog ? radius[i] : Infinity;
+      if (hidden) r = Math.max(1.5, Math.min(r, radius[i]) * spotFactor(w, observers[i], o, p));
+      if (Math.hypot(p.x - pos[i].x, p.y - pos[i].y) <= r) {
+        out.add(o.id);
+        break;
+      }
+    }
+  }
+  return out;
 }
 
 export function aliveCount(w: World): number {
@@ -297,7 +475,12 @@ export function tick(w: World, now: number, eligible: string[]): WorldEvent[] {
   }
   beginTickBudget(w);
   try {
-    actorsStep(w, ev);
+    pursuitStep(w, ev);
+    if (w.phase === 'en_curso') encountersStep(w, ev);
+    if (w.phase === 'en_curso' && w.tick % 10 === 0) survivalStep(w, ev);
+    if (w.phase === 'en_curso') busyStep(w, ev);
+    if (w.phase === 'en_curso') offersStep(w, ev);
+    if (w.phase === 'en_curso') actorsStep(w, ev);
   } finally {
     endTickBudget(w);
   }
@@ -367,28 +550,33 @@ export function planRoute(map: GameMap, from: { x: number; y: number; route: Rou
   return { ok: true, route, arrival: routeEndTime(route) };
 }
 
-/** Ir a una casilla. Si está a mitad de un paso, lo termina y sigue desde ahí. */
+/** Ir a una casilla. Si está a mitad de un paso, lo termina y sigue desde ahí. Moverse corta lo que hacía. */
 export function moveIntent(w: World, actorId: string, to: Cell): void {
   const a = requireActive(w, actorById(w, actorId));
-  const plan = planRoute(w.map, a, to, w.t, a.speed, a.costs);
+  if (a.enc != null) throw new IntentError('Estás en pleno combate: para irte, elige Huir');
+  const plan = planRoute(w.map, a, to, w.t, effectiveSpeed(a), a.costs);
   if (!plan.ok) throw new IntentError(plan.error);
   if (!a.route && plan.route) {
     a.x = plan.route.cells[0];
     a.y = plan.route.cells[1];
   }
   a.route = plan.route;
+  a.busy = null;
+  a.pursuit = null;
+  if (plan.route) a.stance = 'normal';
 }
 
 export function stopIntent(w: World, actorId: string): void {
   const a = requireActive(w, actorById(w, actorId));
+  a.pursuit = null;
   if (a.route) {
     const r = truncateAfterCurrent(a.route, w.t);
     a.route = r.times.length > 1 ? r : null;
   }
 }
 
-/** Cae un participante (abandono o desconexión). Si queda uno o ninguno, termina la partida. */
-export function eliminate(w: World, actorId: string, cause: EliminationCause): WorldEvent[] {
+/** Cae un participante (combate, sed, hambre, heridas, abandono o desconexión). Si queda uno o ninguno, termina. */
+export function eliminate(w: World, actorId: string, cause: EliminationCause, killerId: string | null = null): WorldEvent[] {
   const a = actorById(w, actorId);
   if (!a || !a.alive || w.phase === 'terminada') return [];
   const place = aliveCount(w);
@@ -400,7 +588,16 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause): W
   a.cause = cause;
   a.eliminatedAt = w.t;
   a.route = null;
-  const ev: WorldEvent[] = [{ type: 'eliminado', actorId, cause, place }];
+  a.busy = null;
+  a.pursuit = null;
+  a.stance = 'normal';
+  if (killerId) a.killerId = killerId;
+  const ev: WorldEvent[] = [{ type: 'eliminado', actorId, cause, place, ...(killerId ? { killerId } : {}) }];
+  // Sus cosas quedan en el suelo; sale de su combate (le releva su apoyo) y de su alianza.
+  dropAll(w, a);
+  leaveEncounter(w, a, ev);
+  ev.push(...forgetActor(w, a));
+  for (const o of w.actors) if (o.pursuit === a.id) o.pursuit = null;
   const remaining = w.actors.filter((x) => x.alive);
   if (remaining.length > 1) onElimination(w, actorId);
   if (remaining.length <= 1) {
@@ -422,6 +619,56 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause): W
     if (cheer) ev.push(cheer);
   }
   return ev;
+}
+
+/**
+ * Acciones de la fase 8 (buscar, beber, usar, equipar, tirar, recoger, fabricar, posturas, atacar, combatir,
+ * aliarse, responder, abandonar, dar). Las mismas para humanos y bots: la IA también pasa por aquí.
+ */
+export function actIntent(w: World, actorId: string, act: Act): WorldEvent[] {
+  const a = requireActive(w, actorById(w, actorId));
+  switch (act.type) {
+    case 'buscar':
+      return startSearch(w, a);
+    case 'beber':
+      return startDrink(w, a);
+    case 'usar':
+      return useItem(w, a, act.item);
+    case 'equipar':
+      return equipItem(w, a, act.item);
+    case 'tirar':
+      return dropItem(w, a, act.item, act.n ?? 1);
+    case 'recoger':
+      return pickUp(w, a, act.drop);
+    case 'fabricar':
+      return startCraft(w, a, act.recipe);
+    case 'postura':
+      return setStance(w, a, act.stance);
+    case 'atacar':
+      return attackIntent(w, a, act.target);
+    case 'combate':
+      return combatChoice(w, a, act.choice);
+    case 'aliarse':
+      return proposeAlliance(w, a, act.target);
+    case 'responder':
+      return respondOffer(w, a, act.offer, act.yes);
+    case 'abandonar':
+      return leaveAlliance(w, a);
+    case 'dar': {
+      const t = actorById(w, act.target);
+      if (!t) throw new IntentError('No está en la partida');
+      const ev = giveItem(w, a, t, act.item, areAllies(w, a.id, t.id));
+      if (w.t - (a.sharedAt ?? -Infinity) >= 120_000) {
+        a.sharedAt = w.t;
+        changeRep(a, 3);
+      }
+      return ev;
+    }
+    case 'cancelar':
+      a.busy = null;
+      a.pursuit = null;
+      return [];
+  }
 }
 
 /** Conexión de un humano. Según la configuración de sala, lo lleva el piloto o se queda a cubierto. */
@@ -527,7 +774,78 @@ export function pauseForRestart(w: World, now: number): void {
 }
 
 // ------------------------------------------------------------------ vista por destinatario
-function toView(w: World, a: ActorState, self: boolean, seen: boolean): ActorView {
+/** Lo que se le ve hacer (para la figura y la tarjeta). */
+function activityOf(w: World, a: ActorState): ActorActivity | null {
+  if (a.enc != null) return 'combate';
+  if (a.busy && w.t >= a.busy.from) {
+    const k = a.busy.kind;
+    return k === 'alijo' ? 'buscar' : k === 'esconderse' ? 'esconder' : k;
+  }
+  if (a.stance === 'descansar' || a.stance === 'vigilar') return a.stance;
+  if (a.stance === 'esconder' && isHidden(w, a)) return 'esconder';
+  return null;
+}
+
+/** Estados que se le notan; los íntimos (oculto, envenenado, enfermo) solo los ven él y sus aliados. */
+function visibleFx(w: World, a: ActorState, intimate: boolean, self: boolean): StatusKey[] {
+  const out: StatusKey[] = [];
+  const st = statsOf(a);
+  if (a.hp / st.maxHp < SURVIVAL.hurt) out.push('herido');
+  if ((a.fx.sangrado ?? 0) > w.t) out.push('sangrado');
+  if (a.energy <= 0) out.push('exhausto');
+  if (a.stance === 'descansar') out.push('descansando');
+  if (a.stance === 'vigilar') out.push('vigilando');
+  if (intimate) {
+    if ((a.fx.envenenado ?? 0) > w.t) out.push('envenenado');
+    if ((a.fx.enfermo ?? 0) > w.t) out.push('enfermo');
+    if (isHidden(w, a)) out.push('oculto');
+  }
+  if (self) {
+    if (a.water < SURVIVAL.warn) out.push('sediento');
+    if (a.food < SURVIVAL.warn) out.push('hambriento');
+    if (a.venganza && actorById(w, a.venganza)?.alive) out.push('venganza');
+  }
+  return out;
+}
+
+/** Medidores, inventario, combate y ofertas: solo para el propio personaje. */
+function selfView(w: World, a: ActorState): SelfDTO {
+  const st = statsOf(a);
+  const c = a.route ? routeEnd(a.route) : { x: a.x, y: a.y };
+  const status = visibleFx(w, a, true, true).map((key) => {
+    const until = (a.fx as Record<string, number | undefined>)[key];
+    return until ? { key, until } : { key };
+  });
+  return {
+    hp: Math.round(a.hp),
+    maxHp: st.maxHp,
+    energy: Math.round(a.energy),
+    maxEnergy: st.maxEnergy,
+    water: Math.round(a.water),
+    food: Math.round(a.food),
+    status,
+    inv: a.inv.map((x) => ({ ...x })),
+    slots: slotsOf(a.inv),
+    kg: weightOf(a.inv),
+    maxKg: maxKgOf(a),
+    eq: { ...a.eq },
+    poison: a.poison,
+    busy: a.busy ? { kind: activityOf(w, a) ?? 'buscar', until: a.busy.until, label: busyLabel(a.busy) } : null,
+    stance: a.stance,
+    pursuit: a.pursuit,
+    combat: combatView(w, a),
+    allies: alliesOf(w, a),
+    offers: w.offers.filter((o) => o.to === a.id || o.from === a.id).map((o) => ({ id: o.id, from: o.from, to: o.to, kind: o.kind, expiresAt: o.expiresAt })),
+    rep: a.rep,
+    kills: a.kills,
+    ingenio: a.build?.attributes.ingenio ?? 5,
+    water_here: a.alive ? waterKind(w, c.x, c.y) : null,
+    search_here: a.alive ? searchKind(w, c.x, c.y) : null,
+  };
+}
+
+function toView(w: World, a: ActorState, self: boolean, seen: boolean, ally = false): ActorView {
+  const live = seen && a.alive;
   return {
     id: a.id,
     kind: a.kind,
@@ -548,10 +866,18 @@ function toView(w: World, a: ActorState, self: boolean, seen: boolean): ActorVie
     seen,
     vision: self ? visionAt(w, a, positionAt(a, w.t)) : null,
     explored: self ? a.explored : null,
-    move: self ? { speed: a.speed, costs: a.costs } : null,
+    move: self ? { speed: effectiveSpeed(a), costs: a.costs } : null,
     x: seen ? a.x : -1,
     y: seen ? a.y : -1,
     route: seen && a.route ? (self ? a.route : routeGlimpse(a.route, w.t)) : null,
+    hp: live ? Math.round((a.hp / statsOf(a).maxHp) * 20) / 20 : null,
+    weapon: live ? a.eq.w : null,
+    act: live ? activityOf(w, a) : null,
+    fx: live ? visibleFx(w, a, self || ally, self) : [],
+    ally: ally || undefined,
+    rep: a.rep,
+    foe: live && a.enc != null ? foeOf(w, a) : null,
+    self: self ? selfView(w, a) : null,
   };
 }
 
@@ -561,19 +887,38 @@ function toView(w: World, a: ActorState, self: boolean, seen: boolean): ActorVie
  */
 export function computeView(w: World, viewerUserId: string | null): { me: string | null; actors: ActorView[] } {
   const me = viewerUserId ? actorOfUser(w, viewerUserId) : undefined;
-  const fog = w.rules.visibility === 'niebla' && !!me && me.alive && w.phase === 'en_curso';
-  const mine = me ? positionAt(me, w.t) : null;
-  const radius = me && mine ? visionAt(w, me, mine) : 0;
+  const seen = me && me.alive && w.phase === 'en_curso' ? seenBy(w, me) : null;
+  const allies = new Set(me ? alliesOf(w, me) : []);
   const actors = w.actors.map((a) => {
     const self = a.id === me?.id;
-    let seen = true;
-    if (fog && !self && a.alive && mine) {
-      const p = positionAt(a, w.t);
-      seen = Math.hypot(p.x - mine.x, p.y - mine.y) <= radius;
-    }
-    return toView(w, a, self, seen);
+    return toView(w, a, self, self || !a.alive || !seen || seen.has(a.id), allies.has(a.id));
   });
   return { me: me?.id ?? null, actors };
+}
+
+/**
+ * Si quien mira ve ese punto (él o un aliado lo tienen en su radio de visión): así se reparten los combates a
+ * los espectadores cercanos (GDD §9.10). Los caídos y quien no juega lo ven todo.
+ */
+export function seesPoint(w: World, viewerUserId: string | null, x: number, y: number): boolean {
+  const me = viewerUserId ? actorOfUser(w, viewerUserId) : undefined;
+  if (!me || !me.alive || w.phase !== 'en_curso') return true;
+  return [me, ...alliesOf(w, me).map((id) => actorById(w, id)!)].some((o) => {
+    const p = positionAt(o, w.t);
+    return Math.hypot(p.x - x, p.y - y) <= visionAt(w, o, p);
+  });
+}
+
+/** Objetos del suelo a la vista de quien mira (o de sus aliados). Los espectadores y los caídos ven todos. */
+export function dropsFor(w: World, viewerUserId: string | null): DropDTO[] {
+  const me = viewerUserId ? actorOfUser(w, viewerUserId) : undefined;
+  const all = !me || !me.alive || w.phase !== 'en_curso';
+  const eyes = all ? [] : [me, ...alliesOf(w, me).map((id) => actorById(w, id)!)].map((o) => ({ p: positionAt(o, w.t), r: visionAt(w, o, positionAt(o, w.t)) }));
+  const out: DropDTO[] = [];
+  for (const d of w.drops) {
+    if (all || eyes.some((e) => Math.hypot(d.x - e.p.x, d.y - e.p.y) <= e.r)) out.push({ id: d.id, x: d.x, y: d.y, k: d.k, n: d.n });
+  }
+  return out;
 }
 
 export function pauseDTO(w: World, eligible: string[]): PauseDTO | null {
@@ -610,6 +955,8 @@ export function snapshotFor(w: World, matchId: string, viewerUserId: string | nu
     winnerId: w.winnerId,
     visibility: w.rules.visibility,
     day: dayCycle(w),
+    drops: dropsFor(w, viewerUserId),
+    cache: w.cache,
   };
 }
 
@@ -652,7 +999,10 @@ export function restoreWorld(j: WorldJSON): World {
     a.costs ??= TERRAIN.map((t) => t.cost);
     a.visionBy ??= TERRAIN.map(() => a.vision);
     a.explored ??= 1;
+    initSurvival(a); // y las anteriores a la 0.7, con los medidores llenos y sin inventario
   }
+  const fresh = emptyPhase8(map, w.actors.length);
+  for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) (w as unknown as Record<string, unknown>)[k] ??= fresh[k];
   return w;
 }
 

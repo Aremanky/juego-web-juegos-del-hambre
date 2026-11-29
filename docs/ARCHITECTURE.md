@@ -90,6 +90,7 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `match:move {x, y}` / `match:stop` | Ir a una casilla / parar al acabar el paso en curso |
 | `match:pause` / `match:vote {yes}` / `match:resume {ready}` | Pausa por votación y reanudación |
 | `match:forfeit` / `match:sync` | Abandonar la partida / pedir la instantánea completa |
+| `match:act {type, …}` | Fase 8: buscar, beber, usar, equipar, tirar, recoger, fabricar, postura, atacar, combate (elección de la ronda), aliarse, responder, abandonar, dar, cancelar |
 
 | Servidor → cliente | Uso |
 |---|---|
@@ -98,7 +99,7 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `chat:message`, `notify` | Mensajes y avisos |
 | `match:snapshot` | Mapa (terreno, relieve y puntos de interés), reloj, ciclo de día y noche, personajes visibles y estado de pausa (al entrar, reconectar o cambiar de sala) |
 | `match:frame` | Fotograma incremental a 5 Hz: solo los personajes que han cambiado para ese destinatario |
-| `match:event` | Avisos de la partida (fases, caídas, pausas, conexiones, anochecer, amanecer, final). «Has llegado a…» solo se envía a quien descubre la región. Las frases de los bots (`kind: 'dice'`, con `actorId` y `say`) solo llegan a quien ve al bot y, si nombran a alguien, también le ve (`hearsLine`) |
+| `match:event` | Avisos de la partida (fases, caídas, pausas, conexiones, anochecer, amanecer, final). «Has llegado a…» solo se envía a quien descubre la región. Las frases de los bots (`kind: 'dice'`, con `actorId` y `say`) solo llegan a quien ve al bot y, si nombran a alguien, también le ve (`hearsLine`). Fase 8: los avisos personales (`nota`: botín, estados, lo que no se pudo hacer) solo a su dueño; emboscadas, rondas y desenlaces de combate (`ataque`, `combate`, `fincombate`) a sus protagonistas y a quien ve el sitio (`seesPoint`); alianzas, ofertas y respuestas a sus miembros; las traiciones, a todos |
 
 Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por mensaje: 256 KB.
 
@@ -143,8 +144,8 @@ Migraciones: Drizzle Kit genera SQL en `apps/server/drizzle/`; el servidor las a
 | Nivel | Dónde | Cómo |
 |---|---|---|
 | Unitarias | `packages/shared/src/**/*.test.ts` | `npm test -w @ceniza/shared` |
-| Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
-| Cliente (colocación de los bocadillos y reparto de líneas) | `apps/web/src/**/*.test.ts` | `npm test -w @ceniza/web` |
+| Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones; fase 8: medidores, botín, inventario, recetas, beber, suelo, combate en la partida, huida y tregua, persecución, alianzas y traición, escondidos, partida de bots completa y partidas guardadas antes de la 0.7) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
+| Cliente (colocación de los bocadillos, reparto de líneas, figura, fotogramas y tarjeta) | `apps/web/src/**/*.test.ts` | `npm test -w @ceniza/web` |
 | Informe de equilibrio | `docs/BALANCE.md` | `npm run balance` (400 enfrentamientos por pareja y escenario) |
 | Carga (24 humanos, mapa grande, niebla) | `apps/server/test/load.test.ts` → `docs/LOAD.md` | `npm run load` (30 s; con `npm test` dura 10 s) |
 | Integración (BD real + varios sockets) | `apps/server/test` | `npm test -w @ceniza/server` (usa `ceniza_test`) |
@@ -385,3 +386,36 @@ los bots siguen con su memoria.
   `e2e/.artifacts/perf.json`. `art/probe.ts` mide el JavaScript de cada parte del fotograma y permite apagar
   partes; solo existe si la página crea `window.__cenizaPerf`.
 
+
+## Recursos, combates y alianzas (fase 8, 0.7.0)
+
+- **Motor.** Tres módulos nuevos sobre `world.ts`, sin E/S y con el azar del mundo: `survival.ts`
+  (medidores una vez por segundo de juego, estados con hora de fin, acciones largas en `busy` que vencen en el
+  tick, inventario, suelo, botín y armas en la mano), `encounter.ts` (combates por rondas con el motor de la
+  fase 5: bandos con apoyos y relevo, elección de los humanos o política por defecto, munición, veneno,
+  botiquines, huida, tregua y persecución) y `social.ts` (alianzas, ofertas, reputación y traiciones). Cada
+  tick: persecuciones → rondas → medidores (cada 10 ticks) → acciones que vencen → ofertas → personajes (IA).
+- **Una sola intención.** `actIntent(w, actorId, act)` valida y aplica las 15 acciones; `match:act` la llama
+  con la carga ya validada por zod (`ActPayload`, unión por `type`). La IA usa la misma función: un bot no
+  puede hacer nada que un humano no pueda.
+- **Visión.** `seenBy(w, a)` decide a quién ve alguien: con niebla, su radio; los escondidos (postura,
+  quietos y con cobertura 5 o Camuflaje) solo de cerca, según detección contra sigilo, cobertura y noche; y
+  todo lo que ven sus aliados, que se ven siempre. La usan `computeView`, la percepción de los bots, las
+  propuestas de alianza y el reparto de los combates (`seesPoint`). Gafas nocturnas y prismáticos cambian el
+  radio.
+- **Vistas.** De los demás se envía lo que se ve: fracción de salud a pasos de 0,05, arma, actividad,
+  estados visibles, reputación, si es aliado de quien mira y con quién pelea. Solo el propio personaje
+  recibe `self`: medidores, estados con su fin, inventario, peso, equipo, acción en curso, combate
+  (`CombatDTO`), ofertas, qué rinde buscar aquí y si se puede beber. Los objetos del suelo a la vista
+  (`dropsFor`) viajan en la instantánea y en el fotograma solo cuando cambian; el alijo del Obelisco, en la
+  cabecera.
+- **Chat de alianza.** Con `matchChat: 'alianza'`, el chat de sala durante la partida solo llega a los
+  sockets de tu alianza (`allianceSockets`) y no se guarda en el historial.
+- **Partidas guardadas antes de la 0.7.** `restoreWorld` completa los medidores (llenos), el inventario
+  (vacío) y el estado nuevo del mundo, y la partida sigue.
+- **Coste.** Con 16 bots en el mapa grande y niebla, un tick cuesta unos 0,05 ms. La prueba de carga de
+  24 humanos da un tick p95 de 3,31 ms y 7,5 KB/s por jugador (antes 2,49 ms y 5,61 KB/s): la vista propia
+  pesa más porque trae medidores e inventario.
+- **Pendiente para la fase 9.** Sin zona segura ni Director, una partida solo de bots con niebla puede
+  alargarse más de 60 min cuando quedan 2 o 3 que no se cruzan; en las simulaciones de 16 bots en 96 × 96,
+  las que acaban lo hacen entre 21 y 52 min.

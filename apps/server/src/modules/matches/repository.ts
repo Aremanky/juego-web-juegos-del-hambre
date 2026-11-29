@@ -1,3 +1,4 @@
+import type { EliminationCause } from '@ceniza/shared';
 import { and, desc, eq, ne } from 'drizzle-orm';
 import type { Character, MatchPhase, RoomConfig } from '@ceniza/shared';
 import type { WorldJSON } from '@ceniza/engine';
@@ -54,7 +55,7 @@ export class MatchRepository {
     await this.db.update(matches).set({ status, snapshot, snapshotAt: new Date() }).where(eq(matches.id, id));
   }
 
-  async finish(id: string, snapshot: WorldJSON, winnerParticipantId: string | null, results: { participantId: string; place: number | null; cause: 'abandono' | 'desconexion' | null; eliminatedAtMs: number | null }[]): Promise<void> {
+  async finish(id: string, snapshot: WorldJSON, winnerParticipantId: string | null, results: { participantId: string; place: number | null; cause: EliminationCause | null; eliminatedAtMs: number | null }[]): Promise<void> {
     await this.db.transaction(async (tx) => {
       await tx.update(matches).set({ status: 'terminada', snapshot, snapshotAt: new Date(), endedAt: new Date(), winnerParticipantId }).where(eq(matches.id, id));
       for (const r of results) {

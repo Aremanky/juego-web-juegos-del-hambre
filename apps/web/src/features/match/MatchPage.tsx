@@ -10,6 +10,7 @@ import { act } from '../lobby/LobbyParts';
 import { statusText } from './card';
 import { MapCanvas, type MapApi } from './MapCanvas';
 import { ParticipantCard } from './ParticipantCard';
+import { CardActions, CombatPanel, InventoryPanel, Offers, SurvivalHud } from './Survival';
 import { formatEta, previewFor, type Preview } from './plan';
 
 /** Repinta cada `ms` para las cuentas atrás. */
@@ -72,6 +73,13 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
   const canAct = !!me?.alive && m.phase === 'en_curso' && !m.paused;
   const iVoted = !!m.vote && (m.vote.yes.includes(myUser) || m.vote.no.includes(myUser));
 
+  // Objetos del suelo al alcance de la mano (lo mismo que comprueba el servidor al recoger).
+  const nearDrops = (() => {
+    if (!me?.alive) return [];
+    const p = me.route ? routePosition(me.route, gameNow()) : { x: me.x, y: me.y };
+    return m.drops.filter((d) => Math.hypot(d.x - p.x, d.y - p.y) <= 1.6);
+  })();
+
   const goTo = (x: number, y: number) => {
     if (!canAct) return;
     void act('match:move', { x, y });
@@ -89,6 +97,8 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
     const p = grid && cell && live && cardActor.id !== m.me ? previewFor(grid, me, cell, now) : null;
     const trip = p && p.error === null ? { cells: p.cells, eta: p.eta } : null;
     const go = canAct && cardActor.alive && cardActor.id !== m.me && cell ? cell : null;
+    const mine = me && me.self ? (me.route ? routePosition(me.route, now) : { x: me.x, y: me.y }) : null;
+    const close = !!(mine && pos && Math.hypot(mine.x - pos.x, mine.y - pos.y) <= 3);
     card = (
       <ParticipantCard
         key={cardActor.id}
@@ -100,6 +110,7 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
         trip={trip}
         anchor={anchor}
         onClose={() => openCard(null)}
+        extra={me?.self && me.alive && cardActor.id !== m.me && m.phase === 'en_curso' ? <CardActions actor={cardActor} self={me.self} canAct={canAct} near={close} onDone={() => openCard(null)} /> : null}
         onGo={
           go
             ? () => {
@@ -196,6 +207,8 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
           </section>
         )}
 
+        {me?.alive && me.self?.combat && <CombatPanel self={me.self} me={me} actors={m.actors} canAct={canAct} />}
+        {me?.alive && me.self && m.me && <Offers self={me.self} actors={m.actors} canAct={canAct} me={m.me} />}
         <section className="panel me-box">
           {me ? (
             <>
@@ -208,6 +221,7 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
                   </div>
                 </div>
               </div>
+              {me.alive && me.self && m.phase !== 'presentacion' && <SurvivalHud self={me.self} canAct={canAct} />}
               {m.pois.length > 1 && <Explored explored={me.explored ?? 0} />}
               {me.alive ? (
                 <div className="row-actions">
@@ -236,6 +250,7 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
           )}
         </section>
 
+        {me?.alive && me.self && m.phase !== 'presentacion' && <InventoryPanel self={me.self} canAct={canAct} near={nearDrops} />}
         <section className="panel">
           <h2>Participantes</h2>
           <ul className="roster">

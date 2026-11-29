@@ -8,7 +8,7 @@ const every = (fn: (s: (typeof SPEECH_SITUATIONS)[number], v: (typeof VOICE_KEYS
 describe('frases de los bots (GDD §13)', () => {
   it('cada voz tiene frases para cada situación', () => {
     expect(SPEECH_SITUATIONS).toHaveLength(13);
-    expect(LIVE_SITUATIONS).toHaveLength(8);
+    expect(LIVE_SITUATIONS).toHaveLength(13);
     for (const s of SPEECH_SITUATIONS) {
       for (const v of VOICE_KEYS) expect(PHRASES[s][v].length, `${s}.${v}`).toBeGreaterThanOrEqual(LIVE_SITUATIONS.includes(s) ? 3 : 2);
     }
