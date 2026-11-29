@@ -4,6 +4,7 @@ import { ITEMS, appearanceOf, dayPhase, type ActorView, type Appearance, type Po
 import { gameNow, presentationProgress, useMatch } from '../../stores/match';
 import { FogLayer } from './art/fog';
 import { drawBusyMark, drawCache, drawClash, drawDrop, drawHpBar } from './art/marks';
+import { drawEventTint, drawFire, drawMarks, drawZone, eventFog } from './art/arena';
 import { drawObelisk, drawObeliskGlow } from './art/obelisk';
 import { drawLastSeen, drawPreviewLabel, drawRoutePreview } from './art/overlays';
 import { BUBBLE_MS, SpeechLayer, type SpeechItem } from './art/speech';
@@ -506,6 +507,8 @@ export function MapCanvas({
 
       // Fase 8: el alijo al pie del Obelisco y los objetos en el suelo, por debajo de las figuras.
       if (!off('figuras')) {
+        // Fase 9: fuego y ceniza sobre el suelo, debajo de todo lo demás.
+        drawFire(g, view, s, st.size, st.fire, st.ash, realNow, reduced);
         drawCache(g, obX, obY, s, st.cache, Math.max(st.cache, Math.ceil(st.order.length * 1.6)));
         const piles = new Map<string, { x: number; y: number; n: number; weapon: boolean }>();
         for (const d of st.drops) {
@@ -633,10 +636,16 @@ export function MapCanvas({
         g.restore();
       }
       drawObeliskGlow(g, obX, obY, s, now, dark);
+      // Fase 9: tinte de los eventos, zona segura y marcas de los Arquitectos (por encima de la noche).
+      if (!off('noche')) {
+        drawEventTint(g, view, s, st.events);
+        if (st.zone && st.phase === 'en_curso') drawZone(g, view, s, st.zone, now);
+        drawMarks(g, view, s, st.marks, now, realNow, (id) => st.actors[id]?.name ?? '¿?', reduced);
+      }
       lap('noche');
 
-      // Niebla de guerra: lo que queda fuera de tu radio de visión se oscurece.
-      if (!off('niebla') && st.visibility === 'niebla' && me?.alive && me.vision && st.phase === 'en_curso') {
+      // Niebla de guerra: lo que queda fuera de tu radio de visión se oscurece (también con niebla espesa o eclipse).
+      if (!off('niebla') && (st.visibility === 'niebla' || eventFog(st.events)) && me?.alive && me.vision && st.phase === 'en_curso') {
         const p = posOf(me, now);
         const x = view.ox + (p.x + 0.5) * s;
         const y = view.oy + (p.y + 0.5) * s;

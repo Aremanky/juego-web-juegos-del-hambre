@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ActorView, DayCycleDTO, DropDTO, MatchEventDTO, MatchFrame, MatchSnapshot, PoiDTO } from '@ceniza/shared';
+import type { ActorView, DayCycleDTO, DropDTO, EventDTO, MarkDTO, MatchEventDTO, MatchFrame, MatchSnapshot, MatchStage, PoiDTO, ZoneDTO } from '@ceniza/shared';
 import { decodeTiles, heightsFromTiles, routePosition } from '@ceniza/engine';
 import { getSocket } from '../lib/socket';
 import { trackFalls, trackSight, type LastSeen } from './sight';
@@ -43,6 +43,13 @@ interface MatchStore {
   cache: number;
   /** Golpes recientes a la vista (dónde y cuándo, hora local) para el destello del choque en el mapa. */
   clashes: { x: number; y: number; at: number }[];
+  /** Fase 9: etapa, zona segura, eventos en curso, marcas públicas, fuego y ceniza. */
+  stage: MatchStage | null;
+  zone: ZoneDTO | null;
+  events: EventDTO[];
+  marks: MarkDTO[];
+  fire: number[];
+  ash: number[];
   applySnapshot(snap: MatchSnapshot): void;
   reset(): void;
   wire(): void;
@@ -80,6 +87,12 @@ const empty = {
   drops: [] as DropDTO[],
   cache: 0,
   clashes: [] as { x: number; y: number; at: number }[],
+  stage: null as MatchStage | null,
+  zone: null as ZoneDTO | null,
+  events: [] as EventDTO[],
+  marks: [] as MarkDTO[],
+  fire: [] as number[],
+  ash: [] as number[],
 };
 
 /** Posición (con decimales) de un participante en el instante t de la partida. */
@@ -128,6 +141,12 @@ export const useMatch = create<MatchStore>((set, get) => ({
         drops: snap.drops ?? [],
         cache: snap.cache ?? 0,
         clashes: [],
+        stage: snap.stage ?? null,
+        zone: snap.zone ?? null,
+        events: snap.events ?? [],
+        marks: snap.marks ?? [],
+        fire: snap.fire ?? [],
+        ash: snap.ash ?? [],
         ...sight,
       });
   },
@@ -153,6 +172,12 @@ export const useMatch = create<MatchStore>((set, get) => ({
         clock: { t: f.clock.t, at: f.clock.now, running: f.clock.running },
         ...(f.drops ? { drops: f.drops } : {}),
         ...(f.cache !== undefined ? { cache: f.cache } : {}),
+        ...(f.stage ? { stage: f.stage } : {}),
+        ...(f.zone !== undefined ? { zone: f.zone } : {}),
+        ...(f.events ? { events: f.events } : {}),
+        ...(f.marks ? { marks: f.marks } : {}),
+        ...(f.fire ? { fire: f.fire } : {}),
+        ...(f.ash ? { ash: f.ash } : {}),
       });
     });
     s.on('match:event', (e: MatchEventDTO) => {
@@ -177,6 +202,7 @@ export const useMatch = create<MatchStore>((set, get) => ({
       if (e.kind === 'fin' && e.pois) set({ pois: e.pois });
       if (e.kind === 'fin') toast.success(e.text);
       else if (e.kind === 'traicion') toast.error(e.text);
+      else if (e.kind === 'zona' || e.kind === 'etapa' || (e.kind === 'evento' && !/termina\.$/.test(e.text))) toast.info(e.text);
       else if (e.kind === 'eliminado' || e.kind === 'pausa' || e.kind === 'votacion' || e.kind === 'descubre' || e.kind === 'nota' || e.kind === 'oferta' || e.kind === 'respuesta' || e.kind === 'alianza') toast.info(e.text);
       else if (e.kind === 'ataque' && (e.text.startsWith('¡') || get().actors[get().me ?? '']?.self?.combat)) toast.info(e.text);
     });

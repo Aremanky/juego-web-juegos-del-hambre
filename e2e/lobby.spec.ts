@@ -256,6 +256,10 @@ test('dos amigos preparan una partida juntos en tiempo real', async ({ browser }
   await a.waitForTimeout(1500);
   await shot(a, '22-noche', false);
 
+  // Fase 9: la etapa de la partida (aquí, el estallido) a la vista de los dos.
+  await expect(a.locator('.arena-status .stage-chip')).toHaveText('Estallido');
+  await expect(b.locator('.arena-status .stage-chip')).toHaveText('Estallido');
+
   // Fase 8: medidores, acciones del sitio e inventario con sus recetas.
   await expect(a.locator('.survival .meter')).toHaveCount(4);
   await a.locator('.place-actions').getByRole('button', { name: 'Descansar' }).click();
