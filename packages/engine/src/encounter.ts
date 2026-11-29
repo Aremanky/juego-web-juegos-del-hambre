@@ -290,6 +290,8 @@ export function encountersStep(w: World, ev: WorldEvent[]): void {
     if (w.phase !== 'en_curso') return;
     if (!w.encounters.includes(e) || w.t < e.nextAt) continue;
     const c = e.combat;
+    // La zona o un evento pueden haberle quitado salud entre rondas: el combate parte de la real.
+    for (const i of [0, 1] as const) c.fighters[i].hp = Math.min(c.fighters[i].hp, mainOf(w, e, i).hp);
     c.support = [supportOf(w, e, 0), supportOf(w, e, 1)];
     const meds: [number, number] = [c.fighters[0].medkits, c.fighters[1].medkits];
     const acts: [CombatAction, CombatAction] = [actionFor(w, e, 0), actionFor(w, e, 1)];

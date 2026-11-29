@@ -99,7 +99,8 @@ function talkOf(a: ActorState): TalkState | null {
   return (a.talk ??= { pending: null, saidAt: -1e9, recent: [] });
 }
 
-const speechOn = (w: World) => w.rules.speech !== false;
+// El Silencio de los Arquitectos (fase 9) también calla a los bots.
+const speechOn = (w: World) => w.rules.speech !== false && !(w.silentUntil > w.t);
 
 /**
  * Un disparador propone una frase. Sale o no según una tirada (con `p` se fuerza la probabilidad) y, si

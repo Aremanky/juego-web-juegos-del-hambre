@@ -164,6 +164,7 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
       const u = socket.data.user;
       if (channel === 'room') {
         const rt = room();
+        if (rt.status === 'in_game' && rt.match?.silenced()) throw invalidState('Silencio de los Arquitectos: nadie puede hablar durante unos minutos.');
         if (rt.status === 'in_game' && rt.config.matchChat !== 'todos') {
           if (rt.config.matchChat === 'desactivado') throw invalidState('El chat está desactivado durante la partida.');
           // Chat de alianza (GDD §10): solo lo reciben sus miembros, y no se guarda en el historial de la sala.

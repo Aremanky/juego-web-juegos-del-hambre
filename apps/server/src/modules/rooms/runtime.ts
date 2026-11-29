@@ -850,6 +850,12 @@ export class RoomRuntime {
         nightMs: t.nightMs ?? DAY_NIGHT_BY_PACE[this.config.pace].nightMs,
         // Con el chat de partida desactivado no habla nadie, tampoco los bots.
         speech: this.config.matchChat !== 'desactivado',
+        // Fase 9: ritmo, zona, intensidad de eventos, kit de inicio y tamaño de las alianzas.
+        pace: this.config.pace,
+        zone: this.config.zone,
+        events: this.config.eventIntensity,
+        startingKit: this.config.startingKit,
+        allianceMax: this.config.allianceMaxSize,
       },
     });
     for (const a of world.actors) if (a.kind === 'human' && a.userId && !this.isOnline(a.userId)) setConnected(world, a.id, false);

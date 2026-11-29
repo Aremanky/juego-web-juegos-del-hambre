@@ -1,6 +1,6 @@
 # PROJECT_STATUS — Los Juegos de la Ceniza
 
-**Versión:** 0.7.0 · **Última actualización:** 29/11/2026 (sesión 6: fase 8, recursos, combates, alianzas y traiciones) · **Avance global: ~82 %**
+**Versión:** 0.8.0 · **Última actualización:** 29/11/2026 (sesión 6: fases 8 y 9) · **Avance global: ~86 %**
 
 El proyecto es ejecutable: se puede registrar, guardar fotos y personajes, crear salas, invitar por código o
 enlace, preparar la partida con amigos y bots y **jugarla en tiempo real**.
@@ -71,7 +71,18 @@ Desde la 0.7 (fase 8):
 - **En pantalla:** medidores y acciones del sitio, inventario con recetas, panel de combate, propuestas de
   alianza, acciones en la tarjeta y, en el mapa, objetos del suelo, cajas del alijo, golpes y barras de salud.
 
-Todavía no hay eventos dinámicos ni zona segura (fase 9).
+Desde la 0.8 (fase 9):
+- **La partida avanza por etapas:** estallido, desarrollo, intensificación y final, anunciadas y a la vista;
+  al final escasean los recursos.
+- **Zona segura:** cinco cierres con aviso de 30 s y el siguiente círculo marcado en el mapa; fuera se pierde
+  salud. Un derrumbe final evita las partidas eternas.
+- **El Director de los Arquitectos:** 15 eventos (suministros, desafíos, niebla, eclipse, calor, helada,
+  tormenta con rayos, incendio que deja ceniza, lluvia, clemencia, el Ojo, recompensa por el líder,
+  anti-acampada, Silencio…), más convergencia cuando hay calma y respiro tras una caída. Avisos de 10 s y tope
+  del 35 % de la salud por minuto.
+- **Opciones de sala que ya cuentan:** zona, intensidad de eventos, equipo inicial y tamaño de alianza.
+- **Los bots lo entienden:** vuelven a la zona, esquivan rayos y fuego y van a por las cajas.
+- Las partidas de 16 bots en Estándar ya terminan solas (20–34 min en las simulaciones).
 
 Código: [github.com/Aremanky/juego-web-juegos-del-hambre](https://github.com/Aremanky/juego-web-juegos-del-hambre).
 
@@ -87,7 +98,7 @@ Código: [github.com/Aremanky/juego-web-juegos-del-hambre](https://github.com/Ar
 | 6 | Bots autónomos (IA en el servidor y en la GPU del anfitrión) | 11 % | **95 %** | █████████▌ |
 | 7 | Mapa ilustrado, personajes animados, movimiento y exploración | 14 % | **100 %** | ██████████ |
 | 8 | Recursos, combates, alianzas y traiciones | 11 % | **85 %** | ████████▌░ |
-| 9 | Eventos dinámicos y progresión | 6 % | 5 % | ▌░░░░░░░░░ |
+| 9 | Eventos dinámicos y progresión | 6 % | **75 %** | ███████▌░░ |
 | 10 | Interfaz completa, personalización amplia y personaje desde foto | 13 % | 50 % | █████░░░░░ |
 | 11 | Pruebas completas, optimización y errores | 4 % | 60 % | ██████░░░░ |
 | 12 | Despliegue definitivo en Proxmox | 3 % | 60 % | ██████░░░░ |
@@ -113,6 +124,11 @@ Notas de reparto:
   refugio, antorcha, bengala, humo y explosivo; robar; pactos de no agresión e intercambio atómico como
   contratos; compartir información; historial de relaciones; chat de espectadores; combates de más de dos
   luchadores a la vez. Frío, Quemado, Fractura y Pánico llegan con los eventos de la fase 9.
+- **F9 (75 %)**: etapas, zona segura con derrumbe final, Director con presupuesto por intensidad, calma y
+  respiro, 15 eventos con sus reglas contra la injusticia, opciones de sala y bots que los tienen en cuenta.
+  Falta: el resto del catálogo (bestias, inundación, derrumbes, temblor, minas, sector sellado, mercado negro,
+  rumor, dilema, tregua forzada, misión secreta, espejismo…), los objetivos secretos, el favor y los mecenas
+  (§11) y la victoria de distrito.
 - **F7 (100 %)**: generador completo, regiones y exploración, día y noche con efecto en la visión, mapa
   ilustrado (rehecho en la 0.6.1), holograma, personajes animados en ocho rumbos con trepar y caer, tarjeta
   del participante, ruta y tiempo antes de moverse, «visto por última vez» y el dibujo abaratado con medidas
@@ -217,18 +233,18 @@ Notas de reparto:
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| Unitarias (`packages/shared`) | **34/34 ✔** (0.7.0) | Reglas de personaje, efectos según la situación, desglose idéntico al motor; apariencia elegida y camafeo; catálogo de frases y su reparto |
-| Motor (`packages/engine`) | **84/84 ✔** (0.7.0) | Fase 8: medidores y muerte por sed, vendas y descanso, recetas alcanzables con lo que da la arena, huecos y peso, buscar y agotar, alijo, fabricar atómico e interrumpible, beber, suelo, combate con caída y botín, huida y tregua, persecución, alianza con visión compartida y traición, respuesta de los bots, escondidos, partida de bots completa y determinista, partidas guardadas antes de la 0.7. Antes: generador, día y noche, exploración (en la 0.6.4, también que el nombre de un lugar solo viaja a quien lo ha descubierto), IA y su presupuesto por partida, frases, ruta prevista igual a la del servidor, combate y equilibrio |
-| Cliente (`apps/web`) | **70/70 ✔** (0.7.0) | Rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
-| Integración (`apps/server`, PostgreSQL real) | **50/50 ✔** (0.7.0) | Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
-| Carga (`npm run load`, 30 s) | **✔** (0.7.0) | 24 humanos, mapa grande con niebla: tick p95 3,3 ms, respuesta p95 5 ms, 7,5 KB/s por jugador (la vista propia trae medidores e inventario) |
-| Extremo a extremo (Chrome real) | **1/1 ✔** (0.7.0) | Del registro a la partida en escritorio y móvil, con el mapa, la apariencia, el reloj de día, el holograma, la noche, los medidores, descansar, las recetas (con los bots en pacífico para que nadie caiga antes de tiempo) y los fps de cada jugador con la página del otro congelada (en la última ejecución, 47,5 en escritorio y 49,2 en móvil; 39–55 según la ejecución: la máquina de pruebas tiene 2 núcleos y también ejecuta el servidor y los bots; con un solo jugador en la máquina, 54–60) |
-| Compilación y tipos | ✔ (0.7.0) | `tsc` en los 4 paquetes con `noUnusedLocals` y `noUnusedParameters`, build de servidor y web |
-| Rendimiento del mapa (banco: Chrome sin GPU, 24 personajes con 8 caídos, noche, niebla y bocadillos) | **✔** (0.6.4) | CPU normal: 60 fps en escritorio 1280×720 y en móvil 390×844. CPU 4 veces más lenta, ya asentado: 57 en escritorio (densidad 0,75) y 60 en móvil (densidad 1) |
+| Unitarias (`packages/shared`) | **36/36 ✔** (0.8.0) | Reglas de personaje, efectos según la situación, desglose idéntico al motor; apariencia elegida y camafeo; catálogo de frases y su reparto |
+| Motor (`packages/engine`) | **96/96 ✔** (0.8.0) | Fase 9: zona anidada, determinista y según la sala, centro oculto hasta el aviso, tope del 35 % por minuto con zona y rayos a la vez, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y 16 bots que terminan la partida antes de 50 min. Fase 8: medidores y muerte por sed, vendas y descanso, recetas alcanzables con lo que da la arena, huecos y peso, buscar y agotar, alijo, fabricar atómico e interrumpible, beber, suelo, combate con caída y botín, huida y tregua, persecución, alianza con visión compartida y traición, respuesta de los bots, escondidos, partida de bots completa y determinista, partidas guardadas antes de la 0.7. Antes: generador, día y noche, exploración (en la 0.6.4, también que el nombre de un lugar solo viaja a quien lo ha descubierto), IA y su presupuesto por partida, frases, ruta prevista igual a la del servidor, combate y equilibrio |
+| Cliente (`apps/web`) | **71/71 ✔** (0.8.0) | Rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
+| Integración (`apps/server`, PostgreSQL real) | **51/51 ✔** (0.8.0) | Fase 9: zona y etapa en la instantánea, eventos repartidos a todos, Silencio que bloquea el chat de sala. Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
+| Carga (`npm run load`, 30 s) | **✔** (0.8.0) | 24 humanos, mapa grande con niebla: tick p95 2,95 ms, respuesta p95 4 ms, 8,8 KB/s por jugador (la vista propia trae medidores e inventario, y la cabecera, la zona y los eventos) |
+| Extremo a extremo (Chrome real) | **1/1 ✔** (0.8.0) | Del registro a la partida en escritorio y móvil, con el mapa, la apariencia, el reloj de día, el holograma, la noche, la etapa de la partida, los medidores, descansar, las recetas (con los bots en pacífico para que nadie caiga antes de tiempo) y los fps de cada jugador con la página del otro congelada (en la última ejecución, 59,9 en escritorio y 60,1 en móvil; 39–55 según la ejecución: la máquina de pruebas tiene 2 núcleos y también ejecuta el servidor y los bots; con un solo jugador en la máquina, 54–60) |
+| Compilación y tipos | ✔ (0.8.0) | `tsc` en los 4 paquetes con `noUnusedLocals` y `noUnusedParameters`, build de servidor y web |
+| Rendimiento del mapa (banco: Chrome sin GPU, 24 personajes con 8 caídos, noche, niebla y bocadillos) | **✔** (0.6.4; en la 0.8, la escena con zona, tormenta, fuego y marcas va a 60 fps con 12 personajes) | CPU normal: 60 fps en escritorio 1280×720 y en móvil 390×844. CPU 4 veces más lenta, ya asentado: 57 en escritorio (densidad 0,75) y 60 en móvil (densidad 1) |
 | Rendimiento de la IA (23 bots, mapa grande, 5 min) | **✔** (0.6.2) | 0,8 ms de media por tick, p95 3,5 ms, p99 6,9 ms; arranque de cada partida ≤ 16 ms una vez caliente; hash del informe de equilibrio sin cambios |
 | Diseño (unslop-ui y detector de Impeccable) | **0 señales** | Todas las pantallas en la 0.6.0; en la 0.6.1, el detector sobre la pestaña Apariencia; en la 0.6.2, los bocadillos con el suelo de oficio de Impeccable y capturas a 1280×720 y 390×844 de día, de noche y en holograma; en la 0.6.3, ocho rumbos, caída, ruta prevista, marcas, tarjeta y barra «Ir» en dos rondas de capturas, revisión de diseño y de accesibilidad (contraste medido sobre cinco terrenos, tabulador, 320 px y muesca) |
-| Integración continua | ✔ (0.7.0) | `.github/workflows/pruebas.yml`: tipos, pruebas, build y E2E en cada subida a `main` y en cada PR |
-| Producción | ✔ (0.7.0) | Build del servidor y de la web servidos juntos por Fastify en la prueba E2E |
+| Integración continua | ✔ (0.8.0) | `.github/workflows/pruebas.yml`: tipos, pruebas, build y E2E en cada subida a `main` y en cada PR |
+| Producción | ✔ (0.8.0) | Build del servidor y de la web servidos juntos por Fastify en la prueba E2E |
 
 ## Skills y plugins instalados para el desarrollo
 
@@ -250,8 +266,9 @@ Notas de reparto:
 - **Fase 8:** fuego en el mapa, trampas, refugio, antorcha, bengala, humo y explosivo; robar; pactos de no
   agresión e intercambio atómico; compartir información; historial de relaciones; chat de espectadores;
   combates de más de dos luchadores a la vez.
-- **Fase 9:** eventos dinámicos y Director, zona segura y progresión; los cambios del mapa por eventos y las
-  capas de peligros y eventos.
+- **Fase 9:** el resto del catálogo de eventos (bestias, inundación, derrumbes, temblor, minas, sector sellado,
+  mercado negro, rumor, dilema, tregua forzada, misión secreta, espejismo…), objetivos secretos, favor y mecenas,
+  y victoria de distrito.
 - **Fase 10:** pantallas de partida, historial, logros, administración, ampliar el editor de apariencia (cara,
   marcas, barba, más prendas) y creación del personaje desde una foto con generación de piezas.
 - **Pase visual:** descargar las dos hojas de SpriteCook a `apps/web/public/map/` y recortarlas con
@@ -260,9 +277,10 @@ Notas de reparto:
 
 ## Errores y limitaciones conocidas
 
-- Sin zona segura ni Director (fase 9), una partida solo de bots con niebla puede pasar de 60 min cuando
-  quedan 2 o 3 que no se cruzan. En 6 simulaciones de 16 bots en el mapa de 96 × 96, las que acabaron lo
-  hicieron entre 21 y 52 min.
+- Las partidas de bots solos acaban algo antes de la horquilla de Estándar (30–50 min): en 6 simulaciones de 16
+  bots, entre 20 y 34 min, casi todas por combate.
+- El fuego y la ceniza se pintan por casillas: se notan los bordes cuadrados.
+- La victoria de distrito de la sala aún no tiene efecto.
 - Un humano que no hace nada puede caer: los bots buscan presas. La prueba E2E pone sus bots en pacífico.
 - En el móvil, los medidores y las acciones quedan debajo del mapa: hay que desplazarse para usarlos.
 - Los objetos del mapa se dibujan en vectorial hasta que estén las hojas de SpriteCook en `public/map/`.
@@ -283,13 +301,13 @@ Notas de reparto:
 
 ## Próximos pasos (sesión 7)
 
-1. **Fase 9:** el Director de eventos y la zona segura, que obligan a cruzarse al final de la partida.
-2. Lo que queda de la fase 8: fuego, trampas y objetos especiales (bengala, humo, explosivo), con los
-   estados Frío y Quemado de los eventos.
+1. **Fase 10:** pantallas de resultados con momentos destacados, historial y logros, y el resto de la interfaz.
+2. Lo que queda de las fases 8 y 9: fuego encendido por los jugadores, trampas, objetos especiales, favor y
+   mecenas, objetivos secretos y más eventos.
 3. En el móvil, un resumen de los medidores encima del mapa.
 
 ## Cómo continuar en la próxima sesión
 
-El código está en GitHub y `main` lo tiene todo hasta la 0.7.0. La integración continua ejecuta las pruebas en
+El código está en GitHub y `main` lo tiene todo hasta la 0.8.0. La integración continua ejecuta las pruebas en
 cada subida y en cada PR. Al empezar la próxima sesión basta con decir que siga desde el repositorio: lo
-siguiente es la fase 9.
+siguiente es la fase 10.

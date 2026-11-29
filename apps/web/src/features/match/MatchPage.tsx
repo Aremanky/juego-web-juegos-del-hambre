@@ -11,6 +11,7 @@ import { statusText } from './card';
 import { MapCanvas, type MapApi } from './MapCanvas';
 import { ParticipantCard } from './ParticipantCard';
 import { CardActions, CombatPanel, InventoryPanel, Offers, SurvivalHud } from './Survival';
+import { ArenaStatus } from './ArenaStatus';
 import { formatEta, previewFor, type Preview } from './plan';
 
 /** Repinta cada `ms` para las cuentas atrás. */
@@ -207,6 +208,7 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
           </section>
         )}
 
+        {m.phase === 'en_curso' && <ArenaStatus stage={m.stage} zone={m.zone} events={m.events} me={me ?? null} />}
         {me?.alive && me.self?.combat && <CombatPanel self={me.self} me={me} actors={m.actors} canAct={canAct} />}
         {me?.alive && me.self && m.me && <Offers self={me.self} actors={m.actors} canAct={canAct} me={m.me} />}
         <section className="panel me-box">

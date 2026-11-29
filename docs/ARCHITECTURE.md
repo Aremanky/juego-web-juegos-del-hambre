@@ -144,7 +144,7 @@ Migraciones: Drizzle Kit genera SQL en `apps/server/drizzle/`; el servidor las a
 | Nivel | Dónde | Cómo |
 |---|---|---|
 | Unitarias | `packages/shared/src/**/*.test.ts` | `npm test -w @ceniza/shared` |
-| Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones; fase 8: medidores, botín, inventario, recetas, beber, suelo, combate en la partida, huida y tregua, persecución, alianzas y traición, escondidos, partida de bots completa y partidas guardadas antes de la 0.7) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
+| Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones; fase 9: zona anidada y determinista, centro oculto hasta el aviso, tope del 35 % por minuto, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y partida de 16 bots que termina; fase 8: medidores, botín, inventario, recetas, beber, suelo, combate en la partida, huida y tregua, persecución, alianzas y traición, escondidos, partida de bots completa y partidas guardadas antes de la 0.7) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
 | Cliente (colocación de los bocadillos, reparto de líneas, figura, fotogramas y tarjeta) | `apps/web/src/**/*.test.ts` | `npm test -w @ceniza/web` |
 | Informe de equilibrio | `docs/BALANCE.md` | `npm run balance` (400 enfrentamientos por pareja y escenario) |
 | Carga (24 humanos, mapa grande, niebla) | `apps/server/test/load.test.ts` → `docs/LOAD.md` | `npm run load` (30 s; con `npm test` dura 10 s) |
@@ -419,3 +419,26 @@ los bots siguen con su memoria.
 - **Pendiente para la fase 9.** Sin zona segura ni Director, una partida solo de bots con niebla puede
   alargarse más de 60 min cuando quedan 2 o 3 que no se cruzan; en las simulaciones de 16 bots en 96 × 96,
   las que acaban lo hacen entre 21 y 52 min.
+
+## Etapas, zona segura y Director (fase 9, 0.8.0)
+
+- **Motor.** `director.ts`: la zona se planifica al crear el mundo con un generador propio (`seed:zona`), así
+  no altera el azar del mundo ni lo que ya era determinista; el Director sí tira del azar del mundo. Una vez
+  por segundo de juego, tras los medidores: etapa → anti-acampada → zona (avisos y daño) → eventos en curso
+  (aviso → activo → fin) → siguiente evento. Los eventos son módulos con peso, requisitos, aviso, duración y
+  `setup`/`start`/`tick`/`end`; los que atraen a la gente llevan `convergence`.
+- **Tope de daño.** `hurt()` aplica el daño de la zona y de los eventos con una ventana deslizante de 60 s por
+  persona (35 % de la salud máxima como mucho); mientras se intenta hacer daño no se regenera. Antes de cada
+  ronda de combate, el luchador parte de la salud real del personaje por si la zona le ha quitado algo.
+- **Efectos.** Otros sistemas consultan al Director: visión (niebla ×0,4, eclipse ×0,5, niebla de guerra aunque
+  la sala sea visible), sed (calor ×2,5), sigilo (lluvia +3), visión total (el Ojo), Silencio (bots y chat),
+  ceniza (sin cobertura ni botín) y escasez por etapa.
+- **Vistas.** En la cabecera de cada fotograma van la etapa, la zona (`ZoneDTO`: sin el centro del siguiente
+  círculo hasta su aviso), los eventos en curso y las marcas públicas (cajas, desafíos, rayos y posiciones
+  reveladas). El fuego y la ceniza, que pueden ser cientos de casillas, solo viajan cuando cambian. El cliente
+  interpola el círculo con `zoneCircleAt`, igual que el motor.
+- **Opciones de sala.** `rules.pace`, `zone`, `events`, `startingKit` y `allianceMax` vienen de la
+  configuración de la sala.
+- **Coste.** Con 16 bots en el mapa grande y niebla, unos 0,08 ms por tick. Carga de 24 humanos: tick p95
+  2,95 ms y 8,8 KB/s por jugador (la cabecera lleva la zona y los eventos). El mapa del banco con zona,
+  tormenta, fuego y marcas va a 60 fps.

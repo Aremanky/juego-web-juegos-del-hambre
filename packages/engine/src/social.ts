@@ -56,7 +56,8 @@ export function proposeAlliance(w: World, a: ActorState, targetId: string): Worl
   if (areAllies(w, a.id, b.id)) throw new IntentError('Ya sois aliados');
   const mine = allianceOf(w, a);
   if (allianceOf(w, b)) throw new IntentError(`${b.name} ya está en una alianza`);
-  if (mine && mine.members.length >= MAX_ALLIANCE) throw new IntentError(`Una alianza tiene como mucho ${MAX_ALLIANCE} miembros`);
+  const max = w.rules.allianceMax ?? MAX_ALLIANCE;
+  if (mine && mine.members.length >= max) throw new IntentError(`Una alianza tiene como mucho ${max} miembros`);
   if (w.offers.some((o) => o.from === a.id)) throw new IntentError('Ya tienes una propuesta pendiente');
   if (w.offers.some((o) => o.from === b.id && o.to === a.id)) throw new IntentError(`${b.name} ya te ha propuesto una alianza: respóndele`);
   const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'alianza', at: w.t, expiresAt: w.t + OFFER_MS };
@@ -76,7 +77,7 @@ export function respondOffer(w: World, a: ActorState, offerId: number, yes: bool
   if (!yes) return ev;
   if (allianceOf(w, a)) throw new IntentError('Ya estás en una alianza');
   let al = allianceOf(w, from);
-  if (al && al.members.length >= MAX_ALLIANCE) throw new IntentError('Su alianza ya está completa');
+  if (al && al.members.length >= (w.rules.allianceMax ?? MAX_ALLIANCE)) throw new IntentError('Su alianza ya está completa');
   if (al) {
     al.members.push(a.id);
     ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'entra' });

@@ -85,7 +85,33 @@ useMatch.setState({
   clock: { t: 0, at: Date.now(), running: true },
   day: night ? { dayMs: 1000, nightMs: 1e9, startAt: -60_000 } : null,
   speech,
+  ...(q.has('arena') ? arena() : {}),
 });
+
+/** Fase 9 en el banco: zona cerrándose con el siguiente círculo anunciado, tormenta, fuego y marcas. */
+function arena() {
+  const c = map.center;
+  const ring = (dx: number, dy: number) => (c.y + dy) * SIZE + c.x + dx;
+  const fire: number[] = [];
+  const ash: number[] = [];
+  for (let dy = -3; dy <= 3; dy++) for (let dx = 6; dx <= 12; dx++) (Math.abs(dy) + dx < 11 ? ash : fire).push(ring(dx, dy));
+  return {
+    stage: 'intensificacion' as const,
+    zone: { stage: 2, stages: 6, from: { x: c.x, y: c.y, r: SIZE * 0.28 }, to: { x: c.x - 4, y: c.y + 3, r: SIZE * 0.18 }, warnAt: -60_000, closeAt: -1000, doneAt: 600_000, damage: 0.15 },
+    events: [
+      { id: 1, key: 'tormenta' as const, phase: 'activo' as const, startsAt: -1000, until: 600_000, x: c.x - 6, y: c.y - 6, r: 10 },
+      { id: 2, key: 'calor' as const, phase: 'activo' as const, startsAt: -1000, until: 600_000 },
+    ],
+    marks: [
+      { kind: 'caja' as const, x: c.x + 4, y: c.y - 6 },
+      { kind: 'desafio' as const, x: c.x - 9, y: c.y + 5 },
+      { kind: 'rayo' as const, x: c.x - 5, y: c.y - 7, at: 1e12 },
+      { kind: 'posicion' as const, x: c.x + 2, y: c.y + 8, at: 0, actorId: 'a3' },
+    ],
+    fire,
+    ash,
+  };
+}
 createRoot(document.getElementById('root')!).render(
   <div className="map-wrap" style={{ position: 'fixed', inset: 0 }}>
     <MapCanvas onCell={() => undefined} onActor={() => undefined} />

@@ -162,3 +162,13 @@
 .pcard-actions { margin-top: 0.6rem; display: grid; gap: 0.4rem; }
 .give-row select { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) { .meter-fill { transition: none; } .meter-warn .meter-fill { animation: none; } }
+
+/* ---- Fase 9: estado de la arena ---- */
+.arena-status { display: grid; gap: 0.45rem; }
+.arena-head { display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; }
+.stage-chip { font-family: var(--font-display, inherit); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; padding: 0.15rem 0.5rem; border: 1px solid var(--line); color: var(--hueso); }
+.stage-intensificacion { border-color: rgba(201, 162, 75, 0.7); color: var(--oro); }
+.stage-final { border-color: rgba(194, 38, 58, 0.75); color: #f1b3b9; }
+.arena-warn { margin: 0; color: #f1b3b9; }
+.arena-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.arena-events li { padding-left: 0.6rem; border-left: 2px solid var(--oro); }

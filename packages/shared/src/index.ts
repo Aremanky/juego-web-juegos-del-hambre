@@ -8,6 +8,7 @@ export * from './game/items.js';
 export * from './game/catalog.js';
 export * from './game/loot.js';
 export * from './game/survival.js';
+export * from './game/director.js';
 export * from './game/situational.js';
 export * from './game/breakdown.js';
 export * from './game/daynight.js';
@@ -26,4 +27,4 @@ export * from './schemas/api.js';
 export * from './schemas/lobby.js';
 export * from './schemas/match.js';
 
-export const APP_VERSION = '0.7.0';
+export const APP_VERSION = '0.8.0';

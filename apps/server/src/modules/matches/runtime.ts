@@ -1,4 +1,4 @@
-import type { Act, ActorView, MatchEventDTO, MatchSnapshot } from '@ceniza/shared';
+import { EVENT_INFO, ITEMS, STAGE_LABEL, isItemKey, type Act, type ActorView, type MatchEventDTO, type MatchSnapshot } from '@ceniza/shared';
 import {
   IntentError,
   TICK_MS,
@@ -7,7 +7,12 @@ import {
   actorOfUser,
   allianceOf,
   dropsFor,
+  eventsView,
+  fireView,
+  marksView,
   seesPoint,
+  silenced,
+  zoneView,
   castVote,
   computeView,
   eliminate,
@@ -62,6 +67,8 @@ interface SentState {
   clockAt: number;
   /** Objetos del suelo enviados (JSON), para mandar la lista solo cuando cambia. */
   drops: string;
+  /** Fuego y ceniza enviados (JSON): pueden ser cientos de casillas, solo cuando cambian. */
+  fire: string;
 }
 
 const POLICY_TEXT = {
@@ -200,12 +207,24 @@ export class MatchRuntime {
       header: JSON.stringify(this.header(this.eligible())),
       clockAt: now,
       drops: JSON.stringify(snap.drops ?? []),
+      fire: JSON.stringify({ fire: snap.fire ?? [], ash: snap.ash ?? [] }),
     });
   }
 
   private header(eligible: string[]) {
     const w = this.world;
-    return { phase: w.phase, phaseEndsAt: w.phaseEndsAt, paused: pauseDTO(w, eligible), vote: voteDTO(w, eligible), winnerId: w.winnerId, cache: w.cache };
+    return {
+      phase: w.phase,
+      phaseEndsAt: w.phaseEndsAt,
+      paused: pauseDTO(w, eligible),
+      vote: voteDTO(w, eligible),
+      winnerId: w.winnerId,
+      cache: w.cache,
+      stage: w.stage,
+      zone: zoneView(w),
+      events: eventsView(w),
+      marks: marksView(w),
+    };
   }
 
   /** Fotograma por destinatario con solo lo que ha cambiado desde lo último que recibió. */
@@ -216,6 +235,7 @@ export class MatchRuntime {
     const headerJson = JSON.stringify(header);
     const views = new Map<string, ActorView[]>();
     const drops = new Map<string, string>();
+    const fireJson = JSON.stringify(fireView(w));
     for (const [socketId, userId] of this.host.sockets()) {
       const st = this.sent.get(socketId);
       if (!st) {
@@ -237,11 +257,13 @@ export class MatchRuntime {
       let dj = drops.get(userId);
       if (dj === undefined) drops.set(userId, (dj = JSON.stringify(dropsFor(w, userId))));
       const dropsChanged = dj !== st.drops;
+      const fireChanged = fireJson !== st.fire;
       const clockDue = now - st.clockAt >= 2000;
-      if (!force && !changed.length && st.header === headerJson && !clockDue && !dropsChanged) continue;
+      if (!force && !changed.length && st.header === headerJson && !clockDue && !dropsChanged && !fireChanged) continue;
       st.header = headerJson;
       st.clockAt = now;
       if (dropsChanged) st.drops = dj;
+      if (fireChanged) st.fire = fireJson;
       this.perf.frames++;
       this.perf.bytes += headerJson.length + bytes + 120 + (dropsChanged ? dj.length : 0);
       this.deps.io.emitToSocket(socketId, 'match:frame', {
@@ -251,6 +273,7 @@ export class MatchRuntime {
         actors: changed,
         gone: [],
         ...(dropsChanged ? { drops: JSON.parse(dj) } : {}),
+        ...(fireChanged ? JSON.parse(fireJson) : {}),
       });
     }
   }
@@ -282,6 +305,10 @@ export class MatchRuntime {
             return `${who} muere de hambre.${tail}`;
           case 'heridas':
             return `${who} sucumbe a sus heridas.${tail}`;
+          case 'zona':
+            return `La zona alcanza a ${who}.${tail}`;
+          case 'evento':
+            return `${who} cae ante la arena.${tail}`;
         }
         return `${who} cae.${tail}`;
       }
@@ -327,6 +354,24 @@ export class MatchRuntime {
         if (e.result === 'entra') return `${actor} se une a la alianza.`;
         const gone = actorById(this.world, e.actorId)?.alive === false ? `${actor} ha caído` : `${actor} deja la alianza`;
         return e.result === 'deshecha' ? `${gone}: la alianza se deshace.` : `${gone}.`;
+      }
+      case 'etapa':
+        if (e.stage === 'desarrollo') return 'Termina el estallido: empieza el desarrollo de los Juegos.';
+        if (e.stage === 'intensificacion') return e.zone ? 'Intensificación: la arena empieza a cerrarse y escasean los recursos.' : 'Intensificación: los Arquitectos aprietan y escasean los recursos.';
+        if (e.stage === 'final') return 'Final: quedan pocos. Los Arquitectos empujan al encuentro.';
+        return `Etapa: ${STAGE_LABEL[e.stage]}.`;
+      case 'zona':
+        return e.phase === 'aviso'
+          ? `La zona se cerrará en 30 s (cierre ${e.stage} de ${e.stages}): ve al nuevo círculo.`
+          : e.stage >= e.stages
+            ? 'El último cierre: no quedará ningún sitio seguro.'
+            : `La zona se está cerrando (cierre ${e.stage} de ${e.stages}).`;
+      case 'evento': {
+        const info = EVENT_INFO[e.key];
+        if (e.phase === 'aviso') return `Los Arquitectos anuncian: ${info.name}. ${info.desc}`;
+        if (e.phase === 'inicio') return e.key === 'suministros' ? 'Los suministros han caído: la caja está en el punto marcado.' : `${info.name}: empieza.`;
+        if (e.key === 'desafio' && e.winnerId) return `${this.name(e.winnerId)} gana el gran desafío${e.prize && isItemKey(e.prize) ? ` y se lleva ${ITEMS[e.prize].name.toLowerCase()}` : ''}.`;
+        return `${info.name}: termina.`;
       }
       case 'oferta':
         return `${this.name(e.offer.from)} te propone una alianza.`;
@@ -496,6 +541,11 @@ export class MatchRuntime {
   act(userId: string, act: Act): void {
     const ev = this.guard(() => actIntent(this.world, this.actorFor(userId).id, act));
     this.after(ev);
+  }
+
+  /** El Silencio de los Arquitectos: nadie puede hablar en la sala mientras dura. */
+  silenced(): boolean {
+    return silenced(this.world);
   }
 
   /** Sockets de los miembros de la alianza de un usuario (para su chat privado), o null si no tiene. */
