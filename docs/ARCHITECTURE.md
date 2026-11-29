@@ -144,7 +144,7 @@ Migraciones: Drizzle Kit genera SQL en `apps/server/drizzle/`; el servidor las a
 | Nivel | Dónde | Cómo |
 |---|---|---|
 | Unitarias | `packages/shared/src/**/*.test.ts` | `npm test -w @ceniza/shared` |
-| Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones; fase 9: zona anidada y determinista, centro oculto hasta el aviso, tope del 35 % por minuto, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y partida de 16 bots que termina; fase 8: medidores, botín, inventario, recetas, beber, suelo, combate en la partida, huida y tregua, persecución, alianzas y traición, escondidos, partida de bots completa y partidas guardadas antes de la 0.7) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
+| Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones; 0.8.1: fuego y cocina, frío, refugio, trampas visibles solo para su alianza, humo y huida, bengala, explosivo, antorcha, pactos, trueques, información, robo como traición, duelos de dos contra dos y de tres contra uno, primera sangre y mecenas, objetivos, victoria de distrito, los 17 eventos nuevos, derrumbe que corta rutas, bestias, tregua forzada, noche eterna, dilema y determinismo con todo; fase 9: zona anidada y determinista, centro oculto hasta el aviso, tope del 35 % por minuto, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y partida de 16 bots que termina; fase 8: medidores, botín, inventario, recetas, beber, suelo, combate en la partida, huida y tregua, persecución, alianzas y traición, escondidos, partida de bots completa y partidas guardadas antes de la 0.7) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
 | Cliente (colocación de los bocadillos, reparto de líneas, figura, fotogramas y tarjeta) | `apps/web/src/**/*.test.ts` | `npm test -w @ceniza/web` |
 | Informe de equilibrio | `docs/BALANCE.md` | `npm run balance` (400 enfrentamientos por pareja y escenario) |
 | Carga (24 humanos, mapa grande, niebla) | `apps/server/test/load.test.ts` → `docs/LOAD.md` | `npm run load` (30 s; con `npm test` dura 10 s) |
@@ -442,3 +442,43 @@ los bots siguen con su memoria.
 - **Coste.** Con 16 bots en el mapa grande y niebla, unos 0,08 ms por tick. Carga de 24 humanos: tick p95
   2,95 ms y 8,8 KB/s por jugador (la cabecera lleva la zona y los eventos). El mapa del banco con zona,
   tormenta, fuego y marcas va a 60 fps.
+
+## Fases 8 y 9 completas (0.8.1)
+
+- **Lo que hay en la arena.** `arena.ts` guarda en `w.props` lo que se monta, se lanza o aparece: fuegos,
+  trampas, refugios, humo, bengalas, explosivos, drones de mecenas, bestias, minas, cuevas de un temblor, cajas del
+  espejismo y misiones. Cada tick: trampas y minas que se pisan, explosivos que estallan, drones que vuelan hacia
+  su dueño y bestias que cazan (olfato, miedo al fuego, se defienden solos quienes las tienen al lado). Cada
+  segundo: lo que caduca, la lluvia que apaga y la llama de las antorchas. `propsFor` decide qué ve cada uno: una
+  trampa, su dueño, su alianza y quien la descubre al buscar; el humo de un fuego, a 25 casillas; el dron, a 12;
+  las bestias, como a las personas; las cajas falsas, solo con Instinto 7. Viaja por destinatario y solo cuando
+  cambia.
+- **Capas del terreno.** Inundaciones (cuentan como agua) y derrumbes (no se pasa) en `w.flood` y `w.rubble`.
+  `arenaMap(w)` da el mapa con esas capas (en caché por versión) y es el que usan `moveIntent`, las persecuciones
+  y las huidas; `findPath` respeta `map.blocked`. El cliente recibe las mismas listas y su vista previa aplica
+  `withOverlays`, así lo que se ve antes de ir es lo que hace el servidor. Un derrumbe corta las rutas en curso
+  que lo atraviesan.
+- **Estados nuevos.** Quemado, Aturdido, Fractura, Frío, Pánico y Atrapado son estados con hora de fin (`fx`).
+  Aturdido bloquea las acciones y el movimiento; Atrapado, el movimiento; Pánico, empezar ataques; Fractura frena
+  un 20 %. El frío lo calcula `survivalStep` (noche en altura o helada sin calor) con `warmed()`.
+- **Social.** `social.ts` añade pactos (`w.pacts`; atacar con pacto llama a `breakPact`), trueques atómicos
+  (validan sitio en las dos mochilas antes de tocar nada), contar lo que sabes, robar (una acción larga que acaba
+  en `finishSteal`: si sale mal, `forceEncounter`) y liberar. `logRelation` apunta el historial de la partida
+  (`w.relations`) y `relationsFor` lo filtra para cada uno (lo público, lo suyo y lo de su alianza).
+- **Combates de más de dos.** `encounter.ts`: un encuentro tiene `sides` (todos los que pelean) y `duels` (cada
+  duelo es un `Combat` de la fase 5). `pairUp` empareja a los libres de cada bando; los que sobran flanquean un
+  duelo de su bando como apoyo (`Support`). Cada ronda resuelve todos los duelos; `settle` saca a quien cae, huye o
+  pacta una tregua y vuelve a emparejar. Los encuentros guardados antes de la 0.8.1 pasan a un solo duelo.
+- **Favor, mecenas y objetivos.** `favor.ts`: `gainFavor` (con `favorMult` y los rasgos), `creditKill` (primera
+  sangre, eliminación, cazar al líder), objetivos secretos con su propio azar (`objetivos:semilla`), mecenas por
+  dron, mercado negro y misiones. La vista propia lleva el favor, el objetivo, la misión, el envío en camino, el
+  catálogo con sus precios, los pactos y el historial.
+- **Director.** 32 eventos. Los nuevos usan las capas (inundación, marea, derrumbe), `w.props` (bestias, minas,
+  cueva, espejismo, misiones), `w.truceUntil` (tregua forzada) y `w.nightUntil` (noche eterna). Los dañinos apuntan
+  quién estuvo dentro (`exposedTo`) para darle favor al terminar. `EventDTO.rect` describe el sector sellado.
+- **Servidor.** Textos de cada evento nuevo, causas de eliminación `trampa` y `explosivo`, ofertas de pacto y
+  trueque, `pacto` (el roto, para todos) y `explosion` (para quien ve el sitio). `spectatorSockets` reparte el
+  chat de los caídos y de quien solo mira; los vivos no lo reciben. La sala pasa `districtVictory` al motor.
+- **Coste.** Seis partidas de 16 bots en el mapa grande con niebla: de 0,09 a 0,26 ms de media por tick. Carga de
+  24 humanos: tick p95 4,22 ms y 10,65 KB/s por jugador (la vista propia trae el catálogo, el objetivo y el
+  historial). El banco del mapa con todos los objetos nuevos va a 59–60 fps.
