@@ -59,7 +59,7 @@ export const PLAYSTYLE_KEYS = ['cazador', 'superviviente', 'saqueador', 'diploma
 export type PlaystyleKey = (typeof PLAYSTYLE_KEYS)[number];
 
 /** Lo que la IA de un bot puede decidir (GDD §13). Comer, curarse y equiparse los hace sin pensarlo como acción. */
-export const BOT_ACTION_KEYS = ['obelisco', 'explorar', 'acechar', 'atacar', 'huir', 'esconderse', 'esperar', 'beber', 'buscar', 'fabricar', 'descansar', 'recoger', 'aliarse', 'traicionar'] as const;
+export const BOT_ACTION_KEYS = ['obelisco', 'explorar', 'acechar', 'atacar', 'huir', 'esconderse', 'esperar', 'beber', 'buscar', 'fabricar', 'descansar', 'recoger', 'aliarse', 'traicionar', 'zona', 'evento'] as const;
 export type BotActionKey = (typeof BOT_ACTION_KEYS)[number];
 
 export interface PlaystyleDef {
@@ -73,9 +73,9 @@ export interface PlaystyleDef {
 }
 
 export const PLAYSTYLES: Record<PlaystyleKey, PlaystyleDef> = {
-  cazador: { key: 'cazador', name: 'Cazador', description: 'Prioriza encontrar y eliminar rivales.', attrBias: { potencia: 2, instinto: 1.5, reflejos: 1 }, preferredAbilities: ['rastrear', 'golpeBrutal', 'ojoCertero', 'carrera'], actionBias: { acechar: 1.3, atacar: 1.3, huir: 0.9, esconderse: 0.85, buscar: 0.9, aliarse: 0.8 } },
+  cazador: { key: 'cazador', name: 'Cazador', description: 'Prioriza encontrar y eliminar rivales.', attrBias: { potencia: 2, instinto: 1.5, reflejos: 1 }, preferredAbilities: ['rastrear', 'golpeBrutal', 'ojoCertero', 'carrera'], actionBias: { acechar: 1.3, atacar: 1.3, huir: 0.9, esconderse: 0.85, buscar: 0.9, aliarse: 0.8, evento: 1.15 } },
   superviviente: { key: 'superviviente', name: 'Superviviente', description: 'Evita combates y aguanta hasta el final.', attrBias: { aguante: 2, sigilo: 1.5, instinto: 1 }, preferredAbilities: ['ultimoAliento', 'forrajeo', 'camuflaje', 'resistenciaDolor'], actionBias: { huir: 1.2, esconderse: 1.3, esperar: 1.25, acechar: 0.75, atacar: 0.75, obelisco: 0.75, buscar: 1.2, descansar: 1.2, beber: 1.1 } },
-  saqueador: { key: 'saqueador', name: 'Saqueador', description: 'Va a por el mejor botín y los suministros.', attrBias: { reflejos: 1.5, potencia: 1, instinto: 1.5 }, preferredAbilities: ['carrera', 'forrajeo', 'escalada'], actionBias: { obelisco: 1.35, explorar: 1.15, acechar: 0.9, buscar: 1.3, recoger: 1.4 } },
+  saqueador: { key: 'saqueador', name: 'Saqueador', description: 'Va a por el mejor botín y los suministros.', attrBias: { reflejos: 1.5, potencia: 1, instinto: 1.5 }, preferredAbilities: ['carrera', 'forrajeo', 'escalada'], actionBias: { obelisco: 1.35, explorar: 1.15, acechar: 0.9, buscar: 1.3, recoger: 1.4, evento: 1.4 } },
   diplomatico: { key: 'diplomatico', name: 'Diplomático', description: 'Teje alianzas y pactos.', attrBias: { carisma: 2.5, aguante: 1 }, preferredAbilities: ['labia', 'showman', 'intimidar'], actionBias: { acechar: 0.8, atacar: 0.85, explorar: 1.1, huir: 1.05, aliarse: 1.5, traicionar: 0.6 } },
   trampero: { key: 'trampero', name: 'Trampero', description: 'Emboscadas, trampas y señuelos.', attrBias: { ingenio: 2.5, sigilo: 1.5 }, preferredAbilities: ['trampero', 'senuelo', 'camuflaje'], actionBias: { esconderse: 1.25, esperar: 1.25, obelisco: 0.85, acechar: 1.05, atacar: 1.1, fabricar: 1.4 } },
   equilibrado: { key: 'equilibrado', name: 'Equilibrado', description: 'Se adapta a lo que ofrezca la arena.', attrBias: {}, preferredAbilities: ['primerosAuxilios', 'forrajeo', 'carrera'], actionBias: {} },

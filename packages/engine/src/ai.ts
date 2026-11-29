@@ -47,6 +47,7 @@ import { createFighter, fight, startCombat } from './combat.js';
 import { reachOf } from './encounter.js';
 import { inBounds, regionAt, tileAt, type Cell } from './map.js';
 import { allianceOf, alliesOf } from './social.js';
+import { frozen, sheltered, zoneCircle, zoneGoal } from './director.js';
 import { armorOf, maxHpOf, maxKgOf, searchKind, statsOf, waterKind, weaponOf } from './survival.js';
 import { T } from './terrain.js';
 import { trySpeak, want } from './speech.js';
@@ -69,6 +70,8 @@ export const BOT_ACTION_LABEL: Record<BotAction, string> = {
   recoger: 'recoge algo del suelo',
   aliarse: 'propone una alianza',
   traicionar: 'traiciona',
+  zona: 'vuelve a la zona segura',
+  evento: 'va a por lo que anuncian los Arquitectos',
 };
 
 export interface BotMind {
@@ -601,7 +604,7 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
     if (!human) {
       const mine = allianceOf(w, a);
       const pending = w.offers.some((o) => o.from === a.id);
-      if (!pending && alive > 3 && (mine?.members.length ?? 1) < MAX_ALLIANCE) {
+      if (!pending && alive > 3 && (mine?.members.length ?? 1) < (w.rules.allianceMax ?? MAX_ALLIANCE)) {
         mind.proposed ??= {};
         let cand: { s: Seen; v: number } | null = null;
         for (const s of seen) {
@@ -626,14 +629,61 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
       }
     }
   }
+  // Fase 9: la zona segura manda; los rayos y el fuego se esquivan; lo que anuncian los Arquitectos atrae.
+  const zGoal = zoneGoal(w);
+  const zNow = zoneCircle(w);
+  if (zGoal) {
+    const d = Math.hypot(me.x - zGoal.x, me.y - zGoal.y);
+    const outNow = !!zNow && Math.hypot(me.x - zNow.x, me.y - zNow.y) > zNow.r - 0.5;
+    if (d > zGoal.r - 1.5) {
+      const k = (zGoal.r * (zGoal.r > 4 ? 0.55 : 0.3)) / Math.max(1, d);
+      const g = nearestWalkable(w, zGoal.x + (me.x - zGoal.x) * k, zGoal.y + (me.y - zGoal.y) * k, 4);
+      if (g) opts.push({ action: 'zona', score: combine([outNow ? 1 : 0.8, 1 - danger * 0.3]) * (outNow ? 1.3 : 1), goal: g, targetId: null });
+    }
+  }
+  let hazard: { x: number; y: number } | null = null;
+  for (const m of w.marks) if (m.kind === 'rayo' && (m.at ?? 0) > w.t && Math.hypot(m.x - me.x, m.y - me.y) <= 2.5) hazard = m;
+  if (!hazard) {
+    const S = w.map.size;
+    for (const k of Object.keys(w.fire.burning)) {
+      const i = Number(k);
+      const fx = i % S;
+      const fy = Math.floor(i / S);
+      if (Math.hypot(fx - me.x, fy - me.y) <= 2.5) {
+        hazard = { x: fx, y: fy };
+        break;
+      }
+    }
+  }
+  if (hazard) {
+    const goal = fleeGoal(w, me, hazard);
+    if (goal) opts.push({ action: 'huir', score: 0.97, goal, targetId: null });
+  }
+  if (!protectedMode) {
+    for (const m of w.marks) {
+      if (m.kind !== 'caja' && m.kind !== 'desafio') continue;
+      const d = Math.hypot(m.x - me.x, m.y - me.y);
+      if (d > 35 || d <= 0.8) continue;
+      const inside = !zGoal || Math.hypot(m.x - zGoal.x, m.y - zGoal.y) <= zGoal.r;
+      opts.push({ action: 'evento', score: combine([0.35 + pers.greed * 0.4 + pers.aggression * 0.2, 1 - danger, 1 - d / 40]) * (inside ? 0.9 : 0.3), goal: { x: m.x, y: m.y }, targetId: null });
+    }
+  }
+  const cold = frozen(w) && !sheltered(w, a);
   if (here < 5) {
     const goal = nearestCover(w, me);
-    const need2 = (protectedMode ? 0.8 : 0.15) + (night ? 0.25 : 0) + (seen.length ? 0.2 : 0);
+    const need2 = (protectedMode ? 0.8 : 0.15) + (night ? 0.25 : 0) + (seen.length ? 0.2 : 0) + (cold ? 0.5 : 0);
     if (goal) opts.push({ action: 'esconderse', score: combine([need2, 0.3 + pers.caution * 0.7]), goal, targetId: null });
   } else if (!a.route && a.stance !== 'esconder' && (protectedMode || danger > 0.1 || night)) {
     opts.push({ action: 'esconderse', score: combine([(protectedMode ? 0.8 : 0.3) + danger * 0.5, 0.3 + pers.caution * 0.7]), goal: null, targetId: null, act: { type: 'postura', stance: 'esconder' } });
   }
   opts.push({ action: 'esperar', score: 0.1 + (here >= 5 ? pers.caution * 0.3 + (protectedMode ? 0.5 : 0) : 0), goal: null, targetId: null });
+  // Con la zona cerrándose, ir a cualquier sitio fuera del círculo seguro apenas compensa.
+  if (zGoal) {
+    for (const o of opts) {
+      if (!o.goal || o.action === 'zona') continue;
+      if (Math.hypot(o.goal.x - zGoal.x, o.goal.y - zGoal.y) > zGoal.r) o.score *= o.action === 'huir' ? 0.6 : 0.3;
+    }
+  }
   // El estilo de juego modula los pesos: el cazador acecha más, el superviviente se esconde más…
   const bias = PLAYSTYLES[playstyleOf(a)].actionBias;
   for (const o of opts) o.score *= bias[o.action] ?? 1;
@@ -697,6 +747,10 @@ function decide(w: World, a: ActorState, ev: WorldEvent[]): void {
 
   const seen = perceive(w, a);
   for (const s of seen) mind.seen[s.o.id] = { x: s.pos.x, y: s.pos.y, t: w.t };
+  // Las posiciones que revelan los Arquitectos son públicas: también las apunta.
+  for (const m of w.marks) {
+    if (m.kind === 'posicion' && m.actorId && m.actorId !== a.id && (mind.seen[m.actorId]?.t ?? -1) < (m.at ?? 0)) mind.seen[m.actorId] = { x: m.x, y: m.y, t: m.at ?? w.t };
+  }
   for (const id of Object.keys(mind.seen)) {
     if (w.t - mind.seen[id].t > diff.memoryMs || !actorById(w, id)?.alive) delete mind.seen[id];
   }

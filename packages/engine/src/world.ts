@@ -64,7 +64,26 @@ import {
   type Busy,
   type Drop,
 } from './survival.js';
-import { slotsOf, weightOf } from '@ceniza/shared';
+import { slotsOf, weightOf, type EventKey, type MatchStage } from '@ceniza/shared';
+import {
+  directorStep,
+  emptyPhase9,
+  eventFog,
+  eventVision,
+  eventsView,
+  fireView,
+  giveStartingKit,
+  isAsh,
+  marksView,
+  onDeath,
+  raining,
+  revealing,
+  zoneView,
+  type ActiveEvent,
+  type DirectorState,
+  type Mark,
+  type ZonePlan,
+} from './director.js';
 import { onElimination, speechTriggers, victoryLine, type TalkState } from './speech.js';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
@@ -167,6 +186,16 @@ export interface ActorState {
   venganza: string | null;
   /** Última vez que compartió algo con un aliado (la reputación sube como mucho cada 2 min). */
   sharedAt?: number;
+  // ---- Fase 9
+  /** Fuera de la zona en el último segundo (para avisar al salir y al volver). */
+  outZone?: boolean;
+  /** Pasando frío en una helada. */
+  cold?: boolean;
+  /** Última vez que la zona o un evento intentaron hacerle daño (sin regenerar mientras tanto). */
+  hurtAt?: number;
+  /** Anti-acampada: dónde se paró y desde cuándo no se aleja 4 casillas. */
+  campAt?: { x: number; y: number };
+  campSince?: number;
 }
 
 export interface WorldRules {
@@ -181,6 +210,12 @@ export interface WorldRules {
   nightMs?: number;
   /** Los bots hablan (false con el chat de partida desactivado). Sin él: sí. */
   speech?: boolean;
+  /** Fase 9 (opciones de sala): ritmo, zona segura, intensidad de eventos, kit de inicio y tamaño de alianza. */
+  pace?: 'rapida' | 'estandar' | 'larga' | 'ilimitada';
+  zone?: 'desactivada' | 'lenta' | 'normal' | 'rapida';
+  events?: 'baja' | 'media' | 'alta' | 'caos';
+  startingKit?: 'ninguno' | 'basico';
+  allianceMax?: number;
 }
 
 export interface PauseState {
@@ -238,11 +273,30 @@ export interface World {
   truces: Record<string, number>;
   /** Traiciones (públicas: se anuncian a todos y los bots las recuerdan). */
   betrayals: { by: string; victim: string; t: number }[];
+  // ---- Fase 9
+  zone: ZonePlan | null;
+  /** Avisos de la zona ya dados (2 por cierre: aviso y cierre). */
+  zoneNotice: number;
+  stage: MatchStage;
+  director: DirectorState;
+  events: ActiveEvent[];
+  eventSeq: number;
+  marks: Mark[];
+  /** Incendios: casillas ardiendo (desde cuándo) y convertidas en ceniza. */
+  fire: { burning: Record<number, number>; ash: number[] };
+  /** Daño de zona y eventos de cada uno en el último minuto (tope del 35 %). */
+  evDmg: Record<string, [number, number][]>;
+  /** El Ojo de los Arquitectos (todos ven a todos) y el Silencio, hasta cuándo. */
+  revealUntil: number;
+  silentUntil: number;
 }
 
 export type WorldEvent =
   | { type: 'fase'; phase: MatchPhase }
   | { type: 'eliminado'; actorId: string; cause: EliminationCause; place: number; killerId?: string | null }
+  | { type: 'etapa'; stage: MatchStage; zone: boolean }
+  | { type: 'zona'; phase: 'aviso' | 'cierre'; stage: number; stages: number; at: number }
+  | { type: 'evento'; key: EventKey; phase: 'aviso' | 'inicio' | 'fin'; id: number; at?: number; x?: number; y?: number; r?: number; winnerId?: string; prize?: string }
   | { type: 'fin'; winnerId: string | null }
   | { type: 'pausa'; reason: 'votacion' | 'reinicio' }
   | { type: 'reanudada' }
@@ -315,7 +369,7 @@ export function createWorld(opts: { seed: string; mapSize: number; actors: Actor
     } as unknown as ActorState;
   });
   for (const a of actors) initSurvival(a);
-  return {
+  const w: World = {
     v: 1,
     seed: opts.seed,
     map,
@@ -330,7 +384,10 @@ export function createWorld(opts: { seed: string; mapSize: number; actors: Actor
     rules: opts.rules,
     winnerId: null,
     ...emptyPhase8(map, actors.length),
+    ...emptyPhase9(opts.seed, map, opts.rules),
   };
+  giveStartingKit(w);
+  return w;
 }
 
 /** Lo que la fase 8 añade al mundo (también para partidas guardadas antes de la 0.7). */
@@ -371,18 +428,21 @@ export function visionAt(w: World, a: ActorState, p: { x: number; y: number }): 
   const tile = tileAt(w.map, x, y);
   const day = a.visionBy?.[tile] ?? a.vision;
   const carries = (k: ItemKey) => !!a.inv?.some((s) => s.k === k);
-  // Gafas nocturnas: de noche casi como de día. Prismáticos: +20 % de día.
+  // Gafas nocturnas: de noche casi como de día. Prismáticos: +20 % de día. Niebla espesa y eclipse la recortan.
+  const ev = eventVision(w);
   if (w.night) {
-    if (carries('gafas')) return day * 0.9;
-    if (a.visionNight) return a.visionNight[tile] ?? a.vision * 0.6;
-    return day * 0.6;
+    if (carries('gafas')) return day * 0.9 * ev;
+    if (a.visionNight) return (a.visionNight[tile] ?? a.vision * 0.6) * ev;
+    return day * 0.6 * ev;
   }
-  return carries('prismaticos') ? day * 1.2 : day;
+  return (carries('prismaticos') ? day * 1.2 : day) * ev;
 }
 
 const coverAt = (w: World, p: { x: number; y: number }) => {
   const x = Math.min(w.map.size - 1, Math.max(0, Math.round(p.x)));
   const y = Math.min(w.map.size - 1, Math.max(0, Math.round(p.y)));
+  // La ceniza de un incendio no tapa nada.
+  if (isAsh(w, x, y)) return 0;
   return TERRAIN_RULES[TERRAIN_KINDS[tileAt(w.map, x, y)] ?? 'pradera'].cover;
 };
 
@@ -395,7 +455,7 @@ export function isHidden(w: World, a: ActorState, p = positionAt(a, w.t)): boole
 /** Fracción de su radio de visión a la que un observador descubre a alguien escondido (GDD §5.1). */
 function spotFactor(w: World, obs: ActorState, o: ActorState, p: { x: number; y: number }): number {
   const det = statsOf(obs).detectionPower + (obs.stance === 'vigilar' ? 5 : 0) - (obs.stance === 'descansar' ? 8 : 0);
-  const stealth = statsOf(o).stealthPower + coverAt(w, p) + (w.night ? 5 : 0);
+  const stealth = statsOf(o).stealthPower + coverAt(w, p) + (w.night ? 5 : 0) + (raining(w) ? 3 : 0);
   return Math.max(0.12, Math.min(0.8, 0.35 + (det - stealth) / 25));
 }
 
@@ -406,6 +466,11 @@ function spotFactor(w: World, obs: ActorState, o: ActorState, p: { x: number; y:
  */
 export function seenBy(w: World, a: ActorState): Set<string> {
   const out = new Set<string>();
+  // El Ojo de los Arquitectos: durante 10 s todos ven a todos, escondidos incluidos.
+  if (revealing(w)) {
+    for (const o of w.actors) if (o !== a && o.alive) out.add(o.id);
+    return out;
+  }
   const observers: ActorState[] = [a];
   for (const id of allianceOf(w, a)?.members ?? []) {
     const o = actorById(w, id);
@@ -414,7 +479,7 @@ export function seenBy(w: World, a: ActorState): Set<string> {
       out.add(o.id);
     }
   }
-  const fog = w.rules.visibility === 'niebla' && w.phase === 'en_curso';
+  const fog = (w.rules.visibility === 'niebla' || eventFog(w)) && w.phase === 'en_curso';
   const pos = observers.map((o) => positionAt(o, w.t));
   const radius = observers.map((o, i) => visionAt(w, o, pos[i]));
   for (const o of w.actors) {
@@ -478,6 +543,7 @@ export function tick(w: World, now: number, eligible: string[]): WorldEvent[] {
     pursuitStep(w, ev);
     if (w.phase === 'en_curso') encountersStep(w, ev);
     if (w.phase === 'en_curso' && w.tick % 10 === 0) survivalStep(w, ev);
+    if (w.phase === 'en_curso' && w.tick % 10 === 0) directorStep(w, ev);
     if (w.phase === 'en_curso') busyStep(w, ev);
     if (w.phase === 'en_curso') offersStep(w, ev);
     if (w.phase === 'en_curso') actorsStep(w, ev);
@@ -593,6 +659,7 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
   a.stance = 'normal';
   if (killerId) a.killerId = killerId;
   const ev: WorldEvent[] = [{ type: 'eliminado', actorId, cause, place, ...(killerId ? { killerId } : {}) }];
+  onDeath(w);
   // Sus cosas quedan en el suelo; sale de su combate (le releva su apoyo) y de su alianza.
   dropAll(w, a);
   leaveEncounter(w, a, ev);
@@ -957,6 +1024,11 @@ export function snapshotFor(w: World, matchId: string, viewerUserId: string | nu
     day: dayCycle(w),
     drops: dropsFor(w, viewerUserId),
     cache: w.cache,
+    stage: w.stage,
+    zone: zoneView(w),
+    events: eventsView(w),
+    marks: marksView(w),
+    ...fireView(w),
   };
 }
 
@@ -1001,7 +1073,7 @@ export function restoreWorld(j: WorldJSON): World {
     a.explored ??= 1;
     initSurvival(a); // y las anteriores a la 0.7, con los medidores llenos y sin inventario
   }
-  const fresh = emptyPhase8(map, w.actors.length);
+  const fresh = { ...emptyPhase8(map, w.actors.length), ...emptyPhase9(w.seed, map, w.rules) };
   for (const k of Object.keys(fresh) as (keyof typeof fresh)[]) (w as unknown as Record<string, unknown>)[k] ??= fresh[k];
   return w;
 }

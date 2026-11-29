@@ -46,6 +46,7 @@ import {
 import { inBounds, tileAt, type Poi } from './map.js';
 import { routeEndTime, truncateAfterCurrent, routeEnd } from './route.js';
 import { T } from './terrain.js';
+import { isAsh, scarcity, thirstFactor } from './director.js';
 import { IntentError, actorById, eliminate, positionAt, type ActorState, type World, type WorldEvent } from './world.js';
 
 export type BusyKind = 'buscar' | 'investigar' | 'alijo' | 'beber' | 'fabricar' | 'curarse' | 'esconderse';
@@ -175,7 +176,7 @@ export function survivalStep(w: World, ev: WorldEvent[]): void {
     const sick = has(a, 'enfermo', w.t);
     const water0 = a.water;
     const food0 = a.food;
-    a.water = Math.max(0, a.water - SURVIVAL.waterPerSec * st.thirstRate * (moving ? SURVIVAL.movingWater : 1) * (sick ? SURVIVAL.sickThirst : 1));
+    a.water = Math.max(0, a.water - SURVIVAL.waterPerSec * st.thirstRate * (moving ? SURVIVAL.movingWater : 1) * (sick ? SURVIVAL.sickThirst : 1) * thirstFactor(w));
     a.food = Math.max(0, a.food - SURVIVAL.foodPerSec * st.hungerRate * (moving ? SURVIVAL.movingFood : 1));
     if (water0 >= SURVIVAL.warn && a.water < SURVIVAL.warn) note(ev, a, 'Tienes sed: busca agua o bebe algo.');
     if (water0 > 0 && a.water <= 0) note(ev, a, '¡Te estás deshidratando! Pierdes salud hasta que bebas.');
@@ -203,7 +204,9 @@ export function survivalStep(w: World, ev: WorldEvent[]): void {
       cause = 'sed';
     }
     const resting = a.stance === 'descansar' && !moving;
-    const regenOk = damage === 0 && a.water > 0 && a.food > 0;
+    // Mientras la zona o un evento le hacen daño tampoco se regenera (si no, descansar le salvaría del cierre).
+    const hurtNow = a.hurtAt !== undefined && w.t - a.hurtAt < 2500;
+    const regenOk = damage === 0 && !hurtNow && a.water > 0 && a.food > 0;
     if (regenOk && !moving && a.stance !== 'vigilar') a.hp = Math.min(st.maxHp, a.hp + st.hpRegen * (resting ? 2 : 0.4));
     let regen = st.energyRegen * (resting ? 2 : a.stance === 'vigilar' ? 0 : moving ? 0.25 : 1);
     if (a.water < SURVIVAL.warn) regen *= 0.8;
@@ -282,7 +285,8 @@ export function searchKind(w: World, x: number, y: number): SearchKind {
   if (poi && (w.poiStock[poi.id] ?? 0) > 0) return 'lugar';
   const kind = terrainAt(w, x, y);
   if (!TERRAIN_LOOT[kind]) return null;
-  return depleted(w, x, y) ? 'agotado' : 'terreno';
+  // Lo quemado por un incendio no da nada.
+  return depleted(w, x, y) || isAsh(w, x, y) ? 'agotado' : 'terreno';
 }
 
 /** Si se puede beber desde esa casilla (agua al lado) y cómo es el agua. */
@@ -589,7 +593,8 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       w.searched.push({ x: c.x, y: c.y, t: w.t });
       if (w.searched.length > 600) w.searched = w.searched.filter((s) => w.t - s.t < SEARCH_REGROW_MS);
       const y = statsOf(a).searchYield * (allyNear(w, a) ? 1.15 : 1);
-      if (!table || !w.rng.chance((FIND_CHANCE[terrain] ?? 0.5) * y * (tired ? 0.15 : 1))) return note(ev, a, tired ? 'Esta zona ya está rebuscada: no encuentras nada.' : 'No encuentras nada útil.');
+      const burnt = isAsh(w, c.x, c.y);
+      if (!table || burnt || !w.rng.chance((FIND_CHANCE[terrain] ?? 0.5) * y * (tired ? 0.15 : 1) * scarcity(w))) return note(ev, a, burnt ? 'Aquí todo es ceniza: no queda nada.' : tired ? 'Esta zona ya está rebuscada: no encuentras nada.' : 'No encuentras nada útil.');
       const got = rollLoot(() => w.rng.next(), table);
       const n = yieldOf(w, a, got.k, got.n, terrain);
       give(w, a, got.k, n, ev);

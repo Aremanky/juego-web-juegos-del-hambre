@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { Look, Portrait } from './character.js';
 import type { Gender } from '../game/districts.js';
 import { STANCES, type Stance, type StatusKey } from '../game/survival.js';
+import type { EventDTO, MarkDTO, MatchStage, ZoneDTO } from '../game/director.js';
 
 /**
  * Protocolo de partida (GDD §3). El servidor es la autoridad: el cliente solo envía intenciones
@@ -45,7 +46,7 @@ export type Act = z.infer<typeof ActPayload>;
 // ---------- Estado visible ----------
 export type MatchPhase = 'presentacion' | 'cuenta_atras' | 'en_curso' | 'terminada';
 /** Por qué cae alguien. «heridas»: desangrado o envenenado fuera de un combate. */
-export type EliminationCause = 'abandono' | 'desconexion' | 'combate' | 'sed' | 'hambre' | 'heridas';
+export type EliminationCause = 'abandono' | 'desconexion' | 'combate' | 'sed' | 'hambre' | 'heridas' | 'zona' | 'evento';
 /** Quién mueve al personaje: su jugador, el piloto automático o nadie (a cubierto). */
 export type ActorControl = 'jugador' | 'piloto' | 'protegido';
 
@@ -264,6 +265,14 @@ export interface MatchSnapshot {
   drops?: DropDTO[];
   /** Objetos que quedan en el alijo del Obelisco. */
   cache?: number;
+  /** Fase 9: etapa de la partida, zona segura, eventos en curso y marcas públicas del mapa. */
+  stage?: MatchStage;
+  zone?: ZoneDTO | null;
+  events?: EventDTO[];
+  marks?: MarkDTO[];
+  /** Casillas ardiendo y convertidas en ceniza (índices y·lado + x). */
+  fire?: number[];
+  ash?: number[];
 }
 
 /** Fotograma incremental: solo los personajes que han cambiado para este destinatario. */
@@ -280,6 +289,13 @@ export interface MatchFrame {
   /** Solo si han cambiado: los objetos en el suelo a la vista (lista completa). */
   drops?: DropDTO[];
   cache?: number;
+  stage?: MatchStage;
+  zone?: ZoneDTO | null;
+  events?: EventDTO[];
+  marks?: MarkDTO[];
+  /** Solo si han cambiado (pueden ser cientos de casillas). */
+  fire?: number[];
+  ash?: number[];
 }
 
 export interface MatchEventDTO {
@@ -302,7 +318,10 @@ export interface MatchEventDTO {
     | 'traicion'
     | 'alianza'
     | 'oferta'
-    | 'respuesta';
+    | 'respuesta'
+    | 'evento'
+    | 'zona'
+    | 'etapa';
   /** Texto para el registro de la partida («Nombre: «frase»» en las frases de los bots). */
   text: string;
   at: number;
