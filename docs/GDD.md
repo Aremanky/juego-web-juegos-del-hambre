@@ -94,6 +94,12 @@ control de la Ciudadela.
 | **Victoria** | Secuencia cinematográfica del ganador. | ~15 s |
 | **Resultados** | Clasificación, estadísticas, cronología, momentos decisivos. | — |
 
+*Hecho en la 0.8:* las etapas de estallido (3 min), desarrollo, intensificación (con el primer aviso de la
+zona, o al 55 % de la duración objetivo sin zona) y final (quedan 3 o menos, o llega el último cierre) se
+anuncian y se ven en el panel de la arena. En la intensificación se encuentra un 20 % menos al buscar, y en
+el final un 40 % menos. Con 16 bots en el mapa grande y zona normal, las partidas de Estándar acaban entre
+20 y 34 min. *Pendiente:* los objetivos secretos de la cuenta atrás y la victoria de distrito.
+
 Desempate si los dos últimos caen en el mismo tick: más PV antes del tick → más eliminaciones → más favor.
 Opción de sala **"Victoria de distrito"** (desactivada por defecto): si los dos últimos vivos son del mismo
 distrito, ganan juntos.
@@ -488,6 +494,15 @@ con centro aleatorio dentro de la zona actual. Además: incendios que queman y d
 cobertura, inundaciones, derrumbes que bloquean pasos, sectores sellados, PDI temporales (mercado negro,
 cuevas nuevas), cajas de suministro y reabastecimiento del Obelisco. El mapa no deja de cambiar.
 
+*Hecho en la 0.8:* cinco cierres planificados al empezar con su propio azar (el centro del siguiente círculo no
+se conoce hasta su aviso): el primero avisa al 45 % de la duración objetivo y el último termina hacia el 85 %.
+Cada cierre avisa 30 s antes y se cierra en 60–90 s. Fuera se pierde del 10 % al 35 % de la salud máxima por
+minuto, según la etapa, y no se regenera. Dos minutos después del último cierre llega un derrumbe que deja la
+zona en nada, para que ninguna partida se quede con dos escondidos que no se cruzan. La velocidad (Lenta ×1,25,
+Normal, Rápida ×0,75) sale de la sala; con ritmo Ilimitado o «Desactivada» no hay zona. Los incendios dejan
+ceniza sin botín ni cobertura. *Pendiente:* inundaciones, derrumbes de pasos, sectores sellados y lugares
+temporales.
+
 ### 7.4 Visibilidad
 
 - **Visible (por defecto):** todos ven a todos los que **no están ocultos**. Un oculto desaparece del mapa
@@ -663,6 +678,24 @@ sociales o anti-acampada (que tienen respuesta), y hay compensación para el que
 | Sociales | Recompensa por el líder en bajas (su posición se revela cada 30 s) · Rumor (se revela una alianza u objetivo) · Dilema (salvar a un aliado atrapado o llevarse el suministro) · Tregua forzada con bonificación · Misión secreta individual · El Ojo de los Arquitectos (todas las posiciones 10 s) |
 | Inesperados | Eclipse (oscuridad 60 s) · Lluvia de ceniza · Silencio (sin chat ni pings 2 min) · Ronda de clemencia (+20% salud a todos) · Intercambio forzoso · Espejismo (3 cajas, una real; Instinto ≥7 detecta las falsas) · Marea creciente · Noche eterna · Lotería del favor (compensación) |
 
+*Hecho en la 0.8:* el Director (`packages/engine/src/director.ts`) elige un evento cada 4 min de media (÷ la
+intensidad de la sala: Baja ×0,6, Media, Alta ×1,5, Caos ×2,4; antes en la intensificación y el final), nunca
+durante el estallido, sin repetir uno en 6 min y con 2 a la vez como mucho (3 en Caos). Tras unos minutos sin
+combates (4 en el desarrollo, 2,5 en la intensificación, 1,5 en el final) triplica el peso de los de
+convergencia; tras una caída da 90 s de respiro sin nada dañino. Quince eventos: envío de suministros,
+reabastecimiento del Obelisco, gran desafío, niebla espesa (hay niebla de guerra aunque la sala sea visible),
+eclipse, ola de calor, helada nocturna (frío fuera de refugio), tormenta eléctrica (rayos con 3 s de aviso;
+el Distrito V no los teme), incendio forestal (se extiende por bosque y pradera y deja ceniza), lluvia
+torrencial (apaga el fuego y disimula), ronda de clemencia, el Ojo de los Arquitectos, recompensa por el
+líder, cazador de los Arquitectos (anti-acampada: quien lleva 4 min quieto aparece en el mapa) y Silencio
+(callan el chat de sala y los bots). Todo lo dañino avisa con 10 s o más y, entre la zona y los eventos,
+nadie pierde más del 35 % de su salud máxima en ningún minuto. Los eventos y sus marcas son públicos (los ve
+toda la Ciudadela) y los bots los tienen en cuenta: vuelven a la zona, esquivan rayos y fuego, van a por las
+cajas y los desafíos y apuntan las posiciones reveladas. *Pendiente:* manada de bestias, inundación,
+derrumbe, temblor, campo de minas, sector sellado, mercado negro, rumor, dilema, tregua forzada, misión
+secreta, lluvia de ceniza, intercambio forzoso, espejismo, marea creciente, noche eterna y lotería del favor
+(los tres últimos dependen del favor de la sección 11).
+
 ---
 
 ## 13. Bots
@@ -810,6 +843,9 @@ combatir—, Artesano, Favorito del público, Explorador…).
 | Pausa por votación | Mayoría · Unanimidad | Mayoría |
 | Victoria de distrito | Sí/No | No |
 | Semilla del mapa | Texto opcional | Aleatoria |
+
+*Desde la 0.8* el motor usa también la zona segura, la intensidad de eventos, el equipo inicial («Básico»:
+vendas, agua potable y una ración) y el tamaño máximo de alianza. La victoria de distrito sigue sin efecto.
 
 **Autonomía:** cualquiera añade y edita bots, elige plaza, se marca listo y chatea. La partida arranca sola
 cuando todos los humanos conectados están listos (no hace falta el anfitrión). El anfitrión configura,
