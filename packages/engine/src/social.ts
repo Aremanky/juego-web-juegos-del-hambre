@@ -453,7 +453,7 @@ export function finishFree(w: World, a: ActorState, targetId: string | undefined
 export function relationsFor(w: World, a: ActorState | undefined, all: boolean): RelationDTO[] {
   const team = new Set(a ? [a.id, ...alliesOf(w, a)] : []);
   const out: RelationDTO[] = [];
-  for (let i = w.relations.length - 1; i >= 0 && out.length < 40; i--) {
+  for (let i = w.relations.length - 1; i >= 0 && out.length < 24; i--) {
     const r = w.relations[i];
     if (all || r.pub || team.has(r.a) || team.has(r.b)) out.push({ ...r });
   }

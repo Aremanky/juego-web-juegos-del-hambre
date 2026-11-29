@@ -205,6 +205,8 @@ export interface SelfDTO {
   sponsor?: { item: string; at: number } | null;
   /** Al lado de un mercado negro abierto (se puede comprar). */
   market?: boolean;
+  /** Catálogo de mecenas con su precio para este personaje (Carisma, Showman) y el del mercado negro. */
+  shop?: { k: string; n: number; cost: number; market: number }[];
   /** Pactos de no agresión en vigor. */
   pacts?: { with: string; until: number }[];
   /** Historial de relaciones que conoce (las públicas, las suyas y las de su alianza). */

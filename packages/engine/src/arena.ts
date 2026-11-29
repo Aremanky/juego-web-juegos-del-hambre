@@ -23,7 +23,7 @@ import {
 import { inBounds, tileAt, type GameMap } from './map.js';
 import { T } from './terrain.js';
 import { truncateAfterCurrent, routeEndTime, routeEnd } from './route.js';
-import { cellOf, dropAt, give, inflictStatus, interrupt, isMoving, maxHpOf, noteFor, statsOf, weaponOf } from './survival.js';
+import { cellOf, dropAt, give, inflictStatus, interrupt, maxHpOf, noteFor, statsOf, weaponOf } from './survival.js';
 import { eventFog, hurt, raining } from './director.js';
 import { alliesOf, areAllies } from './social.js';
 import { onObjective, gainFavor } from './favor.js';
@@ -658,4 +658,4 @@ export function propsFor(w: World, viewerUserId: string | null): PropDTO[] {
   return out;
 }
 
-export { isMoving };
+

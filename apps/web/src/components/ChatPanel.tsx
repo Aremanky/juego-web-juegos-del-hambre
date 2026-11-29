@@ -56,6 +56,8 @@ export function ChatPanel({ channel, messages, placeholder, disabled }: { channe
               <img src={photoRefSrc(m.user.photo, m.user.id, 28)} alt="" width={28} height={28} style={{ borderRadius: '50%', objectFit: 'cover' }} />
               <div>
                 <b>{m.user.displayName}</b>
+                {m.alliance && <span className="chat-tag">Alianza</span>}
+                {m.spectators && <span className="chat-tag spect">Espectadores</span>}
                 <time dateTime={m.createdAt}>{time(m.createdAt)}</time>
                 <div style={{ overflowWrap: 'anywhere' }}>{m.body}</div>
               </div>

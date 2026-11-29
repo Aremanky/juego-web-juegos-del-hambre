@@ -265,11 +265,22 @@ test('dos amigos preparan una partida juntos en tiempo real', async ({ browser }
   await a.locator('.place-actions').getByRole('button', { name: 'Descansar' }).click();
   await expect(a.locator('.place-actions').getByRole('button', { name: 'Descansar' })).toHaveAttribute('aria-pressed', 'true');
   await a.getByRole('tab', { name: 'Fabricar' }).click();
-  await expect(a.locator('.recipes li')).toHaveCount(14);
+  await expect(a.locator('.recipes li')).toHaveCount(20);
   await shot(a, '23-supervivencia');
   await a.getByRole('tab', { name: /Inventario/ }).click();
   await expect(b.locator('.survival')).toBeVisible();
   await shot(b, '24-supervivencia-movil');
+
+  // Fases 8 y 9 completas: favor del público con el objetivo secreto, encender fuego, chat de partida y, en el
+  // móvil, el resumen de los medidores encima del mapa.
+  await expect(a.getByRole('heading', { name: 'Favor del público' })).toBeVisible();
+  await expect(a.locator('.favor-panel .objective')).toContainText('Objetivo secreto');
+  await expect(a.locator('.place-actions').getByRole('button', { name: 'Encender fuego' })).toBeDisabled();
+  await expect(a.getByRole('heading', { name: 'Chat', exact: true })).toBeVisible();
+  await shot(a, '25-favor-y-chat');
+  await expect(b.locator('.mobile-hud')).toBeVisible();
+  await expect(b.locator('.mobile-hud .mhud-bar')).toHaveCount(4);
+  await shot(b, '26-medidores-movil', false);
 
   // Recargar a mitad de partida devuelve a la arena con la instantánea completa.
   await b.reload();
@@ -281,6 +292,8 @@ test('dos amigos preparan una partida juntos en tiempo real', async ({ browser }
   await b.getByRole('button', { name: /Quedarás fuera/ }).click();
   await expect(b.getByText('Estás fuera de la arena, pero puedes seguir mirando.')).toBeVisible();
   await expect(a.getByText(/Ha abandonado · puesto 4/)).toBeVisible();
+  // Fuera de la arena se habla en el chat de espectadores.
+  await expect(b.getByRole('heading', { name: 'Chat de espectadores' })).toBeVisible();
 
   await ctxA.close();
   await ctxB.close();

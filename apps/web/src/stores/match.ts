@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ActorView, DayCycleDTO, DropDTO, EventDTO, MarkDTO, MatchEventDTO, MatchFrame, MatchSnapshot, MatchStage, PoiDTO, ZoneDTO } from '@ceniza/shared';
+import type { ActorView, DayCycleDTO, DropDTO, EventDTO, MarkDTO, MatchEventDTO, MatchFrame, MatchSnapshot, MatchStage, PoiDTO, PropDTO, ZoneDTO } from '@ceniza/shared';
 import { decodeTiles, heightsFromTiles, routePosition } from '@ceniza/engine';
 import { getSocket } from '../lib/socket';
 import { trackFalls, trackSight, type LastSeen } from './sight';
@@ -50,6 +50,11 @@ interface MatchStore {
   marks: MarkDTO[];
   fire: number[];
   ash: number[];
+  /** Fases 8 y 9 completas: lo que hay en la arena a la vista, casillas inundadas y derrumbadas, explosiones recientes. */
+  props: PropDTO[];
+  flood: number[];
+  rubble: number[];
+  blasts: { x: number; y: number; at: number }[];
   applySnapshot(snap: MatchSnapshot): void;
   reset(): void;
   wire(): void;
@@ -93,6 +98,10 @@ const empty = {
   marks: [] as MarkDTO[],
   fire: [] as number[],
   ash: [] as number[],
+  props: [] as PropDTO[],
+  flood: [] as number[],
+  rubble: [] as number[],
+  blasts: [] as { x: number; y: number; at: number }[],
 };
 
 /** Posición (con decimales) de un participante en el instante t de la partida. */
@@ -147,6 +156,10 @@ export const useMatch = create<MatchStore>((set, get) => ({
         marks: snap.marks ?? [],
         fire: snap.fire ?? [],
         ash: snap.ash ?? [],
+        props: snap.props ?? [],
+        flood: snap.flood ?? [],
+        rubble: snap.rubble ?? [],
+        blasts: [],
         ...sight,
       });
   },
@@ -178,6 +191,9 @@ export const useMatch = create<MatchStore>((set, get) => ({
         ...(f.marks ? { marks: f.marks } : {}),
         ...(f.fire ? { fire: f.fire } : {}),
         ...(f.ash ? { ash: f.ash } : {}),
+        ...(f.props ? { props: f.props } : {}),
+        ...(f.flood ? { flood: f.flood } : {}),
+        ...(f.rubble ? { rubble: f.rubble } : {}),
       });
     });
     s.on('match:event', (e: MatchEventDTO) => {
@@ -196,12 +212,17 @@ export const useMatch = create<MatchStore>((set, get) => ({
         }
         return;
       }
+      if (e.kind === 'explosion' && e.x !== undefined && e.y !== undefined) {
+        const now = Date.now();
+        set({ blasts: [...get().blasts.filter((b) => now - b.at < 1500), { x: e.x, y: e.y, at: now }] });
+      }
       set({ log: [...get().log, e].slice(-40) });
       const found = e.kind === 'descubre' ? e.poi : undefined;
       if (found) set({ pois: get().pois.map((p) => (p.id === found.id ? { ...p, name: found.name } : p)) });
       if (e.kind === 'fin' && e.pois) set({ pois: e.pois });
       if (e.kind === 'fin') toast.success(e.text);
-      else if (e.kind === 'traicion') toast.error(e.text);
+      else if (e.kind === 'traicion' || (e.kind === 'pacto' && /rompe/.test(e.text))) toast.error(e.text);
+      else if (e.kind === 'pacto' || e.kind === 'explosion') toast.info(e.text);
       else if (e.kind === 'zona' || e.kind === 'etapa' || (e.kind === 'evento' && !/termina\.$/.test(e.text))) toast.info(e.text);
       else if (e.kind === 'eliminado' || e.kind === 'pausa' || e.kind === 'votacion' || e.kind === 'descubre' || e.kind === 'nota' || e.kind === 'oferta' || e.kind === 'respuesta' || e.kind === 'alianza') toast.info(e.text);
       else if (e.kind === 'ataque' && (e.text.startsWith('¡') || get().actors[get().me ?? '']?.self?.combat)) toast.info(e.text);

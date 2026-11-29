@@ -4,6 +4,7 @@
  * ancho×alto lo pone el navegador. Lo usa `playwright.perf.config.ts`; `window.__cenizaPerf` recoge los tiempos.
  */
 import { createRoot } from 'react-dom/client';
+import type { PropDTO } from '@ceniza/shared';
 import { buildRoute, findPath, generateMap, tileAt, TERRAIN, type Cell } from '@ceniza/engine';
 import { Rng, type ActorView } from '@ceniza/shared';
 import { MapCanvas } from '../features/match/MapCanvas';
@@ -86,7 +87,61 @@ useMatch.setState({
   day: night ? { dayMs: 1000, nightMs: 1e9, startAt: -60_000 } : null,
   speech,
   ...(q.has('arena') ? arena() : {}),
+  ...(q.has('cosas') ? things() : {}),
 });
+
+/** Fases 8 y 9 completas en el banco: fuego, trampa, refugio, humo, bengala, explosivo, dron, bestias, minas, agua y rocas. */
+function things() {
+  const c = map.center;
+  const P = (id: number, kind: PropDTO['kind'], dx: number, dy: number, extra: Partial<PropDTO> = {}): PropDTO => ({ id, kind, x: c.x + dx, y: c.y + dy, ...extra });
+  // Agua desbordada: la tierra junto a un lago o un río más cercano al centro; rocas de un derrumbe al otro lado.
+  const flood: number[] = [];
+  const water = (x: number, y: number) => x >= 0 && y >= 0 && x < SIZE && y < SIZE && (map.tiles[y * SIZE + x] === 0 || map.tiles[y * SIZE + x] === 10);
+  for (let y = 1; y < SIZE - 1 && flood.length < 140; y++)
+    for (let x = 1; x < SIZE - 1; x++) {
+      if (water(x, y) || Math.hypot(x - c.x, y - c.y) > 26) continue;
+      if ([[1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [0, 2]].some(([dx, dy]) => water(x + dx, y + dy))) flood.push(y * SIZE + x);
+    }
+  const rubble: number[] = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (Math.hypot(dx, dy) <= 1.5) rubble.push((c.y + 9 + dy) * SIZE + c.x - 10 + dx);
+  const blast = () => [{ x: c.x + 7, y: c.y + 2, at: Date.now() }];
+  setInterval(() => useMatch.setState({ blasts: blast() }), 2200);
+  return {
+    props: [
+      P(1, 'fuego', -3, 3),
+      P(2, 'refugio', -5, 4),
+      P(3, 'trampa', -1, 5, { sub: 'pinchos' }),
+      P(4, 'trampa', 1, 5, { sub: 'lazo' }),
+      P(5, 'humo', 6, -4, { r: 2.5 }),
+      P(6, 'bengala', -8, -3, { r: 7 }),
+      P(7, 'explosivo', 4, 6, { at: 1e12 }),
+      P(8, 'dron', 3, -2, { sub: 'vendas' }),
+      P(9, 'bestia', 10, 6, { hp: 1 }),
+      P(10, 'bestia', 11, 7.4, { hp: 0.55 }),
+      P(11, 'bestia', 9, 8, { hp: 1 }),
+      P(12, 'mina', -12, -8),
+      P(13, 'mina', -10, -9),
+      P(14, 'cueva', 12, -8, { hp: 4 }),
+      P(15, 'espejismo', -4, -9),
+      P(16, 'espejismo', 0, -11, { fake: true }),
+      P(17, 'mision', 8, 10),
+    ] as PropDTO[],
+    flood,
+    rubble,
+    blasts: blast(),
+    stage: 'desarrollo' as const,
+    events: [
+      { id: 21, key: 'minas' as const, phase: 'activo' as const, startsAt: -1000, until: 600_000, x: c.x - 11, y: c.y - 8, r: 5 },
+      { id: 22, key: 'sellado' as const, phase: 'activo' as const, startsAt: -1000, until: 600_000, rect: [c.x + 14, c.y - 4, c.x + 21, c.y + 3] as [number, number, number, number], x: c.x + 17, y: c.y, r: 4 },
+      { id: 23, key: 'mercado' as const, phase: 'activo' as const, startsAt: -1000, until: 600_000, x: c.x - 7, y: c.y + 9, r: 2 },
+      ...(q.has('ceniza') ? [{ id: 24, key: 'cenizas' as const, phase: 'activo' as const, startsAt: -1000, until: 600_000 }] : []),
+    ],
+    marks: [
+      { kind: 'mercado' as const, x: c.x - 7, y: c.y + 9 },
+      { kind: 'jaula' as const, x: c.x + 2, y: c.y + 2, actorId: 'a2' },
+    ],
+  };
+}
 
 /** Fase 9 en el banco: zona cerrándose con el siguiente círculo anunciado, tormenta, fuego y marcas. */
 function arena() {

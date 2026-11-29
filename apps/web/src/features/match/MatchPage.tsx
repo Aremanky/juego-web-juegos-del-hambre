@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Link } from 'react-router';
 import { routePosition, type GameMap } from '@ceniza/engine';
-import { dayPhase, districtById, type ActorView, type LobbyState, type MatchSnapshot } from '@ceniza/shared';
+import { ARENA, ITEMS, RELATION_TEXT, dayPhase, districtById, isItemKey, type ActorView, type EliminationCause, type LobbyState, type MatchSnapshot, type RelationDTO } from '@ceniza/shared';
 import { ConfirmButton, Portrait } from '../../components/ui';
 import { emitAck } from '../../lib/socket';
 import { gameNow, presentationProgress, serverNow, useMatch } from '../../stores/match';
@@ -10,7 +10,10 @@ import { act } from '../lobby/LobbyParts';
 import { statusText } from './card';
 import { MapCanvas, type MapApi } from './MapCanvas';
 import { ParticipantCard } from './ParticipantCard';
-import { CardActions, CombatPanel, InventoryPanel, Offers, SurvivalHud } from './Survival';
+import { CardActions, CombatPanel, InventoryPanel, Offers, SurvivalHud, doAct } from './Survival';
+import { FavorPanel } from './Favor';
+import { MatchChat } from './MatchChat';
+import { MobileHud } from './MobileHud';
 import { ArenaStatus } from './ArenaStatus';
 import { formatEta, previewFor, type Preview } from './plan';
 
@@ -34,6 +37,8 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   /** Participante cuya tarjeta está abierta y junto a qué punto del mapa se abrió. */
   const [cardId, setCardId] = useState<string | null>(null);
+  /** Objeto que se va a lanzar (bengala o explosivo): el siguiente toque en el mapa elige dónde. */
+  const [aim, setAim] = useState<string | null>(null);
   const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
   const openCard = (id: string | null) => {
     setCardId(id);
@@ -83,6 +88,11 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
 
   const goTo = (x: number, y: number) => {
     if (!canAct) return;
+    if (aim) {
+      void doAct({ type: 'lanzar', item: aim, x, y });
+      setAim(null);
+      return;
+    }
     void act('match:move', { x, y });
   };
 
@@ -100,6 +110,7 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
     const go = canAct && cardActor.alive && cardActor.id !== m.me && cell ? cell : null;
     const mine = me && me.self ? (me.route ? routePosition(me.route, now) : { x: me.x, y: me.y }) : null;
     const close = !!(mine && pos && Math.hypot(mine.x - pos.x, mine.y - pos.y) <= 3);
+    const adjacent = !!(mine && pos && Math.hypot(mine.x - pos.x, mine.y - pos.y) <= ARENA.stealReach);
     card = (
       <ParticipantCard
         key={cardActor.id}
@@ -111,7 +122,12 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
         trip={trip}
         anchor={anchor}
         onClose={() => openCard(null)}
-        extra={me?.self && me.alive && cardActor.id !== m.me && m.phase === 'en_curso' ? <CardActions actor={cardActor} self={me.self} canAct={canAct} near={close} onDone={() => openCard(null)} /> : null}
+        extra={
+          <>
+            {me?.self && me.alive && cardActor.id !== m.me && m.phase === 'en_curso' ? <CardActions actor={cardActor} self={me.self} canAct={canAct} near={close} adjacent={adjacent} onDone={() => openCard(null)} /> : null}
+            {me?.self?.relations && cardActor.id !== m.me ? <RelationsWith id={cardActor.id} list={me.self.relations} actors={m.actors} /> : null}
+          </>
+        }
         onGo={
           go
             ? () => {
@@ -128,6 +144,17 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
     <main className="match">
       <div className="match-stage">
         <MapCanvas onCell={goTo} onActor={openCard} onPreview={setPreview} modal={!!cardId} apiRef={mapApi} />
+        {me?.alive && me.self && m.phase === 'en_curso' && <MobileHud self={me.self} />}
+        {aim && (
+          <div className="aim-banner" role="status">
+            <span>
+              Toca dónde lanzar {isItemKey(aim) ? ITEMS[aim].name.toLowerCase() : 'el objeto'} (hasta <span className="num">{aim === 'bengala' ? ARENA.flareRange : ARENA.blastRange}</span> casillas).
+            </span>
+            <button className="btn btn-sm" onClick={() => setAim(null)}>
+              Cancelar
+            </button>
+          </div>
+        )}
         <div className="match-top">
           <h1 className="match-title">{lobby.room.name}</h1>
           <div className="match-status">
@@ -252,7 +279,8 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
           )}
         </section>
 
-        {me?.alive && me.self && m.phase !== 'presentacion' && <InventoryPanel self={me.self} canAct={canAct} near={nearDrops} />}
+        {me?.alive && me.self && m.phase === 'en_curso' && <FavorPanel self={me.self} canAct={canAct} />}
+        {me?.alive && me.self && m.phase !== 'presentacion' && <InventoryPanel self={me.self} canAct={canAct} near={nearDrops} onAim={setAim} />}
         <section className="panel">
           <h2>Participantes</h2>
           <ul className="roster">
@@ -272,6 +300,8 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
               ))}
           </ul>
         </section>
+
+        {m.phase !== 'presentacion' && <MatchChat alive={!!me?.alive && m.phase === 'en_curso'} inAlliance={!!me?.self?.allies.length} mode={lobby.room.config.matchChat} />}
 
         <section className="panel">
           <h2>Lo que ha pasado</h2>
@@ -407,17 +437,55 @@ function PauseOverlay({ myUser, amAlive }: { myUser: string; amAlive: boolean })
   );
 }
 
+const CAUSE_LABEL: Record<EliminationCause, string> = {
+  abandono: 'Abandono',
+  desconexion: 'Desconexión',
+  combate: 'En combate',
+  sed: 'Sed',
+  hambre: 'Hambre',
+  heridas: 'Heridas',
+  zona: 'La zona',
+  evento: 'La arena',
+  trampa: 'Una trampa',
+  explosivo: 'Una explosión',
+};
+
+/** Historial de relaciones con esta persona que conoces (GDD §10): alianzas, pactos, trueques, traiciones… */
+function RelationsWith({ id, list, actors }: { id: string; list: RelationDTO[]; actors: Record<string, ActorView> }) {
+  const mine = list.filter((r) => r.a === id || r.b === id).slice(-6);
+  if (!mine.length) return null;
+  const name = (x: string) => actors[x]?.name ?? 'Alguien';
+  return (
+    <div className="pcard-relations">
+      <p className="small faint">Lo que sabes de sus tratos</p>
+      <ul>
+        {mine.map((r, i) => (
+          <li key={`${r.t}-${i}`} className={`small rel-${r.kind}`}>
+            {RELATION_TEXT[r.kind](name(r.a), name(r.b), r.min ? String(r.min) : r.item)}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Results({ actors, winnerId, onClose }: { actors: ActorView[]; winnerId: string | null; onClose: () => void }) {
   const winner = winnerId ? actors.find((a) => a.id === winnerId) : undefined;
+  // Victoria de distrito: los dos del mismo distrito comparten el primer puesto.
+  const together = winner ? actors.filter((a) => a.place === 1 && a.id !== winner.id) : [];
   const ranking = [...actors].sort((a, b) => (a.place ?? 99) - (b.place ?? 99));
   return (
     <div className="overlay results">
       <div className="panel results-box">
         {winner ? (
           <div className="winner">
-            <Portrait portrait={winner.portrait} look={winner.look} color={winner.color} frame={frameOf(winner)} size={112} />
-            <h2 className="display winner-name">{winner.name}</h2>
-            <p className="muted">gana los Juegos de la Ceniza</p>
+            <div className="winner-portraits">
+              {[winner, ...together].map((a) => (
+                <Portrait key={a.id} portrait={a.portrait} look={a.look} color={a.color} frame={frameOf(a)} size={together.length ? 88 : 112} />
+              ))}
+            </div>
+            <h2 className="display winner-name">{[winner, ...together].map((a) => a.name).join(' y ')}</h2>
+            <p className="muted">{together.length ? `ganan juntos los Juegos de la Ceniza (Distrito ${districtById(winner.district)?.roman ?? ''})` : 'gana los Juegos de la Ceniza'}</p>
           </div>
         ) : (
           <h2>La partida termina sin ganador</h2>
@@ -427,7 +495,7 @@ function Results({ actors, winnerId, onClose }: { actors: ActorView[]; winnerId:
             <li key={a.id}>
               <span className="num rank">{a.place ?? '—'}</span>
               <span>{a.name}</span>
-              <span className="small faint">{a.place === 1 ? 'Ganador' : a.cause === 'desconexion' ? 'Desconexión' : 'Abandono'}</span>
+              <span className="small faint">{a.place === 1 ? 'Ganador' : a.cause ? CAUSE_LABEL[a.cause] : '—'}</span>
             </li>
           ))}
         </ol>

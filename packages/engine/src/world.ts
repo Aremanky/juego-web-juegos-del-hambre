@@ -104,9 +104,9 @@ import {
   trapMax,
   type Prop,
 } from './arena.js';
-import { assignObjectives, buyMarket, gainFavor, marketNear, missionView, missionsStep, objectiveView, objectivesStep, requestSponsor, type Objective } from './favor.js';
+import { assignObjectives, buyMarket, costFor, gainFavor, marketNear, missionView, missionsStep, objectiveView, objectivesStep, requestSponsor, type Objective } from './favor.js';
 import { emptySocial, pactsStep, proposePact, proposeTrade, relationsFor, shareInfo, startFree, startSteal, type Pact, type Relation } from './social.js';
-import type { MissionDTO } from '@ceniza/shared';
+import { SPONSOR_CATALOG, type MissionDTO } from '@ceniza/shared';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
 import { buildRoute, nextStop, routeEnd, routeEndTime, routeGlimpse, routePosition, truncateAfterCurrent, type Route } from './route.js';
@@ -1031,6 +1031,7 @@ function selfView(w: World, a: ActorState): SelfDTO {
       return d ? { item: d.sub ?? '', at: d.at ?? w.t } : null;
     })(),
     market: a.alive && marketNear(w, a),
+    shop: SPONSOR_CATALOG.map(([k, , n]) => ({ k, n: n ?? 1, cost: costFor(a, k) ?? 0, market: costFor(a, k, true) ?? 0 })),
     pacts: w.pacts.filter((p) => p.a === a.id || p.b === a.id).map((p) => ({ with: p.a === a.id ? p.b : p.a, until: p.until })),
     relations: relationsFor(w, a, !a.alive),
     fire_here: a.alive && !!fireNear(w, c.x, c.y),
