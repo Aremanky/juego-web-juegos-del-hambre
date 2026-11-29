@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { T, routePosition, type GameMap } from '@ceniza/engine';
-import { appearanceOf, dayPhase, type ActorView, type Appearance, type PoiDTO } from '@ceniza/shared';
+import { ITEMS, appearanceOf, dayPhase, type ActorView, type Appearance, type PoiDTO } from '@ceniza/shared';
 import { gameNow, presentationProgress, useMatch } from '../../stores/match';
 import { FogLayer } from './art/fog';
+import { drawBusyMark, drawCache, drawClash, drawDrop, drawHpBar } from './art/marks';
 import { drawObelisk, drawObeliskGlow } from './art/obelisk';
 import { drawLastSeen, drawPreviewLabel, drawRoutePreview } from './art/overlays';
 import { BUBBLE_MS, SpeechLayer, type SpeechItem } from './art/speech';
@@ -503,6 +504,23 @@ export function MapCanvas({
       const frame = { ox: view.ox, oy: view.oy, s, w: view.w, h: view.h };
       if (preview && me) drawRoutePreview(g, preview, posOf(me, now), now, frame, isHolo);
 
+      // Fase 8: el alijo al pie del Obelisco y los objetos en el suelo, por debajo de las figuras.
+      if (!off('figuras')) {
+        drawCache(g, obX, obY, s, st.cache, Math.max(st.cache, Math.ceil(st.order.length * 1.6)));
+        const piles = new Map<string, { x: number; y: number; n: number; weapon: boolean }>();
+        for (const d of st.drops) {
+          const k = `${d.x},${d.y}`;
+          const p = piles.get(k) ?? { x: d.x, y: d.y, n: 0, weapon: false };
+          p.n += 1;
+          p.weapon ||= ITEMS[d.k as keyof typeof ITEMS]?.kind === 'arma';
+          piles.set(k, p);
+        }
+        for (const p of piles.values()) {
+          const x = view.ox + (p.x + 0.5) * s;
+          const y = view.oy + (p.y + 0.62) * s;
+          if (x > -20 && y > -20 && x < view.w + 20 && y < view.h + 20) drawDrop(g, x, y, s, p.n, p.weapon);
+        }
+      }
       lap('terreno');
       const fig = Math.max(28, Math.min(72, s * 1.85));
       const list = st.order.map((id) => st.actors[id]).filter((a): a is ActorView => !!a && a.seen);
@@ -534,7 +552,8 @@ export function MapCanvas({
         const cy = Math.min(size - 1, Math.max(0, Math.round(p.y)));
         const tile = tiles[cy * size + cx];
         const swimming = a.alive && (tile === T.AGUA || tile === T.RIO);
-        const crouched = a.alive && !moving && tile === T.DENSO;
+        const busyPose = !!a.act && a.act !== 'combate' && a.act !== 'vigilar';
+        const crouched = a.alive && !moving && (tile === T.DENSO || busyPose);
         // Anillo del color del jugador a los pies (punteado si va con piloto automático).
         g.lineWidth = a.id === st.me ? 2.2 : 1.6;
         g.strokeStyle = a.id === st.me ? '#e6c97e' : a.color;
@@ -568,10 +587,17 @@ export function MapCanvas({
           celebrating: st.phase === 'terminada' && st.winnerId === a.id,
           climbing: a.alive && moving && !swimming && (tile === T.MONTANA || tile === T.CUMBRE),
           fall,
+          // Pelea: golpes en bucle (sin animación con «reducir movimiento»).
+          attack: a.alive && a.act === 'combate' && !reduced ? ((now + (a.id.charCodeAt(0) % 5) * 160) % 820) / 820 : undefined,
         };
         // Cada fotograma de su animación se dibuja una vez y después se copia (sin GPU, dibujar las figuras era lo
         // que más costaba de cada fotograma).
+        // Escondido: él y sus aliados lo ven medio transparente (los demás, ni lo ven).
+        const hidden = !!a.fx?.includes('oculto');
+        if (hidden) g.globalAlpha = 0.5;
         if (!off('figuras')) sprites.draw(g, a.id, lookOf(a), x, swimming ? y + fig * 0.22 : y, fig, pose, view.dpr, steady);
+        if (hidden) g.globalAlpha = 1;
+        if (a.alive && a.act && !off('figuras')) drawBusyMark(g, x, y - fig * 1.05, fig * 0.22, realNow, a.act, reduced);
         frameHits.push({ id: a.id, x, top: y - fig * 1.05, bottom: y + 4, half: fig * 0.26 });
         if (a.id === st.me || fig >= 40) plates.push({ a, x, y });
         if (a.alive) heads.set(a.id, { x, y: y - fig * (swimming ? 0.8 : 1.02), r: fig * 0.2 });
@@ -652,7 +678,16 @@ export function MapCanvas({
       }
       g.letterSpacing = '0px';
       g.font = '600 11px "Archivo Variable", Archivo, sans-serif';
-      for (const { a, x, y } of plates) halo(a.name, x, y + 12, a.id === st.me ? '#ffb07a' : a.alive ? '#f3ece0' : '#8f877b', 'rgba(10,12,13,0.88)');
+      for (const { a, x, y } of plates) {
+        halo(a.name, x, y + 12, a.id === st.me ? '#ffb07a' : a.ally ? '#9fe3b0' : a.alive ? '#f3ece0' : '#8f877b', 'rgba(10,12,13,0.88)');
+        // Salud a la vista (GDD §5.4): solo si le falta o está peleando, para no llenar el mapa de barras.
+        if (a.alive && a.hp != null && (a.hp < 0.999 || a.foe) && !off('rotulos')) drawHpBar(g, x, y + 21, Math.max(22, fig * 0.55), a.hp, a.id === st.me ? 'self' : a.ally ? 'ally' : 'foe');
+      }
+      // Destellos de los golpes que ves.
+      for (const c of st.clashes) {
+        const age = realNow - c.at;
+        if (age < 600 && !reduced) drawClash(g, view.ox + (c.x + 0.5) * s, view.oy + (c.y + 0.2) * s, s, age);
+      }
 
       // «Visto por última vez» (GDD §7.4) y el tiempo hasta el destino previsto, como rótulos.
       for (const [id, seen] of Object.entries(st.lastSeen)) {

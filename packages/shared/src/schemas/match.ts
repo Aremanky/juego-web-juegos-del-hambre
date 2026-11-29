@@ -168,6 +168,8 @@ export interface SelfDTO {
   offers: OfferDTO[];
   rep: number;
   kills: number;
+  /** Ingenio del personaje (algunas recetas lo piden). */
+  ingenio: number;
   /** Beber aquí es posible (orilla, río o manantial al lado) y si el agua es potable. */
   water_here: 'potable' | 'turbia' | null;
   /** Qué rinde buscar aquí: alijo del Obelisco, un punto de interés, el terreno o nada (agotado). */

@@ -1,6 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
-import { districtById, type ActorView, type BotSettings } from '@ceniza/shared';
+import { ITEMS, STATUS_INFO, districtById, type ActorView, type BotSettings } from '@ceniza/shared';
 import { Portrait } from '../../components/ui';
 import type { LastSeen } from '../../stores/sight';
 import { participantCard } from './card';
@@ -20,6 +20,7 @@ export function ParticipantCard({
   onGo,
   onClose,
   anchor,
+  extra,
 }: {
   actor: ActorView;
   me: string | null;
@@ -34,6 +35,8 @@ export function ParticipantCard({
   onClose: () => void;
   /** Punto del mapa (px del escenario) junto al que se abre en escritorio. */
   anchor: { x: number; y: number } | null;
+  /** Acciones de la fase 8 (atacar, aliarse…), si se pueden hacer. */
+  extra?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -94,7 +97,20 @@ export function ParticipantCard({
         </button>
       </div>
       {info.status && <p className="pcard-status">{info.status}</p>}
+      {actor.alive && actor.seen && actor.hp != null && actor.id !== me && (
+        <div className="pcard-vitals">
+          <div className="meter-track" role="meter" aria-label="Salud que se le ve" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(actor.hp * 100)}>
+            <div className={`meter-fill fill-hp${actor.ally ? '' : ' foe'}`} style={{ width: `${actor.hp * 100}%` }} />
+          </div>
+          <p className="small faint">
+            {actor.weapon ? `Lleva ${ITEMS[actor.weapon as keyof typeof ITEMS]?.name.toLowerCase() ?? actor.weapon}` : 'Desarmado'}
+            {actor.rep !== undefined && <> · reputación {actor.rep}</>}
+            {actor.fx?.length ? <> · {actor.fx.map((f) => STATUS_INFO[f].name.toLowerCase()).join(', ')}</> : null}
+          </p>
+        </div>
+      )}
       {info.where && <p className="pcard-where num">{info.where}</p>}
+      {extra}
       {onGo && (
         <button className="btn btn-gold pcard-go" onClick={onGo}>
           Ir hacia aquí

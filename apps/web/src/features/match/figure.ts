@@ -28,6 +28,8 @@ export interface Pose {
   climbing: boolean;
   /** Con `dead`: cuánto lleva de la caída (0 de pie, 1 caído). Sin él, caído del todo. */
   fall?: number;
+  /** Peleando: fase del golpe (0–1, en bucle). El brazo de delante sube y descarga. */
+  attack?: number;
 }
 
 /** Ritmo de la zancada (radianes por ms) al trepar, correr y andar, y de la respiración y el parpadeo en reposo. */
@@ -535,6 +537,8 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   const armLen = 25;
+  // Golpe: sube rápido y descarga (curva asimétrica); 0 sin pelear.
+  const strike = pose.attack === undefined ? 0 : Math.sin(Math.min(1, Math.max(0, pose.attack)) ** 0.7 * Math.PI) * 2.3;
   const armA = pose.celebrating ? 2.7 : pose.moving ? swing * (pose.running ? 0.9 : 0.6) : 0.06;
   const sleeveGuess = look.outfitStyle === 'peto' ? lighten(look.pants, 0.25) : look.outfitStyle === 'capa' ? lighten(look.trim, 0.3) : look.outfit;
   // De 3/4, los brazos se balancean en sentidos opuestos; el lejano, medio tapado por el torso.
@@ -564,7 +568,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   if (q) {
-    const nearA = climbing ? 2.4 + 0.4 * reach : qA;
+    const nearA = climbing ? 2.4 + 0.4 * reach : qA + strike;
     arm(g, P, view === 'front34' ? -w / 2 - 1.5 : w / 2 + 1.5, top + 3, armLen, view === 'front34' ? nearA : -nearA, sleeve, view === 'back34');
     if (view === 'front34' && (look.accessory === 'mochila' || look.accessory === 'carcaj')) {
       g.strokeStyle = tone('#4a3624');
@@ -583,7 +587,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   if (view === 'front' || view === 'back') {
-    const s1 = pose.celebrating ? 2.7 : climbing ? 2.5 + 0.4 * reach : 0.12 + (pose.moving ? swing * 0.35 : Math.sin(pose.t * BREATH) * 0.03);
+    const s1 = pose.celebrating ? 2.7 : climbing ? 2.5 + 0.4 * reach : 0.12 + strike + (pose.moving ? swing * 0.35 : Math.sin(pose.t * BREATH) * 0.03);
     const s2 = pose.celebrating ? -2.7 : climbing ? -(2.5 - 0.4 * reach) : -0.12 + (pose.moving ? swing * 0.35 : -Math.sin(pose.t * BREATH) * 0.03);
     arm(g, P, -w / 2 - 1.5, top + 3, armLen, s1, sleeve, false);
     arm(g, P, w / 2 + 1.5, top + 3, armLen, s2, sleeve, true);
@@ -643,7 +647,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     if (view !== 'back' && view !== 'back34') shape(g, P.trimD, () => g.roundRect(view === 'side' ? -6 - (pose.moving ? 4 : 0) : view === 'front34' ? 6 : 4, top + 2, 5, 13, 2));
   }
   // Brazo de delante (de lado).
-  if (view === 'side') arm(g, P, -1, top + 3, armLen, climbing ? -2.2 - 0.5 * reach : -armA, sleeve, false);
+  if (view === 'side') arm(g, P, -1, top + 3, armLen, climbing ? -2.2 - 0.5 * reach : -armA - strike, sleeve, false);
   g.restore();
   g.restore();
   gray = 0;

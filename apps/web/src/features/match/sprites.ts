@@ -31,7 +31,7 @@ const frame = (key: string, make: () => Pose): Frame => {
  * fotograma (null): se dibuja tal cual.
  */
 export function animFrame(pose: Pose): Frame | null {
-  if (pose.celebrating) return null;
+  if (pose.celebrating || pose.attack !== undefined) return null;
   if (pose.dead) {
     if (pose.fall !== undefined && pose.fall < 1) return null;
     return frame('dead', () => ({ ...pose, t: 1000, fall: undefined, moving: false }));

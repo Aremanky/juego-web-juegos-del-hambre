@@ -838,6 +838,7 @@ function selfView(w: World, a: ActorState): SelfDTO {
     offers: w.offers.filter((o) => o.to === a.id || o.from === a.id).map((o) => ({ id: o.id, from: o.from, to: o.to, kind: o.kind, expiresAt: o.expiresAt })),
     rep: a.rep,
     kills: a.kills,
+    ingenio: a.build?.attributes.ingenio ?? 5,
     water_here: a.alive ? waterKind(w, c.x, c.y) : null,
     search_here: a.alive ? searchKind(w, c.x, c.y) : null,
   };
