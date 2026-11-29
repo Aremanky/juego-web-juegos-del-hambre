@@ -102,8 +102,7 @@ Notas de reparto:
   - estimación de combates con el motor real, sin tirón al empezar;
   - las decisiones de la arena actual;
   - frases por personalidad y situación, con bocadillos;
-  - piloto automático para desconectados.
-
+  - piloto automático para desconectados;
   - desde la 0.7, comer, beber, buscar, fabricar, equiparse, curarse, atacar, aliarse y traicionar, con
     las frases de todas las situaciones.
 
@@ -154,7 +153,7 @@ Notas de reparto:
 - Inicio automático o forzado, sobrevuelo de la arena, presentación y cuenta atrás.
 - Mover con un toque, niebla de guerra opcional, pausa por votación y políticas de desconexión.
 - Abandono, clasificación, ganador, instantáneas cada 10 s y recuperación en pausa.
-- Probada con 24 humanos: tick p95 de 2,5 ms y 5,6 KB/s por jugador (`docs/LOAD.md`, 0.6.4).
+- Probada con 24 humanos: tick p95 de 3,3 ms y 7,5 KB/s por jugador (`docs/LOAD.md`, 0.7.0).
 
 **Bots con IA (fase 6)**
 - Deciden entre ir al Obelisco al empezar, explorar la región sin descubrir más cercana, acechar a quien
@@ -223,7 +222,7 @@ Notas de reparto:
 | Cliente (`apps/web`) | **70/70 ✔** (0.7.0) | Rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
 | Integración (`apps/server`, PostgreSQL real) | **50/50 ✔** (0.7.0) | Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
 | Carga (`npm run load`, 30 s) | **✔** (0.7.0) | 24 humanos, mapa grande con niebla: tick p95 3,3 ms, respuesta p95 5 ms, 7,5 KB/s por jugador (la vista propia trae medidores e inventario) |
-| Extremo a extremo (Chrome real) | **1/1 ✔** (0.7.0) | Del registro a la partida en escritorio y móvil, con el mapa, la apariencia, el reloj de día, el holograma, la noche, los medidores, descansar, las recetas (con los bots en pacífico para que nadie caiga antes de tiempo) y los fps (47,5 en escritorio y 49,2 en móvil en la última ejecución) de cada jugador con la página del otro congelada (39–55 según la ejecución: la máquina de pruebas tiene 2 núcleos y también ejecuta el servidor y los bots; con un solo jugador en la máquina, 54–60) |
+| Extremo a extremo (Chrome real) | **1/1 ✔** (0.7.0) | Del registro a la partida en escritorio y móvil, con el mapa, la apariencia, el reloj de día, el holograma, la noche, los medidores, descansar, las recetas (con los bots en pacífico para que nadie caiga antes de tiempo) y los fps de cada jugador con la página del otro congelada (en la última ejecución, 47,5 en escritorio y 49,2 en móvil; 39–55 según la ejecución: la máquina de pruebas tiene 2 núcleos y también ejecuta el servidor y los bots; con un solo jugador en la máquina, 54–60) |
 | Compilación y tipos | ✔ (0.7.0) | `tsc` en los 4 paquetes con `noUnusedLocals` y `noUnusedParameters`, build de servidor y web |
 | Rendimiento del mapa (banco: Chrome sin GPU, 24 personajes con 8 caídos, noche, niebla y bocadillos) | **✔** (0.6.4) | CPU normal: 60 fps en escritorio 1280×720 y en móvil 390×844. CPU 4 veces más lenta, ya asentado: 57 en escritorio (densidad 0,75) y 60 en móvil (densidad 1) |
 | Rendimiento de la IA (23 bots, mapa grande, 5 min) | **✔** (0.6.2) | 0,8 ms de media por tick, p95 3,5 ms, p99 6,9 ms; arranque de cada partida ≤ 16 ms una vez caliente; hash del informe de equilibrio sin cambios |
