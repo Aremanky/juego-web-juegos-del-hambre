@@ -1,5 +1,5 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Character, PhotoDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
+import type { AchievementOwnedDTO, AdminMatchDTO, AdminOverviewDTO, AdminRoomDTO, AdminUserDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
 import { api, ApiFailure } from './api';
 
 export const queryClient = new QueryClient({
@@ -15,6 +15,10 @@ export const keys = {
   templates: ['templates'] as const,
   myRooms: ['rooms', 'mine'] as const,
   room: (code: string) => ['rooms', code] as const,
+  summary: (id: string) => ['match-summary', id] as const,
+  history: ['history'] as const,
+  achievements: ['achievements'] as const,
+  admin: (what: string, q = '') => ['admin', what, q] as const,
 };
 
 export function useServerInfo() {
@@ -75,4 +79,44 @@ export function useSaveTemplate() {
       id ? (await api.put<{ template: TemplateDTO }>(`/api/characters/${id}`, { data })).template : (await api.post<{ template: TemplateDTO }>('/api/characters', { data })).template,
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.templates }),
   });
+}
+
+// ------------------------------------------------------------------ fase 10
+/**
+ * Resumen de una partida terminada. Justo al terminar el servidor aún lo está calculando (404): se vuelve a
+ * pedir cada segundo y medio hasta que llega.
+ */
+export function useMatchSummary(id: string | null, enabled = true) {
+  return useQuery({
+    queryKey: keys.summary(id ?? ''),
+    queryFn: async () => (await api.get<{ summary: MatchSummaryDTO }>(`/api/matches/${id}/summary`)).summary,
+    enabled: !!id && enabled,
+    retry: (n, e) => e instanceof ApiFailure && e.status === 404 && n < 40,
+    retryDelay: 1500,
+    staleTime: Infinity,
+  });
+}
+
+export function useHistory() {
+  return useQuery({ queryKey: keys.history, queryFn: () => api.get<HistoryDTO>('/api/history'), staleTime: 10_000 });
+}
+
+export function useAchievements(enabled = true) {
+  return useQuery({ queryKey: keys.achievements, queryFn: async () => (await api.get<{ owned: AchievementOwnedDTO[] }>('/api/achievements')).owned, enabled, staleTime: 60_000 });
+}
+
+export function useAdminOverview() {
+  return useQuery({ queryKey: keys.admin('overview'), queryFn: () => api.get<AdminOverviewDTO>('/api/admin/overview'), staleTime: 5_000 });
+}
+
+export function useAdminUsers(q: string) {
+  return useQuery({ queryKey: keys.admin('users', q), queryFn: async () => (await api.get<{ users: AdminUserDTO[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`)).users, staleTime: 5_000 });
+}
+
+export function useAdminRooms() {
+  return useQuery({ queryKey: keys.admin('rooms'), queryFn: async () => (await api.get<{ rooms: AdminRoomDTO[] }>('/api/admin/rooms')).rooms, staleTime: 5_000 });
+}
+
+export function useAdminMatches() {
+  return useQuery({ queryKey: keys.admin('matches'), queryFn: async () => (await api.get<{ matches: AdminMatchDTO[] }>('/api/admin/matches')).matches, staleTime: 5_000 });
 }

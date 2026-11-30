@@ -118,7 +118,7 @@ export class MatchRuntime {
   private pending: MatchEventInsert[] = [];
   private lastSnapshotAt = Date.now();
   private persist = new SerialQueue();
-  private finishing = false;
+  private done: Promise<void> | null = null;
   lastActivity = Date.now();
   readonly perf = new MatchPerf();
 
@@ -597,9 +597,11 @@ export class MatchRuntime {
     void this.persist.run(() => this.deps.repo.saveSnapshot(this.id, phase, json)).catch((e) => this.deps.log.error({ err: e }, 'no se pudo guardar la instantánea de la partida'));
   }
 
-  private async finish() {
-    if (this.finishing) return;
-    this.finishing = true;
+  private finish(): Promise<void> {
+    return (this.done ??= this.close());
+  }
+
+  private async close() {
     this.broadcast(Date.now(), true);
     this.stop();
     this.flushEvents();
@@ -610,7 +612,28 @@ export class MatchRuntime {
       await this.host.onFinished(w.winnerId);
     } catch (e) {
       this.deps.log.error({ err: e }, 'no se pudo cerrar la partida');
+      return;
     }
+    // Fase 10: resumen, estadísticas y logros (la web lo pide al ver la partida terminada).
+    try {
+      await this.deps.repo.finalize(this.id, w);
+    } catch (e) {
+      this.deps.log.error({ err: e }, 'no se pudo calcular el resumen de la partida');
+    }
+  }
+
+  /** La administración cierra la sala: la partida termina sin ganador y se guarda como cualquier otra. */
+  async abort(): Promise<void> {
+    if (this.finished) return this.finish();
+    const w = this.world;
+    w.phase = 'terminada';
+    w.phaseEndsAt = null;
+    w.paused = null;
+    w.vote = null;
+    w.winnerId = null;
+    w.coWinnerId = null;
+    this.handle([{ type: 'fase', phase: 'terminada' }, { type: 'fin', winnerId: null }]);
+    return this.finish();
   }
 
   // ------------------------------------------------------------------ intenciones

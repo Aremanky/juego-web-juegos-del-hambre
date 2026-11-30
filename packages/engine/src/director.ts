@@ -43,6 +43,7 @@ import { gainFavor, giveMission, onObjective } from './favor.js';
 import { logRelation } from './social.js';
 import { SURVIVAL, addItem as addInv, removeItem as removeInv, roomFor, ITEMS, OBJECTIVE_INFO } from '@ceniza/shared';
 import { eliminate, positionAt, type ActorState, type World, type WorldEvent, type WorldRules } from './world.js';
+import { addDamage } from './stats.js';
 
 export interface ZonePlan {
   start: ZoneCircle;
@@ -201,6 +202,7 @@ export function hurt(w: World, a: ActorState, amount: number, cause: 'zona' | 'e
   if (d <= 0) return 0;
   log.push([w.t, d]);
   a.hp -= d;
+  addDamage(null, a, d);
   if (a.hp <= 0) {
     a.hp = 0;
     ev.push(...eliminate(w, a.id, cause));

@@ -5,6 +5,7 @@ import { PERSONALITIES, PERSONALITY_KEYS, PLAYSTYLES, PLAYSTYLE_KEYS, type Diffi
 import { DEFECT_KEYS, TRAIT_KEYS, type DefectKey, type TraitKey } from './traits.js';
 import { FRAME_KEYS, PLAYER_COLORS } from './cosmetics.js';
 import { BOT_NAMES, EPITHETS } from './names.js';
+import { botLook } from './appearance.js';
 import type { Gender } from './districts.js';
 import type { Character, Strategy } from '../schemas/character.js';
 import type { BotSettings } from '../schemas/lobby.js';
@@ -127,6 +128,8 @@ export function createBot(o: CreateBotOptions): BotSpec {
   const name = pickBotName(rng, o.gender, o.takenNames);
   const epithet = rng.chance(0.6) ? rng.pick(EPITHETS)[o.gender] : '';
   const color = rng.pick(PLAYER_COLORS);
+  const frame = rng.pick(FRAME_KEYS);
+  const portraitSeed = `${name}-${rng.int(0, 1e9)}`;
   return {
     character: {
       name,
@@ -135,8 +138,9 @@ export function createBot(o: CreateBotOptions): BotSpec {
       epithet,
       bio: PERSONALITIES[personality].description,
       color,
-      frame: rng.pick(FRAME_KEYS),
-      portrait: { kind: 'generated', seed: `${name}-${rng.int(0, 1e9)}` },
+      frame,
+      portrait: { kind: 'generated', seed: portraitSeed },
+      look: botLook(portraitSeed, o.gender),
       victoryPhoto: null,
       attributes,
       defect,

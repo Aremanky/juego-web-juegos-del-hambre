@@ -44,6 +44,27 @@ export function GlyphFoto() {
   );
 }
 
+/** Historial: un rollo de crónica con su cordón. */
+export function GlyphCronica() {
+  return (
+    <svg {...base}>
+      <path d="M6.2 4.2h11.6v14.2a2.4 2.4 0 0 1-2.4 2.4H5.4" />
+      <path d="M6.2 4.2a2 2 0 0 0-2 2v1.4h2M5.4 20.8a2.2 2.2 0 0 0 2.2-2.2v-1.4H3.2v1.4a2.2 2.2 0 0 0 2.2 2.2" />
+      <path d="M9.4 8.6h5.4M9.4 11.8h5.4M9.4 15h3.2" />
+    </svg>
+  );
+}
+
+/** Administración: una llave de la Ciudadela. */
+export function GlyphLlave() {
+  return (
+    <svg {...base}>
+      <circle cx="8" cy="8.4" r="4.2" />
+      <path d="M11 11.4 20 20.4M16.4 16.8l2-2M14 14.4l1.8-1.8" />
+    </svg>
+  );
+}
+
 /** Salir: una puerta entreabierta. */
 export function GlyphPuerta() {
   return (

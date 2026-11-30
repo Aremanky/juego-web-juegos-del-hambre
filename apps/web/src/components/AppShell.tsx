@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router';
-import { GlyphCamafeo, GlyphFoto, GlyphObelisco, GlyphPuerta } from './glyphs';
+import { GlyphCamafeo, GlyphCronica, GlyphFoto, GlyphLlave, GlyphObelisco, GlyphPuerta } from './glyphs';
 import { Emblem, Spinner } from './ui';
 import { useMe, useServerInfo } from '../lib/queries';
 import { api } from '../lib/api';
@@ -56,6 +56,16 @@ export function AppShell() {
             <GlyphFoto />
             <span>Fotos</span>
           </NavLink>
+          <NavLink to="/historial">
+            <GlyphCronica />
+            <span>Historial</span>
+          </NavLink>
+          {me.role === 'admin' && (
+            <NavLink to="/admin" title="Administración">
+              <GlyphLlave />
+              <span>Admin</span>
+            </NavLink>
+          )}
           <NavLink to="/perfil" title="Perfil">
             <img src={photoRefSrc(me.defaultPhoto, me.id, 28)} alt="" width={26} height={26} style={{ borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--line)' }} />
             <span>{me.displayName}</span>

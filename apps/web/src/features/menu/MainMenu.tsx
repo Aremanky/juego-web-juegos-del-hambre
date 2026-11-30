@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { CodeInput, Portrait } from '../../components/ui';
 import { ChatPanel } from '../../components/ChatPanel';
+import { GlyphCronica } from '../../components/glyphs';
 import { useMe, useMyRooms, usePhotos, useTemplates } from '../../lib/queries';
 import { useLobby } from '../../stores/lobby';
 import { useConnection } from '../../lib/socket';
@@ -109,6 +110,15 @@ export function MainMenu() {
               <div>
                 <strong>Tus fotos</strong>
                 <div className="muted small">{photos?.length ? `${photos.length} en tu biblioteca` : 'Sube una foto para el mapa'}</div>
+              </div>
+            </Link>
+            <Link to="/historial" className="shelf-item">
+              <div className="shelf-faces" aria-hidden="true">
+                <GlyphCronica />
+              </div>
+              <div>
+                <strong>Historial y logros</strong>
+                <div className="muted small">Tus partidas, tus récords y con quién te has cruzado</div>
               </div>
             </Link>
           </section>

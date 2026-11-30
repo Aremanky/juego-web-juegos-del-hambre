@@ -52,6 +52,7 @@ import { smokeEscape } from './encounter.js';
 import { onObjective } from './favor.js';
 import { areAllies, finishFree, finishSteal, logRelation } from './social.js';
 import { IntentError, actorById, eliminate, positionAt, type ActorState, type World, type WorldEvent } from './world.js';
+import { addDamage, addFound, statsFor } from './stats.js';
 
 export type BusyKind = 'buscar' | 'investigar' | 'alijo' | 'beber' | 'fabricar' | 'curarse' | 'esconderse' | 'fuego' | 'trampa' | 'montar' | 'robar' | 'liberar';
 
@@ -77,6 +78,8 @@ export interface Drop {
   n: number;
   u?: number;
   t: number;
+  /** Quien lo dejó a propósito (o porque no le cabía): ni lo cuenta como encontrado ni, si es un bot, lo vuelve a coger. */
+  by?: string;
 }
 
 const BUSY_LABEL: Record<BusyKind, string> = {
@@ -256,6 +259,7 @@ export function survivalStep(w: World, ev: WorldEvent[]): void {
     if (e0 > 0 && a.energy <= 0) note(ev, a, 'Estás exhausto: descansa para recuperar energía.');
     if (damage > 0) {
       a.hp -= damage;
+      addDamage(null, a, damage);
       if (a.hp <= 0) {
         a.hp = 0;
         ev.push(...eliminate(w, a.id, cause));
@@ -271,20 +275,20 @@ export function give(w: World, a: ActorState, k: ItemKey, n: number, ev: WorldEv
   const got = addItem(a.inv, k, n, maxKgOf(a), uses);
   if (got < n) {
     const c = cellOf(w, a);
-    dropAt(w, c.x, c.y, k, n - got, uses);
+    dropAt(w, c.x, c.y, k, n - got, uses, a.id);
     note(ev, a, `No te cabe ${ITEMS[k].name.toLowerCase()}: lo dejas en el suelo.`);
   }
   return got;
 }
 
-export function dropAt(w: World, x: number, y: number, k: ItemKey, n: number, u?: number): void {
-  const same = !ITEMS[k].uses && w.drops.find((d) => d.x === x && d.y === y && d.k === k);
+export function dropAt(w: World, x: number, y: number, k: ItemKey, n: number, u?: number, by?: string): void {
+  const same = !ITEMS[k].uses && w.drops.find((d) => d.x === x && d.y === y && d.k === k && d.by === by);
   if (same) {
     same.n += n;
     same.t = w.t;
     return;
   }
-  w.drops.push({ id: w.dropSeq++, x, y, k, n, ...(u !== undefined ? { u } : {}), t: w.t });
+  w.drops.push({ id: w.dropSeq++, x, y, k, n, ...(u !== undefined ? { u } : {}), t: w.t, ...(by ? { by } : {}) });
 }
 
 /** Al caer, todo lo que llevaba queda en el suelo (GDD: el botín de los caídos). */
@@ -519,7 +523,7 @@ export function dropItem(w: World, a: ActorState, key: string, n = 1): WorldEven
   unequipIfGone(a);
   if (key === a.eq.w && !countOf(a.inv, key)) a.poison = 0;
   const c = cellOf(w, a);
-  dropAt(w, c.x, c.y, key, take, u);
+  dropAt(w, c.x, c.y, key, take, u, a.id);
   return [];
 }
 
@@ -533,6 +537,7 @@ export function pickUp(w: World, a: ActorState, dropId: number): WorldEvent[] {
   if (room <= 0) throw new IntentError('No te cabe: tira algo o busca una mochila');
   const take = Math.min(room, d.n);
   addItem(a.inv, d.k, take, maxKgOf(a), d.u);
+  if (d.by !== a.id) addFound(a, take);
   d.n -= take;
   if (d.n <= 0) w.drops = w.drops.filter((x) => x !== d);
   const ev: WorldEvent[] = [];
@@ -646,7 +651,7 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       if (w.cache <= 0) return note(ev, a, 'Llegas tarde: el alijo del Obelisco está vacío.');
       w.cache--;
       const got = rollLoot(() => w.rng.next(), OBELISK_LOOT);
-      give(w, a, got.k, got.n, ev);
+      addFound(a, give(w, a, got.k, got.n, ev));
       return note(ev, a, `Del alijo del Obelisco: ${ITEMS[got.k].name.toLowerCase()}${got.n > 1 ? ` ×${got.n}` : ''}.`);
     }
     case 'investigar': {
@@ -656,14 +661,14 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
         if (!cave || (cave.hp ?? 0) <= 0) return note(ev, a, 'La cueva ya está vacía.');
         cave.hp = (cave.hp ?? 1) - 1;
         const got = rollLoot(() => w.rng.next(), POI_LOOT.cueva);
-        give(w, a, got.k, got.n, ev);
+        addFound(a, give(w, a, got.k, got.n, ev));
         return note(ev, a, `En la cueva que abrió el temblor encuentras ${ITEMS[got.k].name.toLowerCase()}${got.n > 1 ? ` ×${got.n}` : ''}.`);
       }
       const poi = w.map.pois.find((p) => p.id === b.poi);
       if (!poi || poi.kind === 'obelisco' || (w.poiStock[poi.id] ?? 0) <= 0) return note(ev, a, 'Aquí ya no queda nada de valor.');
       w.poiStock[poi.id]--;
       const got = rollLoot(() => w.rng.next(), POI_LOOT[poi.kind]);
-      give(w, a, got.k, got.n, ev);
+      addFound(a, give(w, a, got.k, got.n, ev));
       return note(ev, a, `En ${poi.name} encuentras ${ITEMS[got.k].name.toLowerCase()}${got.n > 1 ? ` ×${got.n}` : ''}.`);
     }
     case 'buscar': {
@@ -678,7 +683,7 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       if (!table || burnt || !w.rng.chance((FIND_CHANCE[terrain] ?? 0.5) * y * (tired ? 0.15 : 1) * scarcity(w))) return note(ev, a, burnt ? 'Aquí todo es ceniza: no queda nada.' : tired ? 'Esta zona ya está rebuscada: no encuentras nada.' : 'No encuentras nada útil.');
       const got = rollLoot(() => w.rng.next(), table);
       const n = yieldOf(w, a, got.k, got.n, terrain);
-      give(w, a, got.k, n, ev);
+      addFound(a, give(w, a, got.k, n, ev));
       return note(ev, a, `Encuentras ${ITEMS[got.k].name.toLowerCase()}${n > 1 ? ` ×${n}` : ''}.`);
     }
     case 'beber': {
@@ -695,6 +700,7 @@ function finishBusy(w: World, a: ActorState, ev: WorldEvent[]): void {
       if (problem) return note(ev, a, `No puedes terminar ${r.name.toLowerCase()}: ${problem.toLowerCase()}.`);
       for (const [k, n] of Object.entries(r.inputs)) removeItem(a.inv, k as ItemKey, n ?? 0);
       give(w, a, r.out, r.n, ev);
+      statsFor(a).crafted += r.n;
       unequipIfGone(a);
       note(ev, a, `Fabricas ${r.name.toLowerCase()}.`);
       if (ITEMS[r.out].kind === 'arma') onObjective(w, a, 'armero', ev);

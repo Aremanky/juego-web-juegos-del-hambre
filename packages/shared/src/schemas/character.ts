@@ -4,7 +4,32 @@ import { ABILITIES, ABILITY_KEYS, describeRequirement, meetsRequirement } from '
 import { DEFECT_KEYS, TRAIT_KEYS } from '../game/traits.js';
 import { DISTRICT_COUNT, GENDERS } from '../game/districts.js';
 import { ALLIANCE_POLICIES, COMBAT_STRATEGIES, FRAME_KEYS, PLAYER_COLORS } from '../game/cosmetics.js';
-import { ACCESSORIES, BUILDS, HAIR_COLORS, OUTFIT_STYLES, PANTS_COLORS, SKIN_TONES } from '../game/appearance.js';
+import {
+  ACCESSORIES,
+  BEARD_STYLES,
+  BROW_STYLES,
+  BUILDS,
+  EAR_STYLES,
+  EYE_COLORS,
+  EYE_SHAPES,
+  FACE_SHAPES,
+  GLASSES_STYLES,
+  GLOVE_STYLES,
+  HAIR_COLORS,
+  HAT_STYLES,
+  JEWEL_STYLES,
+  MARK_COLORS,
+  MARK_KINDS,
+  MAX_MARKS,
+  MOUSTACHE_STYLES,
+  MOUTH_STYLES,
+  NOSE_STYLES,
+  OUTFIT_STYLES,
+  PANTS_COLORS,
+  POSES,
+  SKIN_TONES,
+  VICTORY_POSES,
+} from '../game/appearance.js';
 import { CAMEO_HAIR_STYLES } from '../game/avatar.js';
 
 const attr = z.number().int().min(ATTR_MIN).max(ATTR_MAX);
@@ -37,6 +62,15 @@ export const cleanText = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, '').
 
 const HEX = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
+/** Una marca en la cara: posición en décimas del radio de la cabeza desde su centro (x a la derecha, y abajo). */
+export const MarkSchema = z.object({
+  k: z.enum(MARK_KINDS),
+  x: z.number().int().min(-10).max(10),
+  y: z.number().int().min(-10).max(10),
+  c: z.number().int().min(0).max(MARK_COLORS.length - 1).optional(),
+});
+export type Mark = z.infer<typeof MarkSchema>;
+
 /** Apariencia elegida en el editor; lo que falte se deriva del retrato (ver appearanceOf). */
 export const LookSchema = z.object({
   skin: z.number().int().min(0).max(SKIN_TONES.length - 1).optional(),
@@ -49,6 +83,24 @@ export const LookSchema = z.object({
   accessory: z.enum(ACCESSORIES).optional(),
   build: z.enum(BUILDS).optional(),
   height: z.number().int().min(-2).max(2).optional(),
+  // Fase 10 (Look v2): cara, vello, marcas, complementos y poses.
+  face: z.enum(FACE_SHAPES).optional(),
+  eyes: z.enum(EYE_SHAPES).optional(),
+  eyeColor: z.number().int().min(0).max(EYE_COLORS.length - 1).optional(),
+  brows: z.enum(BROW_STYLES).optional(),
+  nose: z.enum(NOSE_STYLES).optional(),
+  mouth: z.enum(MOUTH_STYLES).optional(),
+  ears: z.enum(EAR_STYLES).optional(),
+  wrinkles: z.number().int().min(0).max(2).optional(),
+  beard: z.enum(BEARD_STYLES).optional(),
+  moustache: z.enum(MOUSTACHE_STYLES).optional(),
+  marks: z.array(MarkSchema).max(MAX_MARKS).optional(),
+  hat: z.enum(HAT_STYLES).optional(),
+  glasses: z.enum(GLASSES_STYLES).optional(),
+  gloves: z.enum(GLOVE_STYLES).optional(),
+  jewel: z.enum(JEWEL_STYLES).optional(),
+  pose: z.enum(POSES).optional(),
+  victory: z.enum(VICTORY_POSES).optional(),
 });
 export type Look = z.infer<typeof LookSchema>;
 

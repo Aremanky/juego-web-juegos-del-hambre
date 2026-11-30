@@ -69,6 +69,11 @@ export class RoomManager {
     await Promise.all([...this.byId.values()].map((rt) => rt.dispose().catch(() => undefined)));
   }
 
+  /** Las salas cargadas en memoria (para la administración). */
+  loaded(): RoomRuntime[] {
+    return [...this.byId.values()];
+  }
+
   get loadedCount(): number {
     return this.byId.size;
   }

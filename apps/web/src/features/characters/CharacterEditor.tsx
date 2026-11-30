@@ -53,7 +53,7 @@ export function CharacterEditor({ value, onChange, budget, mode }: { value: Char
         </div>
         <div className="editor-body">
           {tab === 'identidad' && <IdentityTab c={value} set={set} mode={mode} />}
-          {tab === 'apariencia' && <AppearanceTab c={value} set={set} />}
+          {tab === 'apariencia' && <AppearanceTab c={value} set={set} bot={mode === 'bot'} />}
           {tab === 'atributos' && <AttributesTab c={value} onChange={onChange} budget={budget} />}
           {tab === 'habilidades' && <AbilitiesTab c={value} set={set} />}
           {tab === 'estrategia' && <StrategyTab c={value} set={set} />}

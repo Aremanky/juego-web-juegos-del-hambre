@@ -28,6 +28,7 @@ import { eventFog, hurt, raining } from './director.js';
 import { alliesOf, areAllies } from './social.js';
 import { onObjective, gainFavor } from './favor.js';
 import { IntentError, actorById, actorOfUser, eliminate, isHidden, positionAt, visionAt, type ActorState, type World, type WorldEvent } from './world.js';
+import { addDamage } from './stats.js';
 
 export interface Prop {
   id: number;
@@ -190,6 +191,7 @@ export function damageActor(w: World, a: ActorState, amount: number, cause: 'tra
   const d = Math.min(a.hp, Math.round(amount));
   a.hp -= d;
   a.hurtAt = w.t;
+  addDamage(killerId ? actorById(w, killerId) : null, a, d);
   if (a.hp <= 0) {
     a.hp = 0;
     const killer = killerId && killerId !== a.id ? actorById(w, killerId) : undefined;

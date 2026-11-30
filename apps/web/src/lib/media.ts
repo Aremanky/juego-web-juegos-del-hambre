@@ -1,11 +1,35 @@
-import { HAIR_COLORS, SKIN_TONES, avatarDataUri, photoUrl, type CameoLook, type Look, type Portrait } from '@ceniza/shared';
+import { EYE_COLORS, HAIR_COLORS, SKIN_TONES, avatarDataUri, photoUrl, resolveMarks, type CameoLook, type Look, type Portrait } from '@ceniza/shared';
 
 /** Lo del editor de apariencia que también se ve en el camafeo. */
 export function cameoLook(look: Look | null | undefined): CameoLook | null {
   if (!look) return null;
   const skin = look.skin != null ? SKIN_TONES[look.skin] : undefined;
   const hair = look.hairColor != null ? HAIR_COLORS[look.hairColor] : undefined;
-  return { hairStyle: look.hairStyle, skin: skin?.[0], skinShade: skin?.[1], hair: hair?.[0], hairShade: hair?.[1], outfit: look.outfit, trim: look.trim, accessory: look.accessory };
+  return {
+    hairStyle: look.hairStyle,
+    skin: skin?.[0],
+    skinShade: skin?.[1],
+    hair: hair?.[0],
+    hairShade: hair?.[1],
+    outfit: look.outfit,
+    trim: look.trim,
+    accessory: look.accessory,
+    // Fase 10: cara, vello, marcas y complementos.
+    face: look.face,
+    eyes: look.eyes,
+    eyeColor: look.eyeColor != null ? EYE_COLORS[look.eyeColor] : undefined,
+    brows: look.brows,
+    nose: look.nose,
+    mouth: look.mouth,
+    ears: look.ears,
+    wrinkles: look.wrinkles,
+    beard: look.beard,
+    moustache: look.moustache,
+    marks: look.marks?.length ? resolveMarks(look.marks, skin?.[1] ?? SKIN_TONES[3][1]) : undefined,
+    hat: look.hat,
+    glasses: look.glasses,
+    jewel: look.jewel,
+  };
 }
 
 /** Camafeos ya generados: la lista de participantes se vuelve a pintar con cada fotograma del servidor (10 por

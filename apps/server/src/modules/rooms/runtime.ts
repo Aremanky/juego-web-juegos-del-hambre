@@ -23,6 +23,7 @@ import {
   EPITHETS,
   PLAYER_COLORS,
   pickBotName,
+  withoutLockedPieces,
 } from '@ceniza/shared';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 import { SerialQueue } from '../../lib/util';
@@ -613,6 +614,8 @@ export class RoomRuntime {
         let character = b.character!;
         if (rawCharacter !== undefined) {
           let c = parseOrThrow(CharacterSchema, rawCharacter);
+          // Las piezas de logros no se ganan para un bot: se quitan.
+          c = { ...c, look: withoutLockedPieces(c.look) };
           // Fotos nuevas: deben ser del editor. Las que ya tenía el bot se conservan.
           const current = new Set(portraitPhotoIds(b.character!));
           const ids = portraitPhotoIds(c);
@@ -752,6 +755,18 @@ export class RoomRuntime {
   get counts() {
     const bots = this.bots().length;
     return { humans: this.participants.size - bots, bots };
+  }
+
+  /** Administración: cierra la sala. Si hay una partida viva, termina sin ganador y se guarda. */
+  adminClose(): Promise<void> {
+    return this.queue.run(async () => {
+      this.cancelCountdown();
+      if (this.match && !this.match.finished) await this.match.abort();
+      this.status = 'closed';
+      await this.deps.repo.updateRoom(this.id, { status: 'closed' });
+      void this.system('La administración ha cerrado la sala.');
+      this.deps.io.emitToChannel(roomChannel(this.id), 'room:closed', { roomId: this.id });
+    });
   }
 
   // ------------------------------------------------------------------ inicio de partida

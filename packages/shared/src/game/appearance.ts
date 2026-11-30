@@ -5,9 +5,9 @@
  * jugador y el ribete el de su distrito.
  */
 import { Rng } from '../util/rng.js';
-import { CAMEO_HAIR_STYLES, type HairStyle } from './avatar.js';
+import { CAMEO_HAIR_STYLES, darken, type HairStyle } from './avatar.js';
 import { districtById, type Gender } from './districts.js';
-import type { Look, Portrait } from '../schemas/character.js';
+import type { Look, Mark, Portrait } from '../schemas/character.js';
 
 export const OUTFIT_STYLES = ['tunica', 'chaqueta', 'capa', 'peto', 'vestido', 'mono'] as const;
 export type OutfitStyle = (typeof OUTFIT_STYLES)[number];
@@ -20,6 +20,65 @@ export const OUTFIT_LABEL: Record<OutfitStyle, string> = { tunica: 'Túnica', ch
 export const ACCESSORY_LABEL: Record<Accessory, string> = { ninguno: 'Ninguno', bufanda: 'Bufanda', mochila: 'Mochila', carcaj: 'Carcaj', cinta: 'Cinta' };
 export const BUILD_LABEL: Record<Build, string> = { delgada: 'Delgada', media: 'Media', robusta: 'Robusta' };
 export const HAIR_LABEL: Record<HairStyle, string> = { corto: 'Corto', melena: 'Melena', mono: 'Moño', trenza: 'Trenza', rizos: 'Rizos', cresta: 'Cresta', rapado: 'Rapado', capucha: 'Capucha', coleta: 'Coleta' };
+
+// ---- Fase 10: cara, vello, marcas, complementos y poses (Look v2). Todo opcional y compatible con el de la 0.6.1.
+export const FACE_SHAPES = ['ovalada', 'redonda', 'cuadrada', 'alargada', 'corazon'] as const;
+export type FaceShape = (typeof FACE_SHAPES)[number];
+export const EYE_SHAPES = ['almendra', 'redondos', 'rasgados', 'caidos'] as const;
+export type EyeShape = (typeof EYE_SHAPES)[number];
+/** Marrón oscuro, marrón, avellana, verde, azul y gris. */
+export const EYE_COLORS = ['#3b2618', '#6b4423', '#8a6a2f', '#4f7a3a', '#3f6d9c', '#6f7a80'] as const;
+export const BROW_STYLES = ['rectas', 'arqueadas', 'pobladas', 'finas'] as const;
+export type BrowStyle = (typeof BROW_STYLES)[number];
+export const NOSE_STYLES = ['recta', 'chata', 'aguilena', 'ancha'] as const;
+export type NoseStyle = (typeof NOSE_STYLES)[number];
+export const MOUTH_STYLES = ['neutra', 'sonrisa', 'seria', 'carnosa'] as const;
+export type MouthStyle = (typeof MOUTH_STYLES)[number];
+export const EAR_STYLES = ['normales', 'pequenas', 'grandes'] as const;
+export type EarStyle = (typeof EAR_STYLES)[number];
+export const BEARD_STYLES = ['ninguna', 'sombra', 'perilla', 'corta', 'larga'] as const;
+export type BeardStyle = (typeof BEARD_STYLES)[number];
+export const MOUSTACHE_STYLES = ['ninguno', 'fino', 'poblado', 'herradura'] as const;
+export type MoustacheStyle = (typeof MOUSTACHE_STYLES)[number];
+/** La pintura de sangre la da el logro «Primera sangre». */
+export const MARK_KINDS = ['cicatriz', 'pecas', 'lunar', 'tatuaje', 'pintura', 'sangre'] as const;
+export type MarkKind = (typeof MARK_KINDS)[number];
+/** Tinta, ocre rojo, azul, blanco y oro (tatuajes y pintura). */
+export const MARK_COLORS = ['#2b2b2b', '#8c3b2e', '#2f5d6b', '#e8e2d4', '#c49a3a'] as const;
+export const MAX_MARKS = 4;
+/** Corona, velo, laurel y yelmo, por logros. */
+export const HAT_STYLES = ['ninguno', 'gorro', 'sombrero', 'panuelo', 'corona', 'velo', 'laurel', 'yelmo'] as const;
+export type HatStyle = (typeof HAT_STYLES)[number];
+/** Antifaz y gafas de taller, por logros. */
+export const GLASSES_STYLES = ['ninguna', 'redondas', 'cuadradas', 'parche', 'antifaz', 'taller'] as const;
+export type GlassesStyle = (typeof GLASSES_STYLES)[number];
+export const GLOVE_STYLES = ['ninguno', 'cuero', 'vendas'] as const;
+export type GloveStyle = (typeof GLOVE_STYLES)[number];
+/** Brazalete, brújula, colmillos, insignia y medalla, por logros. */
+export const JEWEL_STYLES = ['ninguna', 'collar', 'pendientes', 'brazalete', 'brujula', 'colmillos', 'insignia', 'medalla'] as const;
+export type JewelStyle = (typeof JEWEL_STYLES)[number];
+export const POSES = ['firme', 'brazos', 'cadera'] as const;
+export type PresentPose = (typeof POSES)[number];
+export const VICTORY_POSES = ['punos', 'brazo', 'reverencia'] as const;
+export type VictoryPose = (typeof VICTORY_POSES)[number];
+
+export const FACE_LABEL: Record<FaceShape, string> = { ovalada: 'Ovalada', redonda: 'Redonda', cuadrada: 'Cuadrada', alargada: 'Alargada', corazon: 'De corazón' };
+export const EYE_LABEL: Record<EyeShape, string> = { almendra: 'Almendrados', redondos: 'Redondos', rasgados: 'Rasgados', caidos: 'Caídos' };
+export const EYE_COLOR_LABEL = ['Marrón oscuro', 'Marrón', 'Avellana', 'Verde', 'Azul', 'Gris'] as const;
+export const BROW_LABEL: Record<BrowStyle, string> = { rectas: 'Rectas', arqueadas: 'Arqueadas', pobladas: 'Pobladas', finas: 'Finas' };
+export const NOSE_LABEL: Record<NoseStyle, string> = { recta: 'Recta', chata: 'Chata', aguilena: 'Aguileña', ancha: 'Ancha' };
+export const MOUTH_LABEL: Record<MouthStyle, string> = { neutra: 'Neutra', sonrisa: 'Sonrisa', seria: 'Seria', carnosa: 'Carnosa' };
+export const EAR_LABEL: Record<EarStyle, string> = { normales: 'Normales', pequenas: 'Pequeñas', grandes: 'Grandes' };
+export const BEARD_LABEL: Record<BeardStyle, string> = { ninguna: 'Sin barba', sombra: 'Sombra', perilla: 'Perilla', corta: 'Corta', larga: 'Larga' };
+export const MOUSTACHE_LABEL: Record<MoustacheStyle, string> = { ninguno: 'Sin bigote', fino: 'Fino', poblado: 'Poblado', herradura: 'Herradura' };
+export const MARK_LABEL: Record<MarkKind, string> = { cicatriz: 'Cicatriz', pecas: 'Pecas', lunar: 'Lunar', tatuaje: 'Tatuaje', pintura: 'Pintura de guerra', sangre: 'Pintura de sangre' };
+export const MARK_COLOR_LABEL = ['Tinta', 'Ocre', 'Azul', 'Blanco', 'Oro'] as const;
+export const HAT_LABEL: Record<HatStyle, string> = { ninguno: 'Nada', gorro: 'Gorro', sombrero: 'Sombrero', panuelo: 'Pañuelo', corona: 'Corona de ceniza', velo: 'Velo de sombra', laurel: 'Laurel', yelmo: 'Yelmo' };
+export const GLASSES_LABEL: Record<GlassesStyle, string> = { ninguna: 'Nada', redondas: 'Gafas redondas', cuadradas: 'Gafas cuadradas', parche: 'Parche', antifaz: 'Antifaz', taller: 'Gafas de taller' };
+export const GLOVE_LABEL: Record<GloveStyle, string> = { ninguno: 'Sin guantes', cuero: 'De cuero', vendas: 'Vendas' };
+export const JEWEL_LABEL: Record<JewelStyle, string> = { ninguna: 'Nada', collar: 'Collar', pendientes: 'Pendientes', brazalete: 'Brazalete de la alianza', brujula: 'Brújula', colmillos: 'Collar de colmillos', insignia: 'Insignia', medalla: 'Medalla' };
+export const POSE_LABEL: Record<PresentPose, string> = { firme: 'Firme', brazos: 'Brazos cruzados', cadera: 'Mano en la cadera' };
+export const VICTORY_LABEL: Record<VictoryPose, string> = { punos: 'Puños arriba', brazo: 'Brazo alzado', reverencia: 'Reverencia' };
 
 /** Tonos de piel: [base, sombra]. */
 export const SKIN_TONES = [
@@ -68,6 +127,60 @@ export interface Appearance {
   build: number;
   /** Estatura relativa: 0,94–1,06. */
   height: number;
+  // Fase 10 (Look v2).
+  face: FaceShape;
+  eyes: EyeShape;
+  eyeColor: string;
+  brows: BrowStyle;
+  nose: NoseStyle;
+  mouth: MouthStyle;
+  ears: EarStyle;
+  wrinkles: number;
+  beard: BeardStyle;
+  moustache: MoustacheStyle;
+  marks: AppearanceMark[];
+  hat: HatStyle;
+  glasses: GlassesStyle;
+  gloves: GloveStyle;
+  jewel: JewelStyle;
+  pose: PresentPose;
+  victory: VictoryPose;
+}
+
+/** Marca con su color ya resuelto (las de la piel toman un tono más oscuro de la piel). */
+export interface AppearanceMark {
+  k: MarkKind;
+  x: number;
+  y: number;
+  color: string;
+}
+
+const BLOOD = '#8c1f1f';
+
+export function resolveMarks(marks: readonly Mark[] | undefined, skinShade: string): AppearanceMark[] {
+  return (marks ?? []).map((m) => ({
+    k: m.k,
+    x: m.x,
+    y: m.y,
+    color: m.k === 'sangre' ? BLOOD : m.k === 'tatuaje' || m.k === 'pintura' ? MARK_COLORS[m.c ?? (m.k === 'tatuaje' ? 0 : 1)] : darken(skinShade, m.k === 'cicatriz' ? 0.12 : 0.3),
+  }));
+}
+
+/**
+ * Complementos de un bot nuevo, coherentes con su semilla (GDD §5.9): barba, gafas, sombrero, guantes, joya o
+ * una marca de vez en cuando. Nunca piezas de logros. Su propio azar: no cambia nada más del bot.
+ */
+export function botLook(seed: string, gender: Gender): Look {
+  const r = new Rng('aspecto:' + seed);
+  const look: Look = {};
+  if (gender === 'M' && r.chance(0.35)) look.beard = r.pick(['sombra', 'perilla', 'corta', 'larga'] as const);
+  if (gender === 'M' && r.chance(0.25)) look.moustache = r.pick(['fino', 'poblado', 'herradura'] as const);
+  if (r.chance(0.12)) look.hat = r.pick(['gorro', 'sombrero', 'panuelo'] as const);
+  if (r.chance(0.08)) look.glasses = r.pick(['redondas', 'cuadradas', 'parche'] as const);
+  if (r.chance(0.15)) look.gloves = r.pick(['cuero', 'vendas'] as const);
+  if (r.chance(0.15)) look.jewel = r.pick(gender === 'F' ? (['collar', 'pendientes'] as const) : (['collar'] as const));
+  if (r.chance(0.2)) look.marks = [{ k: r.pick(['pecas', 'cicatriz', 'lunar', 'pintura'] as const), x: r.int(-6, 6), y: r.int(-2, 6) }];
+  return look;
 }
 
 export interface AppearanceInput {
@@ -95,7 +208,35 @@ export function appearanceOf(a: AppearanceInput): Appearance {
   const [skin, skinShade] = SKIN_TONES[L.skin ?? skinIdx] ?? SKIN_TONES[skinIdx];
   const [hair, hairShade] = HAIR_COLORS[L.hairColor ?? hairIdx] ?? HAIR_COLORS[hairIdx];
   const build = L.build === 'delgada' ? buildBase - 0.08 : L.build === 'robusta' ? buildBase + 0.1 : buildBase;
+  // Fase 10: la cara se deriva de la semilla (su propio azar: lo de antes no cambia); los complementos, si no
+  // se han elegido, no se llevan.
+  const fr = new Rng('rostro:' + seed);
+  const face = fr.pick(FACE_SHAPES);
+  const eyes = fr.pick(EYE_SHAPES);
+  const eyeIdx = fr.int(0, EYE_COLORS.length - 1);
+  const brows = fr.pick(BROW_STYLES);
+  const nose = fr.pick(NOSE_STYLES);
+  const mouth = fr.chance(0.6) ? 'neutra' : fr.pick(MOUTH_STYLES);
+  const pose = fr.pick(POSES);
+  const victory = fr.pick(VICTORY_POSES);
   return {
+    face: L.face ?? face,
+    eyes: L.eyes ?? eyes,
+    eyeColor: EYE_COLORS[L.eyeColor ?? eyeIdx] ?? EYE_COLORS[eyeIdx],
+    brows: L.brows ?? brows,
+    nose: L.nose ?? nose,
+    mouth: L.mouth ?? mouth,
+    ears: L.ears ?? 'normales',
+    wrinkles: L.wrinkles ?? 0,
+    beard: L.beard ?? 'ninguna',
+    moustache: L.moustache ?? 'ninguno',
+    marks: resolveMarks(L.marks, skinShade),
+    hat: L.hat ?? 'ninguno',
+    glasses: L.glasses ?? 'ninguna',
+    gloves: L.gloves ?? 'ninguno',
+    jewel: L.jewel ?? 'ninguna',
+    pose: L.pose ?? pose,
+    victory: L.victory ?? victory,
     skin,
     skinShade,
     hair,

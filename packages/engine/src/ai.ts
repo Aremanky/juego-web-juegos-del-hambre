@@ -589,6 +589,8 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
       const r = visionAt(w, a, me);
       let best: { id: number; x: number; y: number; v: number } | null = null;
       for (const d of w.drops) {
+        // Lo que acaba de tirar (por inútil o porque no le cabía) no lo vuelve a coger: sería un bucle.
+        if (d.by === a.id) continue;
         const dd = Math.hypot(d.x - me.x, d.y - me.y);
         if (dd > Math.min(r, 14)) continue;
         const v = itemValue(a, d.k, need) - dd / 40;

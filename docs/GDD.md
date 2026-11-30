@@ -410,6 +410,22 @@ la GPU del navegador (§17):
 Siempre se puede retocar el resultado a mano. Sin GPU suficiente, la creación hace solo el paso 3, que no
 necesita GPU, o encarga la generación al anfitrión de una sala (§17).
 
+*Hecho en la 0.9:* el editor tiene cinco partes. **Cuerpo y ropa** (lo de la 0.6.1). **Cara**: forma (ovalada,
+redonda, cuadrada, alargada, de corazón), ojos (almendrados, redondos, rasgados, caídos) y su color (6), cejas,
+nariz, boca, orejas y arrugas. **Vello y marcas**: barba (sombra, perilla, corta, larga), bigote (fino, poblado,
+herradura) y hasta 4 marcas con posición libre (cicatriz, pecas, lunar, tatuaje y pintura de guerra en 5 colores, y
+la pintura de sangre del logro). **Complementos**: tocado (gorro, sombrero, pañuelo y, por logros, corona, velo,
+laurel y yelmo), gafas (redondas, cuadradas, parche y, por logros, antifaz y gafas de taller), guantes (cuero,
+vendas) y joyas (collar, pendientes y, por logros, brazalete, brújula, colmillos, insignia y medalla). **Poses**: de
+presentación (firme, brazos cruzados, mano en la cadera), que se ve al empezar la partida, y de victoria (puños
+arriba, un brazo, reverencia), al ganar. La vista previa anda, se presenta o celebra, con el camafeo al lado. El
+camafeo talla la cara entera y todo lo que va en la cabeza y el cuello; la figura del mapa lleva lo que se lee a su
+tamaño (ojos, barba y bigote, gafas, tocado, joyas, guantes y la pintura). Los bots nuevos llevan complementos según
+su semilla, nunca piezas de logros. «Crear desde una foto» hace el paso 3 sin GPU: lee en un canvas la piel, el
+color y el largo del pelo y la barba de un retrato de la biblioteca y avisa de lo que hay que revisar. *Pendiente:*
+los pasos 1, 2, 4 y 5 con modelos en la GPU (§17), peinados paramétricos con mechas, deslizadores continuos y el
+gesto de burla.
+
 **Identidad.** Color identificativo, epíteto («la Implacable») y biografía corta para la presentación.
 Foto de victoria opcional y foto de caído (por defecto, el retrato en blanco y negro). Plantillas guardadas
 en el servidor, reutilizables entre partidas y dispositivos.
@@ -673,7 +689,8 @@ perdiendo usan la bomba de humo para escapar.
   venganza*, +10% daño contra el traidor) o *Robar* a un aliado.
 - **Reputación** pública 0–100 (inicial 50): sube cumpliendo pactos, compartiendo, curando y defendiendo;
   baja traicionando y rompiendo pactos. Los bots la usan y **recuerdan** quién traicionó a quién.
-- **Historial de relaciones** por partida (cronología de alianzas, pactos y traiciones).
+- **Historial de relaciones** por partida (cronología de alianzas, pactos y traiciones) y entre partidas (con
+  cada usuario: partidas juntos, alianzas, pactos, traiciones y bajas en los dos sentidos; los bots, juntos).
 - **Chat:** global (todo el servidor), de sala (lobby) y de partida (desactivado / solo alianza / todos,
   según configuración). Los eliminados pasan al chat de espectadores.
 
@@ -690,7 +707,8 @@ daño contra quien le traicionó).
 Contar lo que sabes (las regiones descubiertas y las trampas vistas). Robar a un aliado es traición. Historial de
 relaciones de la partida en la tarjeta de cada participante: lo público, lo tuyo y lo de tu alianza. Chat de
 espectadores para los caídos y quien solo mira, que los vivos no leen; el chat de partida (alianza o todos) ya
-está en la pantalla de la partida. *Pendiente:* el historial de relaciones entre partidas (con la fase 10).
+está en la pantalla de la partida. *Hecho en la 0.9:* el historial de relaciones entre partidas, en el historial de
+cada usuario (§14).
 
 ---
 
@@ -877,6 +895,33 @@ sangre, mayor traición, alianza más larga, huida más ajustada, más daño) y 
 récords y logros (Primera sangre, Superviviente, Traidor, Fiel hasta el final, Sombra —ganar sin
 combatir—, Artesano, Favorito del público, Explorador…).
 
+*Hecho en la 0.9:* el motor lleva las estadísticas de cada participante mientras se juega y, al terminar, un
+resumen (`summarizeMatch`) con la clasificación, los momentos y la cronología, calculado con el registro de la
+partida. Momentos: primera sangre (la primera baja con autor), la mayor traición (la que rompe la alianza que más
+duraba), la alianza más larga, la huida más ajustada (la de menos vida), más daño y más bajas (si son dos o más);
+cada uno solo sale si ha pasado. La cronología (inicio, etapas, cierres de la zona, eventos, caídas, alianzas,
+traiciones, pactos y el final) se filtra por tipo y por participante y lleva a su fila de la clasificación. El
+historial (`/historial`) suma partidas, victorias, top 3, bajas, traiciones, tiempo medio, daño, objetos fabricados
+y distancia, con los récords y cada partida con su página. Al terminar ya no hay secretos: se ven las alianzas y los
+objetivos de todos, pero nunca las builds.
+
+**Logros (0.9)**, solo para humanos, una vez cada uno; cada uno da una pieza de apariencia:
+
+| Logro | Cuándo | Pieza |
+|---|---|---|
+| Primera sangre | La primera baja de la partida | Pintura de sangre |
+| Superviviente | Ganar una partida | Corona de ceniza |
+| Sombra | Ganar sin combatir | Velo de sombra |
+| Traidor | Traicionar a un aliado | Antifaz |
+| Fiel hasta el final | Entrar en una alianza y no abandonarla ni traicionarla | Brazalete de la alianza |
+| Artesano | Fabricar 5 objetos en una partida | Gafas de taller |
+| Favorito del público | El mayor favor de la partida, con 60 o más | Laurel |
+| Explorador | Descubrir el 75 % de las regiones | Brújula |
+| Cazador | 3 bajas en una partida | Collar de colmillos |
+| Cumplidor | Cumplir el objetivo secreto | Insignia |
+| Veterano | 10 partidas | Medalla |
+| Leyenda | 5 victorias | Yelmo |
+
 ---
 
 ## 15. Configuración de sala
@@ -972,7 +1017,7 @@ La VM no tiene GPU, y no se usan servicios externos. Todo lo que necesita GPU se
    jugador ha aceptado compartir para generar su personaje. No recibe datos de otras partidas ni las
    builds secretas.
 
-**Retrato estilizado y personaje desde foto (fase 10):**
+**Retrato estilizado y personaje desde foto (fase 10; en la 0.9 solo el paso sin GPU, §5.9):**
 - Segmentación de la persona (tipo MODNet).
 - Puntos de la cara (tipo FaceMesh) y segmentación del pelo.
 - Estilización pictórica del retrato (red ligera, unos 10 MB, también por WASM en móviles).

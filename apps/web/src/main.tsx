@@ -8,6 +8,7 @@ import '@fontsource-variable/archivo/wdth.css';
 import './styles/app.css';
 import './styles/pages.css';
 import './styles/match.css';
+import './styles/results.css';
 import { queryClient } from './lib/queries';
 import { Empty, Toasts } from './components/ui';
 import { AppShell } from './components/AppShell';
@@ -19,6 +20,9 @@ import { PhotosPage } from './features/photos/PhotosPage';
 import { CharacterEditPage, CharactersPage } from './features/characters/CharactersPage';
 import { CreateRoomPage, JoinRoomPage } from './features/rooms/RoomPages';
 import { LobbyPage } from './features/lobby/LobbyPage';
+import { HistoryPage } from './features/history/HistoryPage';
+import { MatchResultsPage } from './features/results/MatchResultsPage';
+import { AdminPage } from './features/admin/AdminPage';
 
 function NotFound() {
   return (
@@ -49,6 +53,9 @@ const router = createBrowserRouter([
       { path: '/unirse', element: <JoinRoomPage /> },
       { path: '/r/:code', element: <JoinRoomPage /> },
       { path: '/sala/:code', element: <LobbyPage /> },
+      { path: '/historial', element: <HistoryPage /> },
+      { path: '/partidas/:id', element: <MatchResultsPage /> },
+      { path: '/admin', element: <AdminPage /> },
     ],
   },
   { path: '*', element: <NotFound /> },

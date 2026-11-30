@@ -13,3 +13,5 @@ export * from './social.js';
 export * from './director.js';
 export * from './arena.js';
 export * from './favor.js';
+export * from './stats.js';
+export * from './summary.js';

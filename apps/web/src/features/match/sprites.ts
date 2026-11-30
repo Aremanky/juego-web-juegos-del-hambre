@@ -36,7 +36,7 @@ export function animFrame(pose: Pose): Frame | null {
     if (pose.fall !== undefined && pose.fall < 1) return null;
     return frame('dead', () => ({ ...pose, t: 1000, fall: undefined, moving: false }));
   }
-  const state = `${pose.swimming ? 's' : ''}${pose.crouched ? 'k' : ''}`;
+  const state = `${pose.swimming ? 's' : ''}${pose.crouched ? 'k' : ''}${pose.presenting && !pose.moving ? 'p' : ''}`;
   if (pose.moving) {
     const climbing = pose.climbing && !pose.swimming;
     const speed = climbing ? STRIDE.climb : pose.running ? STRIDE.run : STRIDE.walk;

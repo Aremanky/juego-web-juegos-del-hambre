@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Link } from 'react-router';
 import { routePosition, type GameMap } from '@ceniza/engine';
-import { ARENA, ITEMS, RELATION_TEXT, dayPhase, districtById, isItemKey, type ActorView, type EliminationCause, type LobbyState, type MatchSnapshot, type RelationDTO } from '@ceniza/shared';
+import { ARENA, CAUSE_LABEL, ITEMS, RELATION_TEXT, dayPhase, districtById, isItemKey, type ActorView, type LobbyState, type MatchSnapshot, type RelationDTO } from '@ceniza/shared';
 import { ConfirmButton, Portrait } from '../../components/ui';
 import { emitAck } from '../../lib/socket';
+import { useMatchSummary } from '../../lib/queries';
+import { ResultsView } from '../results/ResultsView';
 import { gameNow, presentationProgress, serverNow, useMatch } from '../../stores/match';
 import { act } from '../lobby/LobbyParts';
 import { statusText } from './card';
@@ -211,7 +213,7 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
         {m.phase === 'presentacion' && <Presentation actors={actors} mapSize={m.size} />}
         {m.phase === 'cuenta_atras' && m.phaseEndsAt != null && !m.paused && <Countdown endsAt={m.phaseEndsAt} />}
         {m.paused && <PauseOverlay myUser={myUser} amAlive={!!me?.alive} />}
-        {m.phase === 'terminada' && showResults && <Results actors={actors} winnerId={m.winnerId} onClose={() => setShowResults(false)} />}
+        {m.phase === 'terminada' && showResults && <Results matchId={m.matchId} me={m.me} actors={actors} winnerId={m.winnerId} onClose={() => setShowResults(false)} />}
       </div>
 
       <aside className="match-side">
@@ -437,18 +439,6 @@ function PauseOverlay({ myUser, amAlive }: { myUser: string; amAlive: boolean })
   );
 }
 
-const CAUSE_LABEL: Record<EliminationCause, string> = {
-  abandono: 'Abandono',
-  desconexion: 'Desconexión',
-  combate: 'En combate',
-  sed: 'Sed',
-  hambre: 'Hambre',
-  heridas: 'Heridas',
-  zona: 'La zona',
-  evento: 'La arena',
-  trampa: 'Una trampa',
-  explosivo: 'Una explosión',
-};
 
 /** Historial de relaciones con esta persona que conoces (GDD §10): alianzas, pactos, trueques, traiciones… */
 function RelationsWith({ id, list, actors }: { id: string; list: RelationDTO[]; actors: Record<string, ActorView> }) {
@@ -469,7 +459,30 @@ function RelationsWith({ id, list, actors }: { id: string; list: RelationDTO[]; 
   );
 }
 
-function Results({ actors, winnerId, onClose }: { actors: ActorView[]; winnerId: string | null; onClose: () => void }) {
+function Results({ matchId, me, actors, winnerId, onClose }: { matchId: string | null; me: string | null; actors: ActorView[]; winnerId: string | null; onClose: () => void }) {
+  // Fase 10: el resumen con estadísticas, momentos y cronología llega en cuanto el servidor lo ha guardado.
+  const { data: summary } = useMatchSummary(matchId);
+  const actions = (
+    <>
+      <Link className="btn btn-primary" to="/menu">
+        Volver al menú
+      </Link>
+      <button className="btn" onClick={onClose}>
+        Ver el mapa
+      </button>
+      <Link className="btn btn-ghost" to="/historial">
+        Mi historial
+      </Link>
+    </>
+  );
+  if (summary)
+    return (
+      <div className="overlay results">
+        <div className="panel results-box wide">
+          <ResultsView summary={summary} me={me} actions={actions} />
+        </div>
+      </div>
+    );
   const winner = winnerId ? actors.find((a) => a.id === winnerId) : undefined;
   // Victoria de distrito: los dos del mismo distrito comparten el primer puesto.
   const together = winner ? actors.filter((a) => a.place === 1 && a.id !== winner.id) : [];
@@ -499,14 +512,10 @@ function Results({ actors, winnerId, onClose }: { actors: ActorView[]; winnerId:
             </li>
           ))}
         </ol>
-        <div className="row-actions">
-          <Link className="btn btn-primary" to="/menu">
-            Volver al menú
-          </Link>
-          <button className="btn" onClick={onClose}>
-            Ver el mapa
-          </button>
-        </div>
+        <p className="muted small" role="status">
+          Calculando las estadísticas y los momentos de la partida…
+        </p>
+        <div className="row-actions">{actions}</div>
       </div>
     </div>
   );

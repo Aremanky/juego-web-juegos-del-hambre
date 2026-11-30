@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigserial, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { BotSettings, Character, Crop, RoomConfig } from '@ceniza/shared';
+import type { BotSettings, Character, Crop, MatchSummaryDTO, ResultStatsDTO, RoomConfig } from '@ceniza/shared';
 import type { WorldJSON } from '@ceniza/engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -153,6 +153,8 @@ export const matches = pgTable(
     startedAt: ts('started_at').notNull().defaultNow(),
     endedAt: ts('ended_at'),
     winnerParticipantId: uuid('winner_participant_id'),
+    /** Fase 10: resumen para la pantalla final, la página de la partida y el historial. */
+    summary: jsonb('summary').$type<MatchSummaryDTO>(),
   },
   (t) => [
     index('matches_room_idx').on(t.roomId),
@@ -178,6 +180,8 @@ export const matchParticipants = pgTable(
     place: smallint('place'),
     cause: text('cause').$type<'abandono' | 'desconexion' | 'combate' | 'sed' | 'hambre' | 'heridas' | 'zona' | 'evento' | 'trampa' | 'explosivo' | null>(),
     eliminatedAtMs: integer('eliminated_at_ms'),
+    /** Fase 10: estadísticas de la partida, para sumar el historial con SQL. */
+    stats: jsonb('stats').$type<ResultStatsDTO & { survivedMs: number }>(),
   },
   (t) => [uniqueIndex('mp_pk').on(t.matchId, t.participantId), index('mp_user_idx').on(t.userId)],
 );
@@ -196,4 +200,18 @@ export const matchEvents = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('me_match_idx').on(t.matchId, t.id)],
+);
+
+/** Fase 10: logros de cada usuario (uno de cada, el de la primera vez). */
+export const userAchievements = pgTable(
+  'user_achievements',
+  {
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    matchId: uuid('match_id').references(() => matches.id, { onDelete: 'set null' }),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('ua_pk').on(t.userId, t.key)],
 );

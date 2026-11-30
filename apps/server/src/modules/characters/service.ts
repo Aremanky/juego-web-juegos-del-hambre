@@ -1,7 +1,7 @@
 import { and, count, desc, eq, sql } from 'drizzle-orm';
-import { CharacterSchema, MAX_TEMPLATE_BUDGET, summarizeBuild, type Character, type Portrait, type TemplateDTO } from '@ceniza/shared';
+import { ACHIEVEMENTS, CharacterSchema, MAX_TEMPLATE_BUDGET, lockedPieces, summarizeBuild, type Character, type Portrait, type TemplateDTO } from '@ceniza/shared';
 import type { DB } from '../../db/client';
-import { characterTemplates } from '../../db/schema';
+import { characterTemplates, userAchievements } from '../../db/schema';
 import type { AppConfig } from '../../config';
 import type { PhotoService } from '../photos/service';
 import { badRequest, limitReached, notFound, parseOrThrow } from '../../lib/errors';
@@ -28,6 +28,12 @@ export class TemplateService {
   /** Valida esquema, reglas de construcción y propiedad de las fotos; fija las versiones de foto. */
   async prepareOwnCharacter(userId: string, raw: unknown, opts: { budget?: number; requireValid?: boolean } = {}): Promise<Character> {
     const c = parseOrThrow(CharacterSchema, raw);
+    // Fase 10: las piezas de apariencia de los logros solo las lleva quien los tiene.
+    if (c.look) {
+      const owned = new Set<string>((await this.db.select({ key: userAchievements.key }).from(userAchievements).where(eq(userAchievements.userId, userId))).map((r: { key: string }) => r.key));
+      const missing = lockedPieces(c.look, owned);
+      if (missing.length) throw badRequest(missing.map((k) => `${ACHIEVEMENTS[k].piece.label}: se consigue con el logro «${ACHIEVEMENTS[k].name}».`).join(' '));
+    }
     const versions = await this.photos.ownedVersions(userId, portraitPhotoIds(c));
     if (opts.requireValid !== false) {
       const s = summarizeBuild(c, opts.budget ?? MAX_TEMPLATE_BUDGET);

@@ -28,6 +28,7 @@ import { creditKill, gainFavor, onObjective } from './favor.js';
 import { T } from './terrain.js';
 import { routeEnd, routeEndTime, truncateAfterCurrent } from './route.js';
 import { IntentError, actorById, eliminate, planRoute, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
+import { addDamage, noteEscape, statsFor } from './stats.js';
 
 /** Un duelo dentro del encuentro: `a` es del bando 0 y `b` del bando 1. */
 export interface Duel {
@@ -159,9 +160,10 @@ function awareness(w: World, def: ActorState, att: ActorState): number {
 }
 
 function betray(w: World, att: ActorState, victim: ActorState, ev: WorldEvent[]): void {
+  const since = allianceOf(w, att)?.since;
   ev.push(...leaveAlliance(w, att, 'traiciona'));
   changeRep(att, REPUTATION.betray);
-  w.betrayals.push({ by: att.id, victim: victim.id, t: w.t });
+  w.betrayals.push({ by: att.id, victim: victim.id, t: w.t, ms: since === undefined ? 0 : w.t - since });
   victim.venganza = att.id;
   logRelation(w, 'traicion', att.id, victim.id, { pub: true });
   ev.push({ type: 'traicion', by: att.id, victim: victim.id });
@@ -299,6 +301,8 @@ function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[
   if (betrayal) fa.weapon = { ...realWeapon, base: Math.round(realWeapon.base * 1.5) };
   const main: Duel = { a: att.id, b: def.id, combat: null as unknown as Combat };
   e.duels.push(main);
+  statsFor(att).fights++;
+  statsFor(def).fights++;
   main.combat = startCombat(fa, fd, { distance, surprise: surprise ? 0 : null, support: [supportOf(w, flankers(e, 0, 0)), supportOf(w, flankers(e, 0, 1))] }, w.rng);
   fa.weapon = realWeapon;
   w.encounters.push(e);
@@ -328,6 +332,8 @@ function pairUp(w: World, e: Encounter, ev: WorldEvent[]): void {
     const b = actorById(w, free1.shift()!)!;
     const combat = startCombat(fighterFor(w, a, b), fighterFor(w, b, a), { distance: 'cerca', surprise: null, support: [null, null] }, w.rng);
     e.duels.push({ a: a.id, b: b.id, combat });
+    statsFor(a).fights++;
+    statsFor(b).fights++;
     lines.push(`${a.name} y ${b.name} se enfrentan.`);
   }
   pushLines(e, lines, ev);
@@ -538,6 +544,9 @@ function digest(w: World, e: Encounter, d: Duel, evs: CombatEvent[], meds: [numb
   for (const x of evs) {
     const l = lineOf(c, x);
     if (l) lines.push(l);
+    if (x.type === 'golpe') addDamage(actorById(w, idAt(d, x.by as 0 | 1)), actorById(w, idAt(d, x.to as 0 | 1))!, x.damage);
+    else if (x.type === 'sangrado') addDamage(null, actorById(w, idAt(d, x.who as 0 | 1))!, x.damage);
+    else if (x.type === 'apoyo') addDamage(null, actorById(w, idAt(d, x.to as 0 | 1))!, x.damage);
     if (x.type === 'golpe' || x.type === 'fallo') {
       if (x.type === 'golpe' && x.counter) continue;
       const i = x.by as 0 | 1;
@@ -598,6 +607,7 @@ function settle(w: World, e: Encounter, ev: WorldEvent[]): void {
       const runner = c.fled === 0 ? A : B;
       const other = c.fled === 0 ? B : A;
       if (runner.hp / maxHpOf(runner) < 0.3) gainFavor(w, runner, 'huida', ev);
+      noteEscape(w, runner, other, runner.hp / maxHpOf(runner));
       removeFrom(w, e, runner);
       escape(w, runner, other);
       for (const id of [other.id, ...e.sides[sideOf(e, other.id)]]) w.truces[pairKey(runner.id, id)] = w.t + FLED_MS;

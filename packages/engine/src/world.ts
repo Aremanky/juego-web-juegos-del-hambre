@@ -109,6 +109,7 @@ import { emptySocial, pactsStep, proposePact, proposeTrade, relationsFor, shareI
 import { SPONSOR_CATALOG, type MissionDTO } from '@ceniza/shared';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
+import { noteFirstBlood, trackMove, type ActorStats, type MatchMoments } from './stats.js';
 import { buildRoute, nextStop, routeEnd, routeEndTime, routeGlimpse, routePosition, truncateAfterCurrent, type Route } from './route.js';
 import { decodeTiles, encodeTiles, TERRAIN } from './terrain.js';
 
@@ -226,6 +227,8 @@ export interface ActorState {
   obj?: Objective | null;
   mission?: MissionDTO | null;
   lastCombatAt?: number;
+  /** Fase 10: estadísticas para la pantalla final (faltan en partidas anteriores a la 0.9). */
+  st?: ActorStats;
 }
 
 export interface WorldRules {
@@ -304,7 +307,7 @@ export interface World {
   /** Treguas y ventajas de huida entre parejas («a|b» → hasta cuándo). */
   truces: Record<string, number>;
   /** Traiciones (públicas: se anuncian a todos y los bots las recuerdan). */
-  betrayals: { by: string; victim: string; t: number }[];
+  betrayals: { by: string; victim: string; t: number; /** Lo que duraba la alianza que rompe. */ ms?: number }[];
   // ---- Fase 9
   zone: ZonePlan | null;
   /** Avisos de la zona ya dados (2 por cierre: aviso y cierre). */
@@ -335,6 +338,8 @@ export interface World {
   firstBlood: boolean;
   /** Victoria de distrito: el compañero que gana con el ganador. */
   coWinnerId: string | null;
+  /** Fase 10: momentos destacados que no se pueden sacar del registro (falta antes de la 0.9). */
+  moments?: MatchMoments;
 }
 
 export type WorldEvent =
@@ -642,8 +647,9 @@ function actorsStep(w: World, ev: WorldEvent[]): void {
       a.y = end.y;
       a.route = null;
     }
+    const p = positionAt(a, w.t);
+    trackMove(a, p.x, p.y);
     if (w.map.pois.length) {
-      const p = positionAt(a, w.t);
       const region = regionAt(w.map, p.x, p.y);
       if (!(a.explored & (1 << region))) {
         a.explored |= 1 << region;
@@ -738,7 +744,10 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
   a.busy = null;
   a.pursuit = null;
   a.stance = 'normal';
-  if (killerId) a.killerId = killerId;
+  if (killerId) {
+    a.killerId = killerId;
+    noteFirstBlood(w, killerId, actorId);
+  }
   const ev: WorldEvent[] = [{ type: 'eliminado', actorId, cause, place, ...(killerId ? { killerId } : {}) }];
   onDeath(w);
   // Sus cosas quedan en el suelo; sale de su combate (le releva su apoyo) y de su alianza.

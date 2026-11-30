@@ -592,6 +592,7 @@ export function MapCanvas({
           crouched,
           dead: !a.alive,
           celebrating: st.phase === 'terminada' && st.winnerId === a.id,
+          presenting: st.phase === 'presentacion' || st.phase === 'cuenta_atras',
           climbing: a.alive && moving && !swimming && (tile === T.MONTANA || tile === T.CUMBRE),
           fall,
           // Pelea: golpes en bucle (sin animación con «reducir movimiento»).

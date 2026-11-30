@@ -30,6 +30,8 @@ export interface Pose {
   fall?: number;
   /** Peleando: fase del golpe (0–1, en bucle). El brazo de delante sube y descarga. */
   attack?: number;
+  /** Fase 10: quieto en la presentación de los Elegidos, con su pose de presentación. */
+  presenting?: boolean;
 }
 
 /** Ritmo de la zancada (radianes por ms) al trepar, correr y andar, y de la respiración y el parpadeo en reposo. */
@@ -54,7 +56,14 @@ interface Palette {
   pants: string;
   pantsD: string;
   boots: string;
+  hand: string;
+  handD: string;
+  /** Brazalete en la muñeca del brazo de delante (logro «Fiel hasta el final»). */
+  wrist: string | null;
 }
+
+const GLOVES: Record<string, [string, string]> = { cuero: ['#6b4a2e', '#4e3520'], vendas: ['#e6dcc6', '#c4b89e'] };
+const GOLD = '#c9a24b';
 
 /**
  * Vista dibujada. En las de 3/4 se ve el frente (o la espalda) girado hacia el este: el lado cercano queda a
@@ -83,6 +92,9 @@ function palette(a: Appearance): Palette {
       pants: a.pants,
       pantsD: darken(a.pants, 0.3),
       boots: a.boots,
+      hand: GLOVES[a.gloves]?.[0] ?? a.skin,
+      handD: GLOVES[a.gloves]?.[1] ?? a.skinShade,
+      wrist: a.jewel === 'brazalete' ? GOLD : null,
     };
     palettes.set(a, p);
   }
@@ -162,7 +174,8 @@ function arm(g: CanvasRenderingContext2D, P: Palette, x: number, y: number, len:
   g.translate(x, y);
   g.rotate(angle);
   shape(g, dark ? darken(sleeve, 0.22) : sleeve, () => g.roundRect(-4.6, -1, 9.2, len - 5, 4.6));
-  shape(g, dark ? P.skinD : P.skin, () => g.arc(0, len - 3.5, 4.4, 0, Math.PI * 2));
+  shape(g, dark ? P.handD : P.hand, () => g.arc(0, len - 3.5, 4.4, 0, Math.PI * 2));
+  if (P.wrist && !dark) shape(g, P.wrist, () => g.roundRect(-5, len - 10.5, 10, 3.4, 1.5));
   g.restore();
 }
 
@@ -427,6 +440,193 @@ function torso(g: CanvasRenderingContext2D, a: Appearance, P: Palette, top: numb
 }
 
 /** Dibuja la figura con los pies en (x, y) y una altura de `h` píxeles. */
+// ------------------------------------------------------------------ fase 10: cara, vello, tocado y joyas
+/** Dónde cae en la vista un punto de la cara de frente (x de −1 a 1): de 3/4 se comprime hacia el este; de lado, a la mejilla. */
+function faceX(view: View, x: number, r: number): number {
+  return view === 'front34' ? r * (0.3 + x * 0.55) : view === 'side' ? r * (0.55 + x * 0.25) : x * r;
+}
+
+function faceExtras(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: number, r: number, view: View) {
+  if (a.jewel === 'pendientes') {
+    g.fillStyle = tone(GOLD);
+    for (const x of view === 'front' ? [-r * 0.98, r * 0.98] : view === 'front34' ? [-r * 0.8] : [-3]) {
+      g.beginPath();
+      g.arc(x, hy + 6.5, 1.6, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  // Marcas (posición libre): pintura y tatuajes en su color; cicatrices, pecas y lunares, de la piel.
+  for (const m of a.marks) {
+    const x = faceX(view, m.x / 10, r * 0.8);
+    const y = hy + (m.y / 10) * r * 0.75;
+    g.fillStyle = tone(m.color);
+    g.strokeStyle = tone(m.color);
+    g.lineWidth = 1.3;
+    if (m.k === 'pintura' || m.k === 'sangre') {
+      g.globalAlpha = 0.85;
+      g.fillRect(x - 4.5, y - 1.2, 9, 2.2);
+      g.fillRect(x - 3.8, y + 2, 7.6, 1.8);
+      g.globalAlpha = 1;
+    } else if (m.k === 'cicatriz' || m.k === 'tatuaje') {
+      g.beginPath();
+      g.moveTo(x - 2.2, y - 3);
+      g.lineTo(x + 2.2, y + 3);
+      if (m.k === 'tatuaje') g.arc(x, y, 2.2, 0, Math.PI * 1.4);
+      g.stroke();
+    } else {
+      for (const [dx, dy] of m.k === 'pecas' ? [[0, 0], [2.4, 0.9], [-2.2, 1.2], [1, 2.6]] : [[0, 0]]) {
+        g.beginPath();
+        g.arc(x + dx, y + dy, m.k === 'lunar' ? 1.1 : 0.65, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  // Barba y bigote, del color del pelo (de lado, solo la mitad que se ve).
+  const cx = faceX(view, 0, r);
+  const half = view === 'side' ? r * 0.45 : view === 'front34' ? r * 0.7 : r * 0.78;
+  if (a.beard !== 'ninguna') {
+    g.globalAlpha = a.beard === 'sombra' ? 0.32 : 1;
+    shape(g, a.beard === 'sombra' ? P.hair : P.hairD, () => {
+      if (a.beard === 'perilla') g.roundRect(cx - 3.2, hy + r * 0.62, 6.4, r * 0.5, 3);
+      else {
+        const drop = a.beard === 'larga' ? r * 0.75 : a.beard === 'corta' ? r * 0.18 : 0;
+        g.moveTo(cx - half, hy + r * 0.15);
+        g.quadraticCurveTo(cx - half, hy + r * 0.95 + drop * 0.5, cx, hy + r + drop);
+        g.quadraticCurveTo(cx + half, hy + r * 0.95 + drop * 0.5, cx + half, hy + r * 0.15);
+        g.quadraticCurveTo(cx + half * 0.6, hy + r * 0.62, cx, hy + r * 0.62);
+        g.quadraticCurveTo(cx - half * 0.6, hy + r * 0.62, cx - half, hy + r * 0.15);
+      }
+    }, a.beard !== 'sombra');
+    g.globalAlpha = 1;
+  }
+  if (a.moustache !== 'ninguno') {
+    const mw = view === 'side' ? 3.2 : 5.2;
+    shape(g, P.hairD, () => {
+      g.roundRect(cx - mw, hy + r * 0.42, mw * 2, a.moustache === 'fino' ? 1.6 : 2.8, 1.4);
+      if (a.moustache === 'herradura') {
+        g.rect(cx - mw, hy + r * 0.42, 1.8, r * 0.45);
+        if (view !== 'side') g.rect(cx + mw - 1.8, hy + r * 0.42, 1.8, r * 0.45);
+      }
+    }, false);
+  }
+  // Gafas, parche y antifaz sobre los ojos.
+  if (a.glasses === 'ninguna') return;
+  const eyes = view === 'front' ? [-r * 0.36, r * 0.36] : view === 'front34' ? [r * 0.04, r * 0.68] : [r * 0.5];
+  const ey = hy + 1.2;
+  g.lineWidth = a.glasses === 'taller' ? 2.2 : 1.4;
+  g.strokeStyle = tone(a.glasses === 'taller' ? '#a07a3a' : 'rgba(28,18,14,0.95)');
+  if (a.glasses === 'antifaz') {
+    shape(g, '#231d1f', () => g.roundRect(eyes[0] - 5, ey - 3.6, eyes[eyes.length - 1] - eyes[0] + 10, 7.2, 3.6), false);
+    return;
+  }
+  if (a.glasses === 'parche') {
+    const x = eyes[eyes.length - 1];
+    shape(g, '#2a2420', () => g.ellipse(x, ey, 3.6, 3.2, 0, 0, Math.PI * 2), false);
+    g.beginPath();
+    g.moveTo(x - 3, ey - 2.4);
+    g.lineTo(-r * 0.9, hy - r * 0.45);
+    g.stroke();
+    return;
+  }
+  g.beginPath();
+  for (const x of eyes) {
+    if (a.glasses === 'cuadradas') g.rect(x - 3.6, ey - 3, 7.2, 6);
+    else {
+      g.moveTo(x + 3.8, ey);
+      g.arc(x, ey, 3.8, 0, Math.PI * 2);
+    }
+  }
+  if (eyes.length === 2) {
+    g.moveTo(eyes[0] + 3.6, ey);
+    g.lineTo(eyes[1] - 3.6, ey);
+  }
+  g.stroke();
+}
+
+/** Tocado sobre el pelo, en las cinco vistas (la capucha ya cubre la cabeza: no lleva). */
+function headwear(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: number, r: number, view: View) {
+  if (a.hat === 'ninguno' || a.hairStyle === 'capucha') return;
+  const sx = view === 'side' ? 1 : view === 'front34' ? 0.5 : view === 'back34' ? -0.5 : 0;
+  const top = hy - r;
+  switch (a.hat) {
+    case 'gorro':
+      shape(g, P.trim, () => g.ellipse(sx, hy - r * 0.42, r * 1.02, r * 0.66, 0, Math.PI, Math.PI * 2));
+      shape(g, P.trimD, () => g.roundRect(sx - r * 1.04, hy - r * 0.5, r * 2.08, 5, 2.5));
+      break;
+    case 'sombrero':
+      shape(g, '#5e4630', () => g.ellipse(sx, hy - r * 0.42, r * 1.55, 3.6, 0, 0, Math.PI * 2));
+      shape(g, '#6b5238', () => g.roundRect(sx - r * 0.72, top - 6, r * 1.44, r * 0.62 + 6, [5, 5, 1, 1]));
+      break;
+    case 'panuelo':
+      shape(g, P.trim, () => g.roundRect(sx - r * 1.0, hy - r * 0.66, r * 2.0, 6, 3));
+      if (view !== 'front') shape(g, P.trimD, () => g.roundRect(view === 'back34' ? sx + r * 0.6 : sx - r * 1.05, hy - r * 0.6, 4, 10, 2));
+      break;
+    case 'corona':
+      shape(g, GOLD, () => {
+        const y0 = hy - r * 0.68;
+        g.moveTo(sx - r * 0.8, y0);
+        for (let i = 0; i <= 4; i++) g.lineTo(sx - r * 0.8 + (i * r * 1.6) / 4, i % 2 ? y0 - 9 : y0 - 3);
+        g.lineTo(sx + r * 0.8, y0);
+        g.closePath();
+      });
+      break;
+    case 'laurel':
+      g.fillStyle = tone('#8a8f3a');
+      for (let i = -3; i <= 3; i++) {
+        g.beginPath();
+        g.ellipse(sx + i * r * 0.26, hy - r * 0.62 - Math.cos(i * 0.4) * 3, 3, 1.5, i * 0.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      break;
+    case 'yelmo':
+      shape(g, '#9aa0a6', () => g.ellipse(sx, hy - r * 0.18, r * 1.05, r * 0.92, 0, Math.PI, Math.PI * 2));
+      if (view === 'front' || view === 'front34') shape(g, '#7d838a', () => g.rect(faceX(view, 0, r) - 1.6, hy - r * 0.2, 3.2, r * 0.55), false);
+      g.strokeStyle = tone('#8c3b2e');
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(sx - (view === 'side' ? r * 0.7 : 0), top - 2);
+      g.lineTo(sx + (view === 'side' ? r * 0.5 : 0), top - 6);
+      g.stroke();
+      break;
+    case 'velo':
+      g.globalAlpha = 0.85;
+      shape(g, '#2a2430', () => {
+        g.moveTo(sx - r * 1.1, hy + r * 1.2);
+        g.quadraticCurveTo(sx - r * 1.25, top - 4, sx, top - 3);
+        g.quadraticCurveTo(sx + r * 1.25, top - 4, sx + r * 1.1, hy + r * 1.2);
+        g.quadraticCurveTo(sx + r * 0.9, hy - r * 0.2, sx, hy - r * 0.55);
+        g.quadraticCurveTo(sx - r * 0.9, hy - r * 0.2, sx - r * 1.1, hy + r * 1.2);
+      }, false);
+      g.globalAlpha = 1;
+      break;
+  }
+}
+
+/** Joyas del cuello y el pecho (de frente y de 3/4); el brazalete va en la muñeca. */
+function jewel(g: CanvasRenderingContext2D, a: Appearance, top: number, w: number, view: View) {
+  if (a.jewel === 'ninguna' || a.jewel === 'brazalete') return;
+  const cx = view === 'front34' ? 2 : 0;
+  if (a.jewel === 'pendientes') return;
+  g.strokeStyle = tone(GOLD);
+  g.lineWidth = 1.4;
+  g.beginPath();
+  g.moveTo(cx - w * 0.22, top + 1);
+  g.quadraticCurveTo(cx, top + 8, cx + w * 0.22, top + 1);
+  g.stroke();
+  if (a.jewel === 'colmillos') {
+    g.fillStyle = tone('#efe7da');
+    for (const dx of [-4, 0, 4]) {
+      g.beginPath();
+      g.moveTo(cx + dx - 1.5, top + 5.5);
+      g.lineTo(cx + dx + 1.5, top + 5.5);
+      g.lineTo(cx + dx, top + 10);
+      g.fill();
+    }
+  } else if (a.jewel === 'medalla' || a.jewel === 'brujula' || a.jewel === 'insignia') {
+    shape(g, a.jewel === 'brujula' ? '#e6dcc6' : GOLD, () => (a.jewel === 'insignia' ? g.roundRect(cx - w * 0.28, top + 8, 5, 5, 1) : g.arc(cx, top + 9.5, 3.4, 0, Math.PI * 2)));
+  }
+}
+
 export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: number, y: number, h: number, pose: Pose) {
   const P = palette(look);
   const view = VIEW_OF[pose.facing];
@@ -457,7 +657,14 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     g.globalAlpha *= 1 - 0.25 * e;
   }
   if (MIRRORED.has(pose.facing)) g.scale(-1, 1);
-  if (pose.celebrating) g.translate(0, -Math.abs(Math.sin(pose.t * 0.008)) * 12);
+  // Fase 10: pose de victoria (puños, un brazo o reverencia) y de presentación (firme, brazos cruzados o en jarras).
+  const cel = pose.celebrating ? look.victory : null;
+  const pres = pose.presenting && !pose.moving && !pose.dead ? look.pose : null;
+  if (cel && cel !== 'reverencia') g.translate(0, -Math.abs(Math.sin(pose.t * 0.008)) * 12);
+  if (cel === 'reverencia' && view !== 'side') {
+    g.translate(0, 2);
+    g.scale(1, 0.93);
+  }
   if (pose.crouched) g.scale(1, 0.78);
   g.lineJoin = 'round';
   g.lineCap = 'round';
@@ -469,7 +676,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
   const w = 28 * bw * (q ? 0.84 : 1);
   const headR = 16.5;
   const hy = top - headR + 1;
-  const lean = climbing ? (view === 'side' ? 0.16 : q ? 0.09 : 0) : pose.running ? (view === 'side' ? 0.1 : q ? 0.06 : 0) : 0;
+  const lean = climbing ? (view === 'side' ? 0.16 : q ? 0.09 : 0) : pose.running ? (view === 'side' ? 0.1 : q ? 0.06 : 0) : cel === 'reverencia' ? (view === 'side' ? 0.34 : q ? 0.16 : 0) : 0;
   const legLen = 31 - sink;
   const capeColor = look.outfitStyle === 'capa' ? P.cloth : null;
 
@@ -539,10 +746,12 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
   const armLen = 25;
   // Golpe: sube rápido y descarga (curva asimétrica); 0 sin pelear.
   const strike = pose.attack === undefined ? 0 : Math.sin(Math.min(1, Math.max(0, pose.attack)) ** 0.7 * Math.PI) * 2.3;
-  const armA = pose.celebrating ? 2.7 : pose.moving ? swing * (pose.running ? 0.9 : 0.6) : 0.06;
+  const armA = cel === 'punos' ? 2.7 : cel === 'reverencia' ? -0.5 : cel === 'brazo' ? 0.06 : pose.moving ? swing * (pose.running ? 0.9 : 0.6) : 0.06;
+  // El brazo de delante (de lado) es el que se alza con «un brazo».
+  const frontA = cel === 'brazo' ? 2.7 : armA;
   const sleeveGuess = look.outfitStyle === 'peto' ? lighten(look.pants, 0.25) : look.outfitStyle === 'capa' ? lighten(look.trim, 0.3) : look.outfit;
   // De 3/4, los brazos se balancean en sentidos opuestos; el lejano, medio tapado por el torso.
-  const qA = pose.celebrating ? 2.7 : pose.moving ? swing * (pose.running ? 0.8 : 0.5) : 0.08 + Math.sin(pose.t * BREATH) * 0.03;
+  const qA = cel === 'punos' ? 2.7 : cel === 'reverencia' ? -0.45 : cel === 'brazo' ? 0.08 : pose.moving ? swing * (pose.running ? 0.8 : 0.5) : 0.08 + Math.sin(pose.t * BREATH) * 0.03;
   // Brazo de atrás (de lado) o el lejano (de 3/4).
   if (view === 'side') arm(g, P, 2, top + 3, armLen, climbing ? -2.2 + 0.5 * reach : armA, sleeveGuess, true);
   const farA = climbing ? 2.4 - 0.4 * reach : qA;
@@ -568,7 +777,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   if (q) {
-    const nearA = climbing ? 2.4 + 0.4 * reach : qA + strike;
+    const nearA = climbing ? 2.4 + 0.4 * reach : cel === 'brazo' ? 2.7 : qA + strike;
     arm(g, P, view === 'front34' ? -w / 2 - 1.5 : w / 2 + 1.5, top + 3, armLen, view === 'front34' ? nearA : -nearA, sleeve, view === 'back34');
     if (view === 'front34' && (look.accessory === 'mochila' || look.accessory === 'carcaj')) {
       g.strokeStyle = tone('#4a3624');
@@ -587,8 +796,8 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   if (view === 'front' || view === 'back') {
-    const s1 = pose.celebrating ? 2.7 : climbing ? 2.5 + 0.4 * reach : 0.12 + strike + (pose.moving ? swing * 0.35 : Math.sin(pose.t * BREATH) * 0.03);
-    const s2 = pose.celebrating ? -2.7 : climbing ? -(2.5 - 0.4 * reach) : -0.12 + (pose.moving ? swing * 0.35 : -Math.sin(pose.t * BREATH) * 0.03);
+    const s1 = cel === 'punos' || cel === 'brazo' ? 2.7 : cel === 'reverencia' ? -0.5 : pres === 'brazos' ? -1.25 : climbing ? 2.5 + 0.4 * reach : 0.12 + strike + (pose.moving ? swing * 0.35 : Math.sin(pose.t * BREATH) * 0.03);
+    const s2 = cel === 'punos' ? -2.7 : cel === 'brazo' ? -0.12 : cel === 'reverencia' ? 0.5 : pres === 'brazos' ? 1.25 : pres === 'cadera' ? -0.62 : climbing ? -(2.5 - 0.4 * reach) : -0.12 + (pose.moving ? swing * 0.35 : -Math.sin(pose.t * BREATH) * 0.03);
     arm(g, P, -w / 2 - 1.5, top + 3, armLen, s1, sleeve, false);
     arm(g, P, w / 2 + 1.5, top + 3, armLen, s2, sleeve, true);
     if (view === 'front' && (look.accessory === 'mochila' || look.accessory === 'carcaj')) {
@@ -626,8 +835,10 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     // De 3/4 de frente se ve la oreja cercana, la del oeste.
     if (view === 'front34') shape(g, P.skinD, () => g.ellipse(-headR * 0.8, hy + 2, 2.6, 3.8, 0, 0, Math.PI * 2));
     face(g, P, hy, headR, view === 'side' ? 'side' : view === 'front34' ? 'front34' : 'front', blink, pose.dead && e >= 1);
+    faceExtras(g, look, P, hy, headR, view);
   }
   hairFront(g, look, P, hy, headR, view);
+  headwear(g, look, P, hy, headR, view);
   // De 3/4 de espaldas asoma la oreja cercana (la del este) por el borde del pelo.
   if (view === 'back34') shape(g, P.skinD, () => g.ellipse(headR * 0.9, hy + 2.5, 2.4, 3.6, 0, 0, Math.PI * 2));
   if (look.accessory === 'carcaj' && view === 'front') {
@@ -642,12 +853,13 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   g.restore();
+  if (view !== 'back' && view !== 'back34') jewel(g, look, top, w, view);
   if (look.accessory === 'bufanda') {
     shape(g, P.trim, () => g.roundRect(-w / 2 + 3, top - 3, w - 6, 7, 3.5));
     if (view !== 'back' && view !== 'back34') shape(g, P.trimD, () => g.roundRect(view === 'side' ? -6 - (pose.moving ? 4 : 0) : view === 'front34' ? 6 : 4, top + 2, 5, 13, 2));
   }
   // Brazo de delante (de lado).
-  if (view === 'side') arm(g, P, -1, top + 3, armLen, climbing ? -2.2 - 0.5 * reach : -armA - strike, sleeve, false);
+  if (view === 'side') arm(g, P, -1, top + 3, armLen, climbing ? -2.2 - 0.5 * reach : -frontA - strike, sleeve, false);
   g.restore();
   g.restore();
   gray = 0;

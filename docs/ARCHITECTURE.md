@@ -52,7 +52,9 @@ se acepta desde el navegador.
 | Tiempo real | `realtime/io.ts` | Autenticación de sockets, envoltorio de eventos, presencia | ✅ |
 | Partidas | `packages/engine` + `modules/matches` | Mundo, bucle a 10 Hz, fotogramas por jugador a 5 Hz, instantáneas, eventos | ✅ |
 | IA de bots | `packages/engine/src/ai.ts` | Utility AI de bots y piloto automático, con las mismas intenciones que un humano | ✅ |
-| Inventario, combate en partida, alianzas, eventos, cómputo en la GPU del anfitrión, historial, administración | fases 8–10 | Ver GDD | ⏳ |
+| Resultados, historial y logros | `packages/engine/src/{stats,summary}.ts` + `modules/history` + `matches/repository.ts` | Estadísticas en el motor, resumen al terminar (`matches.summary`), estadísticas por participante, logros, historial con relaciones entre partidas | ✅ (0.9) |
+| Administración | `modules/admin` | Resumen del servidor, usuarios (rol, desactivar), salas (cerrar), partidas; nadie se quita el rol a sí mismo y siempre queda un administrador | ✅ (0.9) |
+| Cómputo en la GPU del anfitrión y del editor | (plan) | Modelos de bots opcionales, piezas generadas desde la foto y retrato estilizado (GDD §17) | ⏳ |
 
 ## Salas: concurrencia y consistencia
 
@@ -114,8 +116,9 @@ Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por
 | `rooms` | Código, nombre, anfitrión, estado, configuración |
 | `room_participants` | Humanos y bots, personaje, plaza, listo, estado (activo/salió/expulsado) |
 | `chat_messages` | Global y por sala |
-| `matches` | Una por partida: semilla, configuración, estado, instantánea completa del mundo (PRNG incluido), ganador |
-| `match_participants` | Personaje congelado al empezar, plaza, puesto final, causa y momento de la caída |
+| `matches` | Una por partida: semilla, configuración, estado, instantánea completa del mundo (PRNG incluido), ganador y, al terminar, su resumen (`summary`, desde la 0.9) |
+| `match_participants` | Personaje congelado al empezar, plaza, puesto final, causa y momento de la caída, y sus estadísticas (`stats`, desde la 0.9) |
+| `user_achievements` | Logros de cada usuario (uno de cada, con la partida en que se consiguió) |
 | `match_events` | Registro de cada evento con su tick y su hora de juego (base del historial y la cronología) |
 
 Fotos en disco: `UPLOAD_DIR/photos/<usuario>/<foto>/original.webp`, `thumb.webp`, `avatar.vN.webp` (512 px)

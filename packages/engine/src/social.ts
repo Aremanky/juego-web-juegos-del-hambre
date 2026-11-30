@@ -27,11 +27,14 @@ import { gainFavor, onObjective } from './favor.js';
 import { forceEncounter } from './encounter.js';
 import { IntentError, actorById, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
 import { acceptsPact, acceptsTrade, personalityOf } from './ai.js';
+import { noteAllianceEnd, statsFor } from './stats.js';
 
 export interface Alliance {
   id: number;
   members: string[];
   since: number;
+  /** Todos los que han estado en ella (para la alianza más larga). Falta antes de la 0.9. */
+  ever?: string[];
 }
 
 export interface Offer {
@@ -133,10 +136,14 @@ export function respondOffer(w: World, a: ActorState, offerId: number, yes: bool
   let al = allianceOf(w, from);
   if (al && al.members.length >= (w.rules.allianceMax ?? MAX_ALLIANCE)) throw new IntentError('Su alianza ya está completa');
   if (al) {
+    al.ever = [...new Set([...(al.ever ?? al.members), a.id])];
     al.members.push(a.id);
+    statsFor(a).allied++;
     ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'entra' });
   } else {
-    al = { id: w.allianceSeq++, members: [from.id, a.id], since: w.t };
+    al = { id: w.allianceSeq++, members: [from.id, a.id], since: w.t, ever: [from.id, a.id] };
+    statsFor(a).allied++;
+    statsFor(from).allied++;
     w.alliances.push(al);
     ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'formada' });
   }
@@ -158,9 +165,11 @@ export function leaveAlliance(w: World, a: ActorState, why: 'abandona' | 'traici
   const before = [...al.members];
   al.members = al.members.filter((id) => id !== a.id);
   if (why === 'abandona') changeRep(a, REPUTATION.abandon);
+  if (why !== 'cae') statsFor(a).left = true;
   const ev: WorldEvent[] = [];
   if (why === 'abandona') for (const id of al.members) logRelation(w, 'abandono', a.id, id);
   if (al.members.length < 2) {
+    noteAllianceEnd(w, al);
     w.alliances = w.alliances.filter((x) => x !== al);
     ev.push({ type: 'alianza', members: before, actorId: a.id, result: 'deshecha' });
   } else ev.push({ type: 'alianza', members: before, actorId: a.id, result: 'abandona' });
@@ -417,9 +426,10 @@ export function finishSteal(w: World, a: ActorState, targetId: string | undefine
 }
 
 function betrayBySteal(w: World, a: ActorState, b: ActorState, ev: WorldEvent[]): void {
+  const since = allianceOf(w, a)?.since;
   ev.push(...leaveAlliance(w, a, 'traiciona'));
   changeRep(a, REPUTATION.betray);
-  w.betrayals.push({ by: a.id, victim: b.id, t: w.t });
+  w.betrayals.push({ by: a.id, victim: b.id, t: w.t, ms: since === undefined ? 0 : w.t - since });
   b.venganza = a.id;
   logRelation(w, 'traicion', a.id, b.id, { pub: true });
   ev.push({ type: 'traicion', by: a.id, victim: b.id });

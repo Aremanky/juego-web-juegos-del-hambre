@@ -16,6 +16,8 @@ import { registerAuth } from './modules/auth/routes';
 import { registerPhotoRoutes } from './modules/photos/routes';
 import { registerCharacterRoutes } from './modules/characters/routes';
 import { registerRoomRoutes } from './modules/rooms/routes';
+import { registerHistoryRoutes } from './modules/history/routes';
+import { registerAdminRoutes } from './modules/admin/routes';
 import { createRealtime } from './realtime/io';
 
 export interface BuiltApp {
@@ -85,6 +87,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerPhotoRoutes(app, ctx);
   registerCharacterRoutes(app, ctx);
   registerRoomRoutes(app, ctx);
+  registerHistoryRoutes(app, ctx);
+  registerAdminRoutes(app, ctx);
 
   app.get('/api/health', async (_req, reply) => {
     let db = false;
