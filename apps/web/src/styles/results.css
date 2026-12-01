@@ -67,6 +67,36 @@
 }
 .rv-actor:hover { color: var(--hueso); border-color: var(--line); }
 .rv-actions { justify-content: center; }
+/* Cronología en el mapa: el terreno de la partida y dónde pasó cada cosa. */
+.rv-timeline-wrap.with-map { grid-template-columns: minmax(0, 1fr) minmax(17rem, 28rem); grid-template-areas: 'f f' 'l m'; align-items: start; column-gap: 1.25rem; }
+.with-map > .rv-filters { grid-area: f; }
+.with-map > .rv-map { grid-area: m; position: sticky; top: 1rem; }
+.with-map > .rv-timeline, .with-map > p { grid-area: l; }
+.rv-map { margin: 0; display: grid; gap: 0.45rem; }
+.rv-map-box { position: relative; aspect-ratio: 1; width: 100%; border: 1px solid var(--line); background: #0d1314; overflow: hidden; }
+.rv-map-art, .rv-map-pins { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rv-map figcaption { min-height: 2.6em; line-height: 1.35; color: var(--ceniza); }
+.rv-map figcaption strong { color: var(--hueso); }
+.rv-pin { cursor: pointer; }
+.rv-hit { fill: transparent; stroke: none; }
+.rv-pin circle:not(.rv-hit):not(.rv-pulse), .rv-pin rect { stroke: #0b0f10; stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.rv-pin.on circle:not(.rv-hit):not(.rv-pulse), .rv-pin.on rect { stroke: var(--hueso); stroke-width: 2.2; }
+.rv-pulse { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; transform-box: fill-box; transform-origin: center; animation: rv-pulse 1.6s ease-out infinite; }
+@keyframes rv-pulse { from { opacity: 0.95; transform: scale(0.45); } to { opacity: 0; transform: scale(1.15); } }
+.rv-ring { fill: none; stroke-width: 2; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; opacity: 0.9; }
+.rv-trail { fill: none; stroke: var(--hueso); stroke-width: 1.6; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: 0.75; }
+.rv-line { display: flex; gap: 0.5rem; align-items: start; justify-content: space-between; }
+.rv-where { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-soft); background: rgba(0, 0, 0, 0.25); color: var(--ceniza); cursor: pointer; }
+.rv-where:hover { color: var(--hueso); border-color: var(--line); }
+.rv-where[aria-pressed='true'] { color: var(--pizarra); background: var(--oro); border-color: var(--oro); }
+.rv-timeline li.sel { background: rgba(201, 162, 75, 0.08); box-shadow: inset 2px 0 0 var(--oro); }
+@media (pointer: coarse) { .rv-where { width: var(--tap); height: var(--tap); } }
+@media (prefers-reduced-motion: reduce) { .rv-pulse { animation: none; opacity: 0.7; } }
+@media (max-width: 760px) {
+  .rv-timeline-wrap.with-map { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'f' 'm' 'l'; }
+  .with-map > .rv-map { position: sticky; top: 0; z-index: 2; padding: 0.4rem 0; background: var(--hollin); border-bottom: 1px solid var(--line-soft); }
+  .with-map .rv-map-box { width: min(100%, 38vh); justify-self: center; }
+}
 @media (pointer: coarse) { .rv-actor { min-height: var(--tap); } }
 
 /* Historial */
@@ -104,6 +134,8 @@
 .admin-tools { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: end; }
 .admin-tools .input { min-width: 14rem; }
 .admin-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
+.admin-more { display: flex; align-items: center; gap: 0.8rem; margin-top: 0.8rem; }
+.admin-more .btn { min-height: 44px; }
 .admin-flag { font-size: var(--fs-0); }
 
 @media (max-width: 640px) {

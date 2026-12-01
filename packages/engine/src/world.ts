@@ -106,7 +106,8 @@ import {
 } from './arena.js';
 import { assignObjectives, buyMarket, costFor, gainFavor, marketNear, missionView, missionsStep, objectiveView, objectivesStep, requestSponsor, type Objective } from './favor.js';
 import { emptySocial, pactsStep, proposePact, proposeTrade, relationsFor, shareInfo, startFree, startSteal, type Pact, type Relation } from './social.js';
-import { SPONSOR_CATALOG, type MissionDTO } from '@ceniza/shared';
+import { SPONSOR_CATALOG, TAUNT_MS, type MissionDTO } from '@ceniza/shared';
+import { taunt } from './gesture.js';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
 import { noteFirstBlood, trackMove, type ActorStats, type MatchMoments } from './stats.js';
@@ -182,6 +183,8 @@ export interface ActorState {
   offlineSince: number | null;
   /** Cuándo vuelve a decidir el piloto automático (ms de juego). */
   nextThinkAt: number;
+  /** Hora del último gesto de burla (0.9.1): la figura lo hace mientras dura y hay una espera para repetirlo. */
+  tauntAt?: number;
   // ---- Fase 8 (GDD §4, §8–§10). Las partidas guardadas antes de la 0.7 los reciben al restaurarse.
   hp: number;
   energy: number;
@@ -342,15 +345,19 @@ export interface World {
   moments?: MatchMoments;
 }
 
+/**
+ * Lo que pasa en el mundo. Los `x`/`y` de las caídas, alianzas, pactos, traiciones, cierres y el final solo
+ * sirven para el registro (la cronología en el mapa de resultados): el servidor no los manda a los clientes.
+ */
 export type WorldEvent =
   | { type: 'fase'; phase: MatchPhase }
-  | { type: 'eliminado'; actorId: string; cause: EliminationCause; place: number; killerId?: string | null }
+  | { type: 'eliminado'; actorId: string; cause: EliminationCause; place: number; killerId?: string | null; x?: number; y?: number }
   | { type: 'etapa'; stage: MatchStage; zone: boolean }
-  | { type: 'zona'; phase: 'aviso' | 'cierre'; stage: number; stages: number; at: number }
+  | { type: 'zona'; phase: 'aviso' | 'cierre'; stage: number; stages: number; at: number; x?: number; y?: number; r?: number }
   | { type: 'evento'; key: EventKey; phase: 'aviso' | 'inicio' | 'fin'; id: number; at?: number; x?: number; y?: number; r?: number; winnerId?: string; prize?: string; who?: string[]; info?: string }
-  | { type: 'fin'; winnerId: string | null; coWinnerId?: string | null }
+  | { type: 'fin'; winnerId: string | null; coWinnerId?: string | null; x?: number; y?: number }
   | { type: 'explosion'; x: number; y: number; by: string | null }
-  | { type: 'pacto'; a: string; b: string; result: 'firmado' | 'roto' | 'cumplido'; min?: number }
+  | { type: 'pacto'; a: string; b: string; result: 'firmado' | 'roto' | 'cumplido'; min?: number; x?: number; y?: number }
   | { type: 'pausa'; reason: 'votacion' | 'reinicio' }
   | { type: 'reanudada' }
   | { type: 'votacion'; result: 'abierta' | 'aprobada' | 'rechazada' | 'caducada'; byName: string }
@@ -364,10 +371,11 @@ export type WorldEvent =
   | { type: 'ataque'; by: string; to: string; surprise: boolean; x: number; y: number }
   | { type: 'combate'; enc: number; a: string; b: string; lines: string[]; x: number; y: number }
   | { type: 'fincombate'; enc: number; a: string; b: string; result: 'cae' | 'huye' | 'tregua' | 'tablas'; winnerId: string | null; loserId: string | null; x: number; y: number }
-  | { type: 'traicion'; by: string; victim: string }
-  | { type: 'alianza'; members: string[]; actorId: string; result: 'formada' | 'entra' | 'abandona' | 'deshecha' }
+  | { type: 'traicion'; by: string; victim: string; x?: number; y?: number }
+  | { type: 'alianza'; members: string[]; actorId: string; result: 'formada' | 'entra' | 'abandona' | 'deshecha'; x?: number; y?: number }
   | { type: 'oferta'; offer: Offer }
-  | { type: 'respuesta'; from: string; to: string; yes: boolean; kind?: Offer['kind'] };
+  | { type: 'respuesta'; from: string; to: string; yes: boolean; kind?: Offer['kind'] }
+  | { type: 'burla'; actorId: string; to: string | null };
 
 export class IntentError extends Error {}
 
@@ -748,7 +756,7 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
     a.killerId = killerId;
     noteFirstBlood(w, killerId, actorId);
   }
-  const ev: WorldEvent[] = [{ type: 'eliminado', actorId, cause, place, ...(killerId ? { killerId } : {}) }];
+  const ev: WorldEvent[] = [{ type: 'eliminado', actorId, cause, place, ...(killerId ? { killerId } : {}), x: a.x, y: a.y }];
   onDeath(w);
   // Sus cosas quedan en el suelo; sale de su combate (le releva su apoyo) y de su alianza.
   dropAll(w, a);
@@ -776,7 +784,7 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
     w.phaseEndsAt = null;
     w.vote = null;
     w.paused = null;
-    ev.push({ type: 'fase', phase: 'terminada' }, { type: 'fin', winnerId: w.winnerId, ...(w.coWinnerId ? { coWinnerId: w.coWinnerId } : {}) });
+    ev.push({ type: 'fase', phase: 'terminada' }, { type: 'fin', winnerId: w.winnerId, ...(w.coWinnerId ? { coWinnerId: w.coWinnerId } : {}), ...(winner ? { x: winner.x, y: winner.y } : {}) });
     const cheer = winner ? victoryLine(w, winner) : null;
     if (cheer) ev.push(cheer);
   }
@@ -853,6 +861,8 @@ export function actIntent(w: World, actorId: string, act: Act): WorldEvent[] {
       return buyMarket(w, a, act.item);
     case 'liberar':
       return startFree(w, a, act.target);
+    case 'burla':
+      return taunt(w, a, act.target ?? null);
   }
 }
 
@@ -1047,6 +1057,7 @@ function selfView(w: World, a: ActorState): SelfDTO {
     torch: torchLit(a),
     traps: w.props.filter((p) => p.kind === 'trampa' && p.owner === a.id).length,
     trapMax: trapMax(a),
+    tauntAt: a.tauntAt ?? null,
   };
 }
 
@@ -1084,6 +1095,7 @@ function toView(w: World, a: ActorState, self: boolean, seen: boolean, ally = fa
     rep: a.rep,
     foe: live && a.enc != null ? foeOf(w, a) : null,
     ...(live && torchLit(a) ? { torch: true } : {}),
+    ...(live && a.tauntAt !== undefined && w.t - a.tauntAt < TAUNT_MS ? { taunt: a.tauntAt } : {}),
     self: self ? selfView(w, a) : null,
   };
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { LendGpu } from './LendGpu';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Plus } from 'lucide-react';
@@ -169,6 +170,7 @@ export function LobbyPage() {
               readyCount={humans.filter((h) => h.ready).length}
             />
           </section>
+          <LendGpu />
           <section className="panel lobby-chat" data-section="chat">
             <h3>Chat de la sala</h3>
             <ChatPanel channel="room" messages={roomChat} placeholder="Escribe a la sala…" disabled={conn !== 'online'} />

@@ -22,7 +22,7 @@ import {
   type RelationKind,
 } from '@ceniza/shared';
 import { want } from './speech.js';
-import { interrupt, maxKgOf, noteFor, statsOf } from './survival.js';
+import { cellOf, interrupt, maxKgOf, noteFor, statsOf } from './survival.js';
 import { gainFavor, onObjective } from './favor.js';
 import { forceEncounter } from './encounter.js';
 import { IntentError, actorById, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
@@ -139,13 +139,13 @@ export function respondOffer(w: World, a: ActorState, offerId: number, yes: bool
     al.ever = [...new Set([...(al.ever ?? al.members), a.id])];
     al.members.push(a.id);
     statsFor(a).allied++;
-    ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'entra' });
+    ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'entra', ...cellOf(w, a) });
   } else {
     al = { id: w.allianceSeq++, members: [from.id, a.id], since: w.t, ever: [from.id, a.id] };
     statsFor(a).allied++;
     statsFor(from).allied++;
     w.alliances.push(al);
-    ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'formada' });
+    ev.push({ type: 'alianza', members: [...al.members], actorId: a.id, result: 'formada', ...cellOf(w, a) });
   }
   logRelation(w, 'alianza', from.id, a.id);
   gainFavor(w, a, 'alianza', ev);
@@ -274,7 +274,7 @@ function signPact(w: World, a: ActorState, b: ActorState, min: number): WorldEve
   const ms = Math.round(min * 60_000 * (labia ? 1.5 : 1));
   w.pacts.push({ id: w.pactSeq++, a: a.id, b: b.id, since: w.t, until: w.t + ms });
   logRelation(w, 'pacto', a.id, b.id, { min: Math.round(ms / 60_000) });
-  return [{ type: 'pacto', a: a.id, b: b.id, result: 'firmado', min: Math.round(ms / 60_000) }];
+  return [{ type: 'pacto', a: a.id, b: b.id, result: 'firmado', min: Math.round(ms / 60_000), ...cellOf(w, b) }];
 }
 
 /** Atacar a alguien con quien hay un pacto lo rompe: −15 de reputación y se entera toda la arena. */
@@ -284,7 +284,7 @@ export function breakPact(w: World, a: ActorState, b: ActorState, ev: WorldEvent
   w.pacts = w.pacts.filter((x) => x !== p);
   changeRep(a, REPUTATION.breakPact);
   logRelation(w, 'pactoRoto', a.id, b.id, { pub: true });
-  ev.push({ type: 'pacto', a: a.id, b: b.id, result: 'roto' });
+  ev.push({ type: 'pacto', a: a.id, b: b.id, result: 'roto', ...cellOf(w, a) });
 }
 
 /** Pactos que vencen sin romperse: los dos ganan reputación. */
@@ -432,7 +432,7 @@ function betrayBySteal(w: World, a: ActorState, b: ActorState, ev: WorldEvent[])
   w.betrayals.push({ by: a.id, victim: b.id, t: w.t, ms: since === undefined ? 0 : w.t - since });
   b.venganza = a.id;
   logRelation(w, 'traicion', a.id, b.id, { pub: true });
-  ev.push({ type: 'traicion', by: a.id, victim: b.id });
+  ev.push({ type: 'traicion', by: a.id, victim: b.id, ...cellOf(w, a) });
   gainFavor(w, a, 'traicion', ev);
   onObjective(w, a, 'traidor', ev);
 }

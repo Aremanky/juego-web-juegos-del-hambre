@@ -88,8 +88,10 @@ export interface TimelineEntryDTO {
   kind: TimelineKind;
   text: string;
   actors: string[];
+  /** Dónde pasó (casillas), si se sabe; `r` es el radio de la zona o del evento. */
   x?: number;
   y?: number;
+  r?: number;
   stage?: MatchStage;
 }
 
@@ -109,6 +111,8 @@ export interface MatchSummaryDTO {
   v: 1;
   matchId: string;
   seed: string;
+  /** Lado del mapa en casillas, para volver a generarlo con la semilla (desde la 0.9.1). */
+  mapSize?: number;
   durationMs: number;
   winnerId: string | null;
   coWinnerId: string | null;

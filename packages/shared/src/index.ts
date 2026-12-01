@@ -33,4 +33,7 @@ export * from './schemas/match.js';
 export * from './schemas/results.js';
 export * from './schemas/admin.js';
 
-export const APP_VERSION = '0.9.0';
+export const APP_VERSION = '0.9.1';
+export * from './gpu/models.js';
+export * from './game/pieces.js';
+export * from './game/botLines.js';

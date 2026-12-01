@@ -11,8 +11,12 @@ export default defineConfig({
     proxy: {
       '/api': { target: backend, changeOrigin: false },
       '/socket.io': { target: backend, ws: true, changeOrigin: false },
+      // Modelos de la GPU (GDD §17): los sirve el servidor desde MODELS_DIR.
+      '/models': { target: backend, changeOrigin: false },
     },
   },
+  // Los workers como módulos ES: los de la GPU cargan transformers.js y ONNX Runtime Web con import() desde /models.
+  worker: { format: 'es' },
   build: {
     target: 'es2022',
     sourcemap: false,

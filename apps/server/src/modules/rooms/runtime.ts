@@ -25,6 +25,7 @@ import {
   pickBotName,
   withoutLockedPieces,
 } from '@ceniza/shared';
+import type { ComputeCaps, ComputeResult } from '@ceniza/shared';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 import { SerialQueue } from '../../lib/util';
 import type { SessionUser } from '../auth/service';
@@ -33,7 +34,8 @@ import { portraitPhotoIds, withPhotoVersions } from '../characters/service';
 import type { PhotoService } from '../photos/service';
 import type { ChatService } from '../chat/service';
 import type { ParticipantRow, RoomRepository, RoomRow } from './repository';
-import { MAP_SIZES, createWorld, serializeWorld, setConnected } from '@ceniza/engine';
+import { MAP_SIZES, createWorld, serializeWorld, setConnected, setLinePool } from '@ceniza/engine';
+import { ComputeBroker } from '../compute/broker';
 import type { MatchRepository } from '../matches/repository';
 import { MatchRuntime, type MatchDeps, type MatchHost, type MatchTimings } from '../matches/runtime';
 
@@ -96,6 +98,8 @@ export class RoomRuntime {
   private broadcastPending = false;
   /** Partida en curso o terminada (para enseñar el resultado). */
   match: MatchRuntime | null = null;
+  /** 0.9.1: trabajos para la GPU del anfitrión (frases de los bots con un modelo de lenguaje). */
+  readonly compute: ComputeBroker;
   private countdownTimer: NodeJS.Timeout | null = null;
   private countdownEndsAt: number | null = null;
 
@@ -110,6 +114,10 @@ export class RoomRuntime {
     this.status = room.status;
     this.config = mergeRoomConfig(room.config, undefined);
     this.createdAt = room.createdAt;
+    this.compute = new ComputeBroker(
+      { emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload), setTimer: (fn, ms) => setTimeout(fn, ms).unref(), clearTimer: (t) => clearTimeout(t as NodeJS.Timeout) },
+      () => this.hostUserId,
+    );
   }
 
   static async load(deps: RuntimeDeps, room: RoomRow): Promise<RoomRuntime> {
@@ -121,6 +129,7 @@ export class RoomRuntime {
       const row = room.status === 'in_game' ? await deps.matches.active(room.id) : await deps.matches.latest(room.id);
       if (row) {
         rt.match = MatchRuntime.restore(row, rt.matchHost(), rt.matchDeps());
+        setLinePool(rt.match.world, rt.compute.pool);
         rt.match.start();
       } else if (room.status === 'in_game') {
         // Estado incoherente (sala en juego sin partida guardada): vuelve al lobby.
@@ -155,6 +164,7 @@ export class RoomRuntime {
     const set = this.presence.get(userId);
     set?.delete(socketId);
     this.match?.detach(socketId);
+    this.compute.detach(socketId);
     if (set && set.size === 0) {
       this.presence.delete(userId);
       if (userId === this.hostUserId) this.hostOfflineSince = Date.now();
@@ -175,7 +185,24 @@ export class RoomRuntime {
   }
 
   // ------------------------------------------------------------------ difusión
+  /** Un navegador de la sala ofrece (o deja de ofrecer) su GPU para las frases de los bots. */
+  offerCompute(user: SessionUser, socketId: string, caps: ComputeCaps): void {
+    if (this.socketUsers.get(socketId) !== user.id) throw invalidState('No estás en esta sala');
+    this.compute.offer(socketId, user.id, caps);
+    this.refreshCompute();
+  }
+
+  computeResult(socketId: string, r: ComputeResult): void {
+    this.compute.result(socketId, r);
+  }
+
+  /** Caracteres de los bots de la sala: para ellos se piden frases. */
+  private refreshCompute() {
+    this.compute.setPersonalities([...this.participants.values()].flatMap((p) => (p.kind === 'bot' && p.bot ? [p.bot.personality] : [])));
+  }
+
   private scheduleBroadcast() {
+    this.refreshCompute();
     if (this.broadcastPending) return;
     this.broadcastPending = true;
     setImmediate(() => {
@@ -614,8 +641,9 @@ export class RoomRuntime {
         let character = b.character!;
         if (rawCharacter !== undefined) {
           let c = parseOrThrow(CharacterSchema, rawCharacter);
-          // Las piezas de logros no se ganan para un bot: se quitan.
+          // Las piezas de logros no se ganan para un bot: se quitan. Las generadas son de su dueño: tampoco.
           c = { ...c, look: withoutLockedPieces(c.look) };
+          if (c.look?.decals) c = { ...c, look: { ...c.look, decals: undefined } };
           // Fotos nuevas: deben ser del editor. Las que ya tenía el bot se conservan.
           const current = new Set(portraitPhotoIds(b.character!));
           const ids = portraitPhotoIds(c);
@@ -882,6 +910,8 @@ export class RoomRuntime {
     this.status = 'in_game';
     await this.deps.repo.updateRoom(this.id, { status: 'in_game', startedAt: new Date() });
     this.match = new MatchRuntime(row.id, world, this.matchHost(), this.matchDeps());
+    // Las frases del modelo del anfitrión, si las hay (el mismo objeto: las que lleguen durante la partida también).
+    setLinePool(world, this.compute.pool);
     this.match.start();
     for (const [socketId, userId] of this.socketUsers) this.match.attach(socketId, userId);
     void this.system('¡Empieza la partida! Presentación de los participantes.');

@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, ilike, ne, or, sql } from 'drizzle-orm';
-import { APP_VERSION, type AdminMatchDTO, type AdminOverviewDTO, type AdminRoomDTO, type AdminUserDTO, type UserRole } from '@ceniza/shared';
+import { APP_VERSION, type AdminMatchDTO, type AdminOverviewDTO, type AdminRoomDTO, type AdminUserDTO, type AdminUsersPageDTO, type UserRole } from '@ceniza/shared';
 import type { DB } from '../../db/client';
 import { matches, photos, rooms, users } from '../../db/schema';
 import type { AuthService } from '../auth/service';
@@ -64,9 +64,12 @@ export class AdminService {
     };
   }
 
-  async users(q: string, offset: number): Promise<AdminUserDTO[]> {
+  /** Una página de usuarios (los más nuevos primero); `more` dice si hay más detrás. */
+  async users(q: string, offset: number): Promise<AdminUsersPageDTO> {
     const term = q.trim();
     const like = `%${term.replace(/[%_\\]/g, (c) => '\\' + c)}%`;
+    // En una consulta de una sola tabla, Drizzle escribe sus columnas sin la tabla: dentro de la subconsulta, "id"
+    // sería el de matches y las cuentas saldrían a 0. Por eso va "users"."id" escrito a mano.
     const rows = await this.db
       .select({
         id: users.id,
@@ -76,21 +79,22 @@ export class AdminService {
         createdAt: users.createdAt,
         lastLoginAt: users.lastLoginAt,
         disabledAt: users.disabledAt,
-        matches: sql<number>`(select count(*)::int from match_participants mp join matches m on m.id = mp.match_id where mp.user_id = ${users.id} and m.status = 'terminada')`,
-        wins: sql<number>`(select count(*)::int from match_participants mp join matches m on m.id = mp.match_id where mp.user_id = ${users.id} and m.status = 'terminada' and mp.place = 1)`,
+        matches: sql<number>`(select count(*)::int from match_participants mp join matches m on m.id = mp.match_id where mp.user_id = "users"."id" and m.status = 'terminada')`,
+        wins: sql<number>`(select count(*)::int from match_participants mp join matches m on m.id = mp.match_id where mp.user_id = "users"."id" and m.status = 'terminada' and mp.place = 1)`,
       })
       .from(users)
       .where(term ? or(ilike(users.username, like), ilike(users.displayName, like)) : undefined)
       .orderBy(desc(users.createdAt))
-      .limit(PAGE)
+      .limit(PAGE + 1)
       .offset(offset);
     const iso = (d: Date | null) => (d ? d.toISOString() : null);
-    return rows.map((r: Omit<AdminUserDTO, 'createdAt' | 'lastLoginAt' | 'disabledAt'> & { createdAt: Date; lastLoginAt: Date | null; disabledAt: Date | null }) => ({
+    const list = rows.slice(0, PAGE).map((r: Omit<AdminUserDTO, 'createdAt' | 'lastLoginAt' | 'disabledAt'> & { createdAt: Date; lastLoginAt: Date | null; disabledAt: Date | null }) => ({
       ...r,
       createdAt: r.createdAt.toISOString(),
       lastLoginAt: iso(r.lastLoginAt),
       disabledAt: iso(r.disabledAt),
     }));
+    return { users: list, more: rows.length > PAGE };
   }
 
   private async target(id: string) {

@@ -4,6 +4,7 @@ import type { DB } from '../../db/client';
 import { characterTemplates, userAchievements } from '../../db/schema';
 import type { AppConfig } from '../../config';
 import type { PhotoService } from '../photos/service';
+import type { PieceService } from '../pieces/service';
 import { badRequest, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 
 export function portraitPhotoIds(c: Pick<Character, 'portrait' | 'victoryPhoto'>): string[] {
@@ -23,6 +24,7 @@ export class TemplateService {
     private readonly db: DB,
     private readonly cfg: AppConfig,
     private readonly photos: PhotoService,
+    private readonly pieces?: PieceService,
   ) {}
 
   /** Valida esquema, reglas de construcción y propiedad de las fotos; fija las versiones de foto. */
@@ -33,6 +35,9 @@ export class TemplateService {
       const owned = new Set<string>((await this.db.select({ key: userAchievements.key }).from(userAchievements).where(eq(userAchievements.userId, userId))).map((r: { key: string }) => r.key));
       const missing = lockedPieces(c.look, owned);
       if (missing.length) throw badRequest(missing.map((k) => `${ACHIEVEMENTS[k].piece.label}: se consigue con el logro «${ACHIEVEMENTS[k].name}».`).join(' '));
+      // 0.9.1: las piezas generadas que lleva tienen que ser suyas.
+      const decals = c.look.decals ?? [];
+      if (decals.length && this.pieces && (await this.pieces.notOwned(userId, decals.map((d) => d.id))).length) throw badRequest('Lleva una pieza generada que no es tuya o que ya no existe: quítala en Complementos.');
     }
     const versions = await this.photos.ownedVersions(userId, portraitPhotoIds(c));
     if (opts.requireValid !== false) {

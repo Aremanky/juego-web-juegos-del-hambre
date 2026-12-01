@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ACCESSORIES, ACCESSORY_LABEL, ACHIEVEMENTS, BEARD_LABEL, BEARD_STYLES, BROW_LABEL, BROW_STYLES, BUILDS, BUILD_LABEL, CAMEO_HAIR_STYLES, DISTRICTS, EAR_LABEL, EAR_STYLES,
+  ACCESSORIES, ACCESSORY_LABEL, ACHIEVEMENTS, BEARD_LABEL, BEARD_STYLES, BROW_LABEL, BROW_STYLES, CAMEO_HAIR_STYLES, DISTRICTS, EAR_LABEL, EAR_STYLES,
   EYE_COLORS, EYE_COLOR_LABEL, EYE_LABEL, EYE_SHAPES, FACE_LABEL, FACE_SHAPES, GLASSES_LABEL, GLASSES_STYLES, GLOVE_LABEL, GLOVE_STYLES, HAIR_COLORS, HAIR_LABEL, HAT_LABEL,
   HAT_STYLES, JEWEL_LABEL, JEWEL_STYLES, MARK_COLORS, MARK_COLOR_LABEL, MARK_KINDS, MARK_LABEL, MAX_MARKS, MOUSTACHE_LABEL, MOUSTACHE_STYLES, MOUTH_LABEL, MOUTH_STYLES,
-  NOSE_LABEL, NOSE_STYLES, OUTFIT_COLORS, OUTFIT_LABEL, OUTFIT_STYLES, PANTS_COLORS, POSES, POSE_LABEL, SKIN_TONES, VICTORY_LABEL, VICTORY_POSES, appearanceOf, districtById,
-  photoUrl, pieceLock, type Character, type FrameKey, type Look, type Mark, type PieceSlot,
+  NOSE_LABEL, NOSE_STYLES, OUTFIT_COLORS, OUTFIT_LABEL, OUTFIT_STYLES, PANTS_COLORS, POSES, POSE_LABEL, SKIN_TONES, TAUNTS, TAUNT_LABEL, TAUNT_MS, VICTORY_LABEL, VICTORY_POSES, appearanceOf, districtById,
+  FRINGES, FRINGE_LABEL, HAIR_PARTS, HAIR_PART_LABEL, STREAKS, STREAKS_LABEL, STREAK_COLORS, STREAK_COLOR_LABEL,
+  pieceLock, type Character, type FrameKey, type Look, type Mark, type PieceSlot,
 } from '@ceniza/shared';
 import { Portrait, Segmented } from '../../components/ui';
-import { errorMessage } from '../../lib/api';
-import { useAchievements, usePhotos } from '../../lib/queries';
+import { useAchievements } from '../../lib/queries';
 import { drawFigure, type Facing } from '../match/figure';
-import { loadPixels, lookFromPixels } from './photoLook';
+import { FromPhoto, PiecesPanel } from './GpuParts';
 
 /**
  * Apariencia del personaje (GDD §5.9): cuerpo y ropa, cara, vello y marcas, complementos y poses. Lo que no
@@ -18,7 +18,7 @@ import { loadPixels, lookFromPixels } from './photoLook';
  * pueden poner si se tiene el logro (los bots no las llevan).
  */
 const FACINGS: Facing[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
-export type PreviewMode = 'andar' | 'presentar' | 'celebrar';
+export type PreviewMode = 'andar' | 'presentar' | 'celebrar' | 'burla';
 
 /** Figura animada que camina y va girando, o posa (presentación y victoria), sobre un trozo de suelo. */
 export function FigurePreview({ c, size = 150, mode = 'andar' }: { c: Character; size?: number; mode?: PreviewMode }) {
@@ -55,7 +55,10 @@ export function FigurePreview({ c, size = 150, mode = 'andar' }: { c: Character;
       // Andando da la vuelta por los ocho rumbos (cinco vistas dibujadas y sus espejos); posando, de frente.
       const walking = mode === 'andar';
       const facing = reduce || !walking ? 'S' : FACINGS[Math.floor(t / 1400) % FACINGS.length];
-      drawFigure(g, lookRef.current, cx, cy, size * 0.82, { facing, t, moving: walking && !reduce, running: false, swimming: false, crouched: false, dead: false, celebrating: mode === 'celebrar', climbing: false, presenting: mode === 'presentar' });
+      // El gesto de burla se repite: 1,8 s de gesto y una pausa (con «reducir movimiento», a medio gesto).
+      const cycle = TAUNT_MS + 900;
+      const taunt = mode === 'burla' ? (reduce ? 0.5 : (t % cycle) / TAUNT_MS) : undefined;
+      drawFigure(g, lookRef.current, cx, cy, size * 0.82, { facing, t, moving: walking && !reduce, running: false, swimming: false, crouched: false, dead: false, celebrating: mode === 'celebrar', climbing: false, presenting: mode === 'presentar', taunt: taunt !== undefined && taunt < 1 ? taunt : undefined });
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
@@ -73,14 +76,30 @@ function Swatches<T>({ label, items, value, color, onPick, title }: { label: str
   );
 }
 
-type Part = 'cuerpo' | 'cara' | 'vello' | 'complementos' | 'poses';
+type Part = 'cuerpo' | 'pelo' | 'cara' | 'vello' | 'complementos' | 'poses';
 const PARTS: { value: Part; label: string }[] = [
   { value: 'cuerpo', label: 'Cuerpo y ropa' },
+  { value: 'pelo', label: 'Pelo' },
   { value: 'cara', label: 'Cara' },
   { value: 'vello', label: 'Vello y marcas' },
   { value: 'complementos', label: 'Complementos' },
   { value: 'poses', label: 'Poses' },
 ];
+
+/** Deslizador continuo (0.9.1) con lo que hay a cada lado; guarda dos decimales para que el JSON siga corto. */
+function Slider({ label, value, min, max, step = 0.01, left, right, onChange }: { label: string; value: number; min: number; max: number; step?: number; left: string; right: string; onChange: (v: number) => void }) {
+  const pct = Math.round(((value - min) / (max - min)) * 100);
+  return (
+    <label className="field slider">
+      <span>{label}</span>
+      <input type="range" min={min} max={max} step={step} value={value} aria-valuetext={`${pct} % hacia ${right.toLowerCase()}`} onChange={(e) => onChange(Math.round(Number(e.target.value) * 100) / 100)} />
+      <span className="slider-ends small faint" aria-hidden>
+        <span>{left}</span>
+        <span>{right}</span>
+      </span>
+    </label>
+  );
+}
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -138,8 +157,7 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
       outfit: pick(OUTFIT_COLORS),
       pants: Math.floor(Math.random() * PANTS_COLORS.length),
       accessory: pick(ACCESSORIES),
-      build: pick(BUILDS),
-      height: Math.floor(Math.random() * 5) - 2,
+      height: Math.round((Math.random() * 4 - 2) * 20) / 20,
       face: pick(FACE_SHAPES),
       eyes: pick(EYE_SHAPES),
       eyeColor: Math.floor(Math.random() * EYE_COLORS.length),
@@ -153,6 +171,14 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
       jewel: Math.random() < 0.25 ? pick(free('jewel', JEWEL_STYLES)) : 'ninguna',
       pose: pick(POSES),
       victory: pick(VICTORY_POSES),
+      taunt: pick(TAUNTS),
+      skinTone: Math.round(Math.random() * 100) / 100,
+      buildW: Math.round((Math.random() * 2 - 1) * 100) / 100,
+      hairLen: Math.round(Math.random() * 100) / 100,
+      hairVol: Math.round((0.25 + Math.random() * 0.5) * 100) / 100,
+      fringe: Math.random() < 0.35 ? pick(FRINGES) : 'ninguno',
+      streaks: Math.random() < 0.15 ? pick(STREAKS) : 'ninguna',
+      streakColor: Math.floor(Math.random() * STREAK_COLORS.length),
     });
   };
 
@@ -165,7 +191,7 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
         </div>
         <div className="stack-sm">
           <p className="hint">Así te verán en el mapa. Lo que no cambies sale de tu retrato.</p>
-          <Segmented label="Vista previa" value={preview} options={[{ value: 'andar', label: 'Andando' }, { value: 'presentar', label: 'Presentación' }, { value: 'celebrar', label: 'Victoria' }]} onChange={setPreview} />
+          <Segmented label="Vista previa" value={preview} options={[{ value: 'andar', label: 'Andando' }, { value: 'presentar', label: 'Presentación' }, { value: 'celebrar', label: 'Victoria' }, { value: 'burla', label: 'Burla' }]} onChange={setPreview} />
           <div className="row-wrap">
             <button type="button" className="btn btn-sm" onClick={random}>
               Al azar
@@ -194,14 +220,12 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
       {part === 'cuerpo' && (
         <>
           <Field label="Piel">
-            <Swatches label="Piel" items={SKIN_TONES.map((_, i) => i)} value={skinIdx} color={(i) => SKIN_TONES[i][0]} onPick={(i) => put({ skin: i })} title={(i) => `Tono ${i + 1}`} />
+            <Swatches label="Piel" items={SKIN_TONES.map((_, i) => i)} value={look.skinTone === undefined ? skinIdx : -1} color={(i) => SKIN_TONES[i][0]} onPick={(i) => put({ skin: i, skinTone: undefined })} title={(i) => `Tono ${i + 1}`} />
           </Field>
-          <Field label="Peinado">
-            <Segmented label="Peinado" value={resolved.hairStyle} options={CAMEO_HAIR_STYLES.map((s) => ({ value: s, label: HAIR_LABEL[s] }))} onChange={(s) => put({ hairStyle: s })} />
-          </Field>
-          <Field label="Color del pelo">
-            <Swatches label="Color del pelo" items={HAIR_COLORS.map((_, i) => i)} value={hairIdx} color={(i) => HAIR_COLORS[i][0]} onPick={(i) => put({ hairColor: i })} title={(i) => `Pelo ${i + 1}`} />
-          </Field>
+          <div className="grid-2">
+            <Slider label="Tono de piel" value={look.skinTone ?? Math.max(0, skinIdx) / (SKIN_TONES.length - 1)} min={0} max={1} left="Más clara" right="Más oscura" onChange={(v) => put({ skinTone: v })} />
+            <Slider label="Subtono" value={look.skinWarm ?? 0} min={-1} max={1} left="Frío" right="Cálido" onChange={(v) => put({ skinWarm: v || undefined })} />
+          </div>
           <Field label="Ropa">
             <Segmented label="Ropa" value={resolved.outfitStyle} options={OUTFIT_STYLES.map((s) => ({ value: s, label: OUTFIT_LABEL[s] }))} onChange={(s) => put({ outfitStyle: s })} />
           </Field>
@@ -228,14 +252,41 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
             <Segmented label="Complemento" value={resolved.accessory} options={ACCESSORIES.map((s) => ({ value: s, label: ACCESSORY_LABEL[s] }))} onChange={(s) => put({ accessory: s })} />
           </Field>
           <div className="grid-2">
-            <Field label="Complexión">
-              <Segmented label="Complexión" value={look.build ?? 'media'} options={BUILDS.map((s) => ({ value: s, label: BUILD_LABEL[s] }))} onChange={(s) => put({ build: s })} />
-            </Field>
-            <label className="field">
-              <span>Estatura</span>
-              <input type="range" min={-2} max={2} step={1} value={look.height ?? 0} onChange={(e) => put({ height: Number(e.target.value) })} />
-            </label>
+            <Slider label="Complexión" value={look.buildW ?? (look.build === 'delgada' ? -1 : look.build === 'robusta' ? 1 : 0)} min={-1} max={1} left="Delgada" right="Robusta" onChange={(v) => put({ buildW: v })} />
+            <Slider label="Estatura" value={look.height ?? 0} min={-2} max={2} step={0.05} left="Baja" right="Alta" onChange={(v) => put({ height: v })} />
+            <Slider label="Hombros" value={look.shoulders ?? 0} min={-1} max={1} left="Estrechos" right="Anchos" onChange={(v) => put({ shoulders: v || undefined })} />
+            <Slider label="Piernas" value={look.legs ?? 0} min={-1} max={1} left="Cortas" right="Largas" onChange={(v) => put({ legs: v || undefined })} />
           </div>
+        </>
+      )}
+
+      {part === 'pelo' && (
+        <>
+          <Field label="Peinado">
+            <Segmented label="Peinado" value={resolved.hairStyle} options={CAMEO_HAIR_STYLES.map((s) => ({ value: s, label: HAIR_LABEL[s] }))} onChange={(s) => put({ hairStyle: s })} />
+          </Field>
+          <div className="grid-2">
+            <Slider label="Largo" value={resolved.hairLen} min={0} max={1} left="Más corto" right="Más largo" onChange={(v) => put({ hairLen: v === 0.5 ? undefined : v })} />
+            <Slider label="Volumen" value={resolved.hairVol} min={0} max={1} left="Pegado" right="Con volumen" onChange={(v) => put({ hairVol: v === 0.5 ? undefined : v })} />
+          </div>
+          <Field label="Raya">
+            <Segmented label="Raya" value={resolved.hairPart} options={HAIR_PARTS.map((s) => ({ value: s, label: HAIR_PART_LABEL[s] }))} onChange={(s) => put({ hairPart: s })} />
+          </Field>
+          <Field label="Flequillo">
+            <Segmented label="Flequillo" value={resolved.fringe} options={FRINGES.map((s) => ({ value: s, label: FRINGE_LABEL[s] }))} onChange={(s) => put({ fringe: s })} />
+          </Field>
+          <Field label="Color del pelo">
+            <Swatches label="Color del pelo" items={HAIR_COLORS.map((_, i) => i)} value={hairIdx} color={(i) => HAIR_COLORS[i][0]} onPick={(i) => put({ hairColor: i })} title={(i) => `Pelo ${i + 1}`} />
+          </Field>
+          <Field label="Mechas">
+            <Segmented label="Mechas" value={resolved.streaks} options={STREAKS.map((s) => ({ value: s, label: STREAKS_LABEL[s] }))} onChange={(s) => put({ streaks: s })} />
+          </Field>
+          {resolved.streaks !== 'ninguna' && (
+            <Field label="Color de las mechas">
+              <Swatches label="Color de las mechas" items={STREAK_COLORS.map((_, i) => i)} value={look.streakColor ?? 0} color={(i) => STREAK_COLORS[i]} onPick={(i) => put({ streakColor: i })} title={(i) => STREAK_COLOR_LABEL[i]} />
+            </Field>
+          )}
+          {(resolved.hairStyle === 'rapado' || resolved.hairStyle === 'capucha') && <p className="hint">Con el {resolved.hairStyle === 'rapado' ? 'rapado' : 'pelo bajo la capucha'} no se ven el largo, la raya, el flequillo ni las mechas.</p>}
         </>
       )}
 
@@ -298,6 +349,11 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
             <Segmented label="Joyas" value={resolved.jewel} options={JEWEL_STYLES.map((s) => ({ value: s, label: lockLabel('jewel', s, JEWEL_LABEL[s]) }))} onChange={(s) => tryPut('jewel', s, { jewel: s })} />
           </Field>
           {resolved.hairStyle === 'capucha' && resolved.hat !== 'ninguno' && <p className="hint">Con la capucha puesta no se ve lo que lleves en la cabeza.</p>}
+          {!bot && (
+            <Field label="Piezas generadas">
+              <PiecesPanel look={look} put={put} />
+            </Field>
+          )}
         </>
       )}
 
@@ -315,7 +371,13 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
               setPreview('celebrar');
             }} />
           </Field>
-          <p className="hint">La de presentación se ve al empezar la partida; la de victoria, si ganas.</p>
+          <Field label="Gesto de burla">
+            <Segmented label="Gesto de burla" value={resolved.taunt} options={TAUNTS.map((s) => ({ value: s, label: TAUNT_LABEL[s] }))} onChange={(s) => {
+              put({ taunt: s });
+              setPreview('burla');
+            }} />
+          </Field>
+          <p className="hint">La de presentación se ve al empezar la partida; la de victoria, si ganas. El gesto de burla lo haces en la partida con «Burlarse», y lo ve quien te ve.</p>
         </>
       )}
     </div>
@@ -373,48 +435,3 @@ function Marks({ marks, lockOf, onLocked, onChange }: { marks: Mark[]; lockOf: (
 }
 
 /** «Crear desde una foto» sin GPU: elige una foto de tu biblioteca y se toman de ella la piel, el pelo y la barba. */
-function FromPhoto({ onLook }: { onLook: (l: Look) => void }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
-  const { data: photos } = usePhotos(open);
-  const analyze = async (id: string, v: number) => {
-    setBusy(true);
-    setMsg(null);
-    try {
-      const r = lookFromPixels(await loadPixels(photoUrl(id, 'avatar', v)));
-      onLook(r.look);
-      setMsg(`Tomado de la foto: ${r.notes.join(', ').toLowerCase()}. Revisa los ojos, la forma de la cara y los complementos: no se leen bien de una foto.`);
-      setOpen(false);
-    } catch (e) {
-      setMsg(`No se ha podido leer la foto: ${errorMessage(e)}`);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="stack-sm">
-      <button type="button" className="btn btn-sm btn-gold" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Crear desde una foto
-      </button>
-      {open && (
-        <div className="photo-pick" role="group" aria-label="Elige una de tus fotos">
-          {!photos?.length ? (
-            <p className="hint">Sube antes una foto en «Fotos».</p>
-          ) : (
-            photos.map((p) => (
-              <button key={p.id} type="button" className="photo-pick-item" disabled={busy} onClick={() => void analyze(p.id, p.v)} title={p.label || 'Foto'}>
-                <img src={photoUrl(p.id, 'marker', p.v)} alt={p.label || 'Foto'} width={56} height={56} />
-              </button>
-            ))
-          )}
-        </div>
-      )}
-      {msg && (
-        <p className="hint" role="status">
-          {msg}
-        </p>
-      )}
-    </div>
-  );
-}

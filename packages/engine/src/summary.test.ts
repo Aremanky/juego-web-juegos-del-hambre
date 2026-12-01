@@ -128,6 +128,9 @@ describe('estadísticas de la partida (GDD §14)', () => {
     expect(s.highlights.find((h) => h.key === 'traicion')!.actors).toEqual(['aa', 'bb']);
     expect(s.highlights.find((h) => h.key === 'alianza')!.value).toBeGreaterThanOrEqual(90_000);
     expect(s.timeline.map((e) => e.kind)).toContain('traicion');
+    // Dónde pasó: la traición, donde estaba quien traiciona; la alianza, donde estaba quien la cerró.
+    expect(s.timeline.find((e) => e.kind === 'traicion')).toMatchObject({ x: o.x, y: o.y });
+    expect(s.timeline.find((e) => e.kind === 'alianza')).toMatchObject({ x: o.x + 2, y: o.y });
     expect(s.pairs.find((p) => p.a === 'aa' && p.b === 'bb')).toMatchObject({ allied: true, betrayed: 1 });
   });
 });
@@ -160,6 +163,20 @@ describe('resumen de la partida', () => {
     for (const p of s.participants) for (const v of Object.values(p.stats)) expect(Number.isInteger(v) && v >= 0).toBe(true);
     expect(s.participants[0].stats.distance).toBeGreaterThan(0);
     expect(s.participants.some((p) => p.stats.dealt > 0)).toBe(true);
+    // Cada cosa de la cronología lleva dónde pasó, dentro del mapa (salvo las etapas y los eventos de toda la arena).
+    expect(s.mapSize).toBe(64);
+    expect(s.timeline[0]).toMatchObject({ x: w.map.center.x, y: w.map.center.y });
+    for (const e of s.timeline.filter((x) => x.kind !== 'etapa' && (x.kind !== 'evento' || x.x !== undefined))) {
+      expect(e.x !== undefined && e.y !== undefined, `${e.kind}: ${e.text}`).toBe(true);
+      expect(inBounds(w.map, Math.round(e.x!), Math.round(e.y!)), e.text).toBe(true);
+    }
+    const winner = A(w, s.winnerId!);
+    expect(s.timeline[s.timeline.length - 1]).toMatchObject({ x: winner.x, y: winner.y });
+    for (const z of s.timeline.filter((x) => x.kind === 'zona')) expect(z.r).toBeGreaterThan(0);
+    for (const e of s.timeline.filter((x) => x.kind === 'eliminado')) {
+      const who = A(w, e.actors[0]);
+      expect([e.x, e.y]).toEqual([who.x, who.y]);
+    }
   }, 60_000);
 
   it('una partida guardada antes de la 0.9 se resume con ceros y sin inventar momentos', () => {

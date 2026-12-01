@@ -22,6 +22,7 @@ REL=$BUILT_RELEASE
 ln -sfn "$REL" "$APP_LINK"
 install_units "$REL"
 systemctl restart ceniza.service
+install_models "$REL"
 
 if wait_healthy; then
   ok "Actualizado a $(basename "$REL")"

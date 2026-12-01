@@ -155,21 +155,23 @@ export function summarizeMatch(w: World, log: LoggedEvent[], opts: { matchId: st
   const sym = (a: string, b: string) => (a < b ? pair(a, b) : pair(b, a));
   const betrayedAt = new Set(log.filter((x) => x.e.type === 'traicion').map((x) => `${(x.e as { by: string }).by}@${x.t}`));
   let firstBloodSeen = false;
+  // Dónde pasó cada cosa (las partidas de antes de la 0.9.1 no lo guardaban: esas entradas van sin sitio).
+  const where = (e: { x?: number; y?: number }) => (e.x !== undefined && e.y !== undefined ? { x: e.x, y: e.y } : {});
   for (const { t, e } of log) {
     const at = rel(t);
     switch (e.type) {
       case 'fase':
-        if (e.phase === 'en_curso') timeline.push({ t: at, kind: 'inicio', text: 'Empiezan los Juegos de la Ceniza.', actors: [] });
+        if (e.phase === 'en_curso') timeline.push({ t: at, kind: 'inicio', text: 'Empiezan los Juegos de la Ceniza.', actors: [], x: w.map.center.x, y: w.map.center.y });
         break;
       case 'etapa':
         timeline.push({ t: at, kind: 'etapa', text: `Etapa: ${STAGE_LABEL[e.stage]}.`, actors: [], stage: e.stage });
         break;
       case 'zona':
-        if (e.phase === 'cierre') timeline.push({ t: at, kind: 'zona', text: e.stage >= e.stages ? 'Último cierre de la zona: ya no queda ningún sitio seguro.' : `La zona se cierra (${e.stage} de ${e.stages}).`, actors: [] });
+        if (e.phase === 'cierre') timeline.push({ t: at, kind: 'zona', text: e.stage >= e.stages ? 'Último cierre de la zona: ya no queda ningún sitio seguro.' : `La zona se cierra (${e.stage} de ${e.stages}).`, actors: [], ...where(e), ...(e.r !== undefined ? { r: e.r } : {}) });
         break;
       case 'evento': {
         const info = EVENT_INFO[e.key];
-        if (e.phase === 'inicio') timeline.push({ t: at, kind: 'evento', text: `Los Arquitectos: ${info.name}.`, actors: e.who ?? [], ...(e.x !== undefined && e.y !== undefined ? { x: e.x, y: e.y } : {}) });
+        if (e.phase === 'inicio') timeline.push({ t: at, kind: 'evento', text: `Los Arquitectos: ${info.name}.`, actors: e.who ?? [], ...where(e), ...(e.r !== undefined ? { r: e.r } : {}) });
         else if (e.phase === 'fin' && e.winnerId) timeline.push({ t: at, kind: 'evento', text: `${name(e.winnerId)} gana ${info.name.toLowerCase()}.`, actors: [e.winnerId] });
         break;
       }
@@ -178,37 +180,37 @@ export function summarizeMatch(w: World, log: LoggedEvent[], opts: { matchId: st
         const text = `${(CAUSE_TEXT[e.cause] ?? CAUSE_TEXT.evento)(name(e.actorId), killer ? name(killer) : null)} (puesto ${e.place}).`;
         const first = !!killer && !firstBloodSeen;
         if (first) firstBloodSeen = true;
-        timeline.push({ t: at, kind: first ? 'primeraSangre' : 'eliminado', text: first ? `Primera sangre: ${text}` : text, actors: killer ? [e.actorId, killer] : [e.actorId] });
+        timeline.push({ t: at, kind: first ? 'primeraSangre' : 'eliminado', text: first ? `Primera sangre: ${text}` : text, actors: killer ? [e.actorId, killer] : [e.actorId], ...where(e) });
         if (killer) pair(killer, e.actorId).killed = (pair(killer, e.actorId).killed ?? 0) + 1;
         break;
       }
       case 'alianza': {
         if (e.result === 'formada') {
-          timeline.push({ t: at, kind: 'alianza', text: `Alianza: ${joinNames(e.members.map(name))}.`, actors: [...e.members] });
+          timeline.push({ t: at, kind: 'alianza', text: `Alianza: ${joinNames(e.members.map(name))}.`, actors: [...e.members], ...where(e) });
           for (let i = 0; i < e.members.length; i++) for (let j = i + 1; j < e.members.length; j++) sym(e.members[i], e.members[j]).allied = true;
         } else if (e.result === 'entra') {
           const others = e.members.filter((id) => id !== e.actorId);
-          timeline.push({ t: at, kind: 'alianza', text: `${name(e.actorId)} se une a la alianza de ${joinNames(others.map(name))}.`, actors: [e.actorId, ...others] });
+          timeline.push({ t: at, kind: 'alianza', text: `${name(e.actorId)} se une a la alianza de ${joinNames(others.map(name))}.`, actors: [e.actorId, ...others], ...where(e) });
           for (const o of others) sym(e.actorId, o).allied = true;
         } else {
           // Las que se rompen al caer alguien o por una traición ya tienen su propia entrada.
           const who = actorById(w, e.actorId);
           if ((who?.eliminatedAt ?? Infinity) <= t || betrayedAt.has(`${e.actorId}@${t}`)) break;
           const rest = e.members.filter((id) => id !== e.actorId);
-          timeline.push({ t: at, kind: 'alianza', text: e.result === 'deshecha' ? `${name(e.actorId)} deja a ${joinNames(rest.map(name))}: se deshace la alianza.` : `${name(e.actorId)} deja la alianza de ${joinNames(rest.map(name))}.`, actors: [e.actorId, ...rest] });
+          timeline.push({ t: at, kind: 'alianza', text: e.result === 'deshecha' ? `${name(e.actorId)} deja a ${joinNames(rest.map(name))}: se deshace la alianza.` : `${name(e.actorId)} deja la alianza de ${joinNames(rest.map(name))}.`, actors: [e.actorId, ...rest], ...where(e) });
         }
         break;
       }
       case 'traicion':
-        timeline.push({ t: at, kind: 'traicion', text: `${name(e.by)} traiciona a ${name(e.victim)}.`, actors: [e.by, e.victim] });
+        timeline.push({ t: at, kind: 'traicion', text: `${name(e.by)} traiciona a ${name(e.victim)}.`, actors: [e.by, e.victim], ...where(e) });
         pair(e.by, e.victim).betrayed = (pair(e.by, e.victim).betrayed ?? 0) + 1;
         break;
       case 'pacto':
         if (e.result === 'firmado') {
-          timeline.push({ t: at, kind: 'pacto', text: `Pacto de no agresión entre ${name(e.a)} y ${name(e.b)} (${e.min ?? 5} min).`, actors: [e.a, e.b] });
+          timeline.push({ t: at, kind: 'pacto', text: `Pacto de no agresión entre ${name(e.a)} y ${name(e.b)} (${e.min ?? 5} min).`, actors: [e.a, e.b], ...where(e) });
           const p = sym(e.a, e.b);
           p.pacts = (p.pacts ?? 0) + 1;
-        } else if (e.result === 'roto') timeline.push({ t: at, kind: 'pacto', text: `${name(e.a)} rompe su pacto con ${name(e.b)}.`, actors: [e.a, e.b] });
+        } else if (e.result === 'roto') timeline.push({ t: at, kind: 'pacto', text: `${name(e.a)} rompe su pacto con ${name(e.b)}.`, actors: [e.a, e.b], ...where(e) });
         break;
       case 'respuesta':
         if (e.yes && e.kind === 'trueque') {
@@ -218,7 +220,7 @@ export function summarizeMatch(w: World, log: LoggedEvent[], opts: { matchId: st
         break;
       case 'fin': {
         const text = e.winnerId ? (e.coWinnerId ? `${name(e.winnerId)} y ${name(e.coWinnerId)} ganan juntos los Juegos.` : `${name(e.winnerId)} gana los Juegos de la Ceniza.`) : 'La partida termina sin ganador.';
-        timeline.push({ t: at, kind: 'fin', text, actors: [e.winnerId, e.coWinnerId].filter((x): x is string => !!x) });
+        timeline.push({ t: at, kind: 'fin', text, actors: [e.winnerId, e.coWinnerId].filter((x): x is string => !!x), ...where(e) });
         break;
       }
       default:
@@ -231,6 +233,7 @@ export function summarizeMatch(w: World, log: LoggedEvent[], opts: { matchId: st
     v: 1,
     matchId: opts.matchId,
     seed: w.seed,
+    mapSize: w.map.size,
     durationMs: Math.max(0, end - start),
     winnerId: w.winnerId,
     coWinnerId: w.coWinnerId ?? null,

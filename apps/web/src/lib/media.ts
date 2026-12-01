@@ -1,9 +1,10 @@
-import { EYE_COLORS, HAIR_COLORS, SKIN_TONES, avatarDataUri, photoUrl, resolveMarks, type CameoLook, type Look, type Portrait } from '@ceniza/shared';
+import { EYE_COLORS, HAIR_COLORS, SKIN_TONES, STREAK_COLORS, avatarDataUri, photoUrl, resolveMarks, skinOf, type CameoLook, type Look, type Portrait } from '@ceniza/shared';
 
 /** Lo del editor de apariencia que también se ve en el camafeo. */
 export function cameoLook(look: Look | null | undefined): CameoLook | null {
   if (!look) return null;
-  const skin = look.skin != null ? SKIN_TONES[look.skin] : undefined;
+  // 0.9.1: con tono continuo o subtono, la piel sale de `skinOf` (sin tono, sobre el del muestrario o el medio).
+  const skin = look.skinTone != null || look.skinWarm ? skinOf(look.skinTone ?? (look.skin ?? 3) / (SKIN_TONES.length - 1), look.skinWarm ?? 0) : look.skin != null ? SKIN_TONES[look.skin] : undefined;
   const hair = look.hairColor != null ? HAIR_COLORS[look.hairColor] : undefined;
   return {
     hairStyle: look.hairStyle,
@@ -29,7 +30,56 @@ export function cameoLook(look: Look | null | undefined): CameoLook | null {
     hat: look.hat,
     glasses: look.glasses,
     jewel: look.jewel,
+    // 0.9.1: peinado paramétrico y cortes de ropa.
+    hairLen: look.hairLen,
+    hairVol: look.hairVol,
+    hairPart: look.hairPart,
+    fringe: look.fringe,
+    streaks: look.streaks,
+    streakColor: look.streaks && look.streaks !== 'ninguna' ? STREAK_COLORS[look.streakColor ?? 0] : undefined,
+    outfitStyle: look.outfitStyle,
+    decals: look.decals?.length ? look.decals.flatMap((d) => {
+      const href = pieceUri(d.id);
+      return href ? [{ slot: d.slot, x: d.x, y: d.y, s: d.s, href }] : [];
+    }) : undefined,
   };
+}
+
+/**
+ * Piezas generadas para el camafeo, como `data:` (un SVG suelto no carga imágenes de fuera). Se piden la primera vez;
+ * al llegar sube la versión y el camafeo se vuelve a hacer en el siguiente pintado.
+ */
+const pieceUris = new Map<string, string | null>();
+let pieceVer = 0;
+export function pieceUri(id: string): string | null {
+  const got = pieceUris.get(id);
+  if (got !== undefined || typeof fetch === 'undefined') return got ?? null;
+  pieceUris.set(id, null);
+  void fetch(`/api/pieces/${id}.png`, { credentials: 'same-origin' })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => (b ? blobToDataUri(b) : null))
+    .then((u) => {
+      if (!u) return;
+      pieceUris.set(id, u);
+      pieceVer++;
+    })
+    .catch(() => undefined);
+  return null;
+}
+
+/** Recién guardada, la pieza ya se tiene: no hace falta pedirla. */
+export function primePieceUri(id: string, uri: string): void {
+  pieceUris.set(id, uri);
+  pieceVer++;
+}
+
+export function blobToDataUri(b: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(b);
+  });
 }
 
 /** Camafeos ya generados: la lista de participantes se vuelve a pintar con cada fotograma del servidor (10 por
@@ -39,7 +89,7 @@ const cameos = new Map<string, string>();
 export function portraitSrc(p: Portrait | null | undefined, color: string, size = 64, look?: Look | null): string {
   if (!p) return avatarDataUri('anonimo', color);
   if (p.kind === 'photo') return photoUrl(p.photoId, size > 120 ? 'avatar' : 'marker', p.v);
-  const key = `${p.seed}|${color}|${look ? JSON.stringify(look) : ''}`;
+  const key = `${p.seed}|${color}|${look ? JSON.stringify(look) : ''}${look?.decals?.length ? `|p${pieceVer}` : ''}`;
   let uri = cameos.get(key);
   if (!uri) {
     uri = avatarDataUri(p.seed, color, cameoLook(look));

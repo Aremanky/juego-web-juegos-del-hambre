@@ -422,9 +422,33 @@ arriba, un brazo, reverencia), al ganar. La vista previa anda, se presenta o cel
 camafeo talla la cara entera y todo lo que va en la cabeza y el cuello; la figura del mapa lleva lo que se lee a su
 tamaño (ojos, barba y bigote, gafas, tocado, joyas, guantes y la pintura). Los bots nuevos llevan complementos según
 su semilla, nunca piezas de logros. «Crear desde una foto» hace el paso 3 sin GPU: lee en un canvas la piel, el
-color y el largo del pelo y la barba de un retrato de la biblioteca y avisa de lo que hay que revisar. *Pendiente:*
-los pasos 1, 2, 4 y 5 con modelos en la GPU (§17), peinados paramétricos con mechas, deslizadores continuos y el
-gesto de burla.
+color y el largo del pelo y la barba de un retrato de la biblioteca y avisa de lo que hay que revisar.
+
+*Hecho en la 0.9.1:*
+- **Pelo** (parte propia del editor): el peinado con largo y volumen continuos, raya (sin, a un lado, al centro),
+  flequillo (sin, recto, de lado, largo) y mechas (mechones, puntas, mechón delante) en 6 colores.
+- **Deslizadores continuos**: tono de piel (entre los de la paleta, sin saltos) y su calidez, complexión, hombros,
+  piernas y estatura. Los personajes de antes se ven igual: sus valores enteros siguen valiendo.
+- **Ropa**: 11 cortes (túnica, chaqueta, capa, peto de cuero, vestido, mono de faena, abrigo largo, chaleco, poncho,
+  chaqueta cruzada y harapos).
+- **Gesto de burla** (6: ven aquí, carcajada, aplauso lento, bostezo, encogerse de hombros, señalar y reír): se elige
+  en Poses, con vista previa. En la partida, un botón lo hace (en la ficha de alguien a quien ves, dirigido a él).
+  Dura 1,8 s, se puede repetir a los 8 s, te para si ibas andando y no se puede hacer escondido, porque te delataría.
+  Lo ven quienes te ven, en tu figura y en su registro («… se burla de ti»), y no cambia nada del juego. Los bots
+  agresivos y manipuladores se burlan a veces de quien huye de ellos o cae, con su propia tirada, sin tocar el azar
+  de la partida.
+- **Pasos 1 y 2 en la GPU**: el modelo de partes de la cara (§17) da los puntos de la cara (ojos, cejas, punta de la
+  nariz, comisuras, barbilla, contorno, orejas y pelo), que se dibujan sobre la foto, y los rasgos: forma de la cara,
+  ojos, cejas, nariz, boca, orejas, pelo (largo, volumen y flequillo), barba, gafas, gorro y joyas. Sin los modelos o
+  sin GPU ni memoria para WASM, el análisis de la 0.9.
+- **Pasos 4 y 5**: piezas generadas para dos ranuras, marca de la cara (48 px) y emblema del pecho (64 px), con
+  SD-Turbo desde una descripción y, si se quiere, una foto. Se controlan (fondo quitado, recorte a la máscara de la
+  ranura, paleta corta, que tengan forma y no se salgan) y se guardan en el servidor, hasta 24 por usuario. Van como
+  calcomanías (2 como mucho) pegadas a la cabeza o al pecho, así que siguen todas las animaciones. Las ve quien vea
+  al personaje; solo su dueño las pone o las borra. Los bots no las llevan.
+
+*Pendiente:* generar gafas y accesorios singulares (por ahora solo marcas y emblemas) y encargar la generación al
+anfitrión de una sala cuando el propio equipo no puede.
 
 **Identidad.** Color identificativo, epíteto («la Implacable») y biografía corta para la presentación.
 Foto de victoria opcional y foto de caído (por defecto, el retrato en blanco y negro). Plantillas guardadas
@@ -818,14 +842,24 @@ las **mismas intenciones** que un humano por la misma API validada.
     simulaciones pequeñas, no trabajo de GPU, y moverla a los clientes añadiría ida y vuelta por la red,
     fallos y validación sin que el juego fuera mejor. Se retoma si con 24 participantes el p95 del tick
     pasa de 25 ms o la media de 10 ms, o si llega un modelo que no quepa en la CPU del servidor.
-  - Esos modelos son opcionales y corren en **la GPU del anfitrión de la sala** (WebGPU con
-    transformers.js u ONNX Runtime Web, modelos alojados en la VM):
-    - un modelo de lenguaje pequeño para que los bots hablen en el chat con su personalidad;
-    - una red de decisión para la dificultad Experto.
-  - El anfitrión envía las **mismas intenciones** que enviaría un humano y el servidor las valida igual.
-  - Si el anfitrión se desconecta o no tiene GPU, los bots siguen con la utility AI del servidor y las
-    frases plantilla. La partida nunca depende del dispositivo del anfitrión.
-  - Ningún modelo del anfitrión recibe más información de la que vería el bot (`computeView`).
+  - **Hecho en la 0.9.1: un modelo de lenguaje pequeño en la GPU del anfitrión** (Qwen2.5-0.5B-Instruct, q4f16,
+    WebGPU, alojado en la VM, §17) escribe frases nuevas para los bots según su carácter y la situación (las mismas
+    situaciones que las plantillas). Es opcional: en la sala, «Prestar mi GPU para que los bots hablen con frases
+    nuevas»; puede prestarla cualquiera de la sala y se prefiere al anfitrión.
+    - El servidor encarga tandas de 4 frases, una cada vez y con plazo (10 min la primera, que baja el modelo;
+      60 s las demás). Si vence o quien la hacía se va, vuelve a la cola; a los 3 fallos se deja de contar con él.
+    - El trabajo **no lleva nada de la partida**: solo el carácter, la situación y unas indicaciones. Cada frase se
+      comprueba en el servidor: hasta 64 caracteres, en letras latinas, sin números, emojis ni enlaces, con el
+      marcador `{objetivo}` exactamente una vez si la situación nombra a alguien, sin nombres propios y sin insultos
+      de una lista. Lo que no pasa se tira.
+    - Cada carácter y situación guarda hasta 12 frases del modelo; cuando hay, el bot dice una de ellas el 60 % de
+      las veces y si no, las plantillas. Hablar sigue sin cambiar la partida (comprobado con una prueba).
+    - Sin nadie que preste su GPU, o si se va, se usan las plantillas. La partida nunca depende de su equipo.
+  - **Decisión de la 0.9.1: la red de decisión Experto no va a la GPU del anfitrión.** Sus resultados serían
+    jugadas: aunque el servidor las validara como las de un humano, un anfitrión tramposo podría devolver jugadas
+    legales pero a su favor (que ningún bot le atacara) sin que se pudiera distinguir de una mala decisión, y la
+    partida dejaría de ser reproducible con su semilla. La utility AI del servidor cuesta menos de 1 ms por tick.
+    Si algún día se entrena una red para Experto, correrá en el servidor.
 - *Hecho en la 0.6:* utility AI en el servidor (consideraciones de 0 a 1 combinadas con compensación,
   inercia y el ruido de su dificultad). Percibe lo mismo que un humano en su asiento (visión por terreno y
   noche, niebla), recuerda lo visto y olvida según su dificultad, y estima cada combate con el motor real.
@@ -904,6 +938,12 @@ traiciones, pactos y el final) se filtra por tipo y por participante y lleva a s
 historial (`/historial`) suma partidas, victorias, top 3, bajas, traiciones, tiempo medio, daño, objetos fabricados
 y distancia, con los récords y cada partida con su página. Al terminar ya no hay secretos: se ven las alianzas y los
 objetivos de todos, pero nunca las builds.
+
+*Hecho en la 0.9.1:* **el mapa de la cronología**. Cada entrada con sitio (caídas, combates, alianzas, traiciones,
+eventos, cierres de la zona…) guarda dónde pasó, y junto a la cronología se ve el mapa de la partida, vuelto a dibujar
+con su semilla, con una marca por entrada de las que enseña la lista con sus filtros. Tocar una marca la elige en la
+lista y elegir una entrada la resalta en el mapa. Las partidas de antes de la 0.9.1 no guardan los sitios, así que no
+tienen mapa.
 
 **Logros (0.9)**, solo para humanos, una vez cada uno; cada uno da una pieza de apariencia:
 
@@ -986,7 +1026,7 @@ expulsa y puede forzar el inicio. Si se desconecta más de 90 s, el rol pasa a o
 
 ---
 
-## 17. GPU de los jugadores: el anfitrión de la sala y el editor (plan)
+## 17. GPU de los jugadores: el anfitrión de la sala y el editor
 
 La VM no tiene GPU, y no se usan servicios externos. Todo lo que necesita GPU se calcula **en el navegador**:
 - WebGPU con transformers.js u ONNX Runtime Web; WASM en modo ligero.
@@ -998,8 +1038,8 @@ La VM no tiene GPU, y no se usan servicios externos. Todo lo que necesita GPU se
 | Trabajo | Dónde | Si no hay GPU |
 |---|---|---|
 | Generación del mapa que necesite GPU (erosión, texturas, decorado) | Anfitrión de la sala | Mapa con el generador de CPU del servidor y texturas procedurales |
-| Modelos opcionales de los bots (lenguaje, red de decisión Experto); la IA de los bots no necesita GPU (§13) | Anfitrión de la sala | Utility AI del servidor y frases plantilla |
-| Crear un personaje desde una foto y generar sus piezas (§5.9) | El propio jugador, en el editor | Solo asignación a piezas existentes; la generación queda pendiente y la hace el anfitrión de la próxima sala, si el jugador lo permite |
+| Modelo de lenguaje de los bots (frases nuevas); la IA de los bots no necesita GPU y la red Experto no va al anfitrión (§13) | Anfitrión de la sala o quien preste su GPU | Frases plantilla |
+| Crear un personaje desde una foto y generar sus piezas (§5.9) | El propio jugador, en el editor | Solo asignación a piezas existentes (encargar la generación al anfitrión de una sala está pendiente) |
 | Retrato estilizado para la interfaz | El propio jugador | Foto sin estilizar |
 | Dibujar el mapa ilustrado y los personajes animados | Cada jugador, su propia pantalla | Calidad baja: menos efectos y animación a menos fotogramas |
 
@@ -1027,6 +1067,23 @@ La VM no tiene GPU, y no se usan servicios externos. Todo lo que necesita GPU se
 Los resultados se suben a la biblioteca del usuario (fotos y piezas generadas), así que persisten y se
 reutilizan. Se detecta la capacidad del dispositivo y se elige el modo adecuado, avisando al usuario. Se
 documentará la licencia de cada modelo (uso privado no comercial).
+
+*Hecho en la 0.9.1:*
+- `npm run models` (lo llaman la instalación y la actualización) baja a la VM la biblioteca (transformers.js 4.2.0
+  con su ONNX Runtime Web) y los modelos, unos 3,4 GB, comprobando cada archivo. El servidor los sirve en `/models/`
+  solo con sesión y el navegador los guarda en su caché. La biblioteca no va en el paquete de la web: los workers la
+  cargan desde la VM.
+- Modelos: partes de la cara (`Xenova/face-parsing`, SegFormer entrenado con CelebAMask-HQ) en lugar de MODNet más
+  FaceMesh: una sola red da la piel, el pelo, los ojos, las cejas, la boca, las orejas, las gafas y el gorro, y de ahí
+  salen los puntos. Retrato pintado con AnimeGANv2 (face_paint, unos 9 MB, WebGPU o WASM). Piezas con SD-Turbo
+  (unos 2,6 GB, img2img en un paso, solo con WebGPU, f16, 8 GB de memoria y ordenador). Frases de los bots con
+  Qwen2.5-0.5B-Instruct (unos 0,5 GB).
+- Para cada trabajo se elige WebGPU, WASM o nada según el equipo, y se dice por qué cuando no se puede.
+- Licencias (en `packages/shared/src/gpu/models.ts`): SD-Turbo y el modelo de partes de la cara, uso no comercial;
+  AnimeGANv2 y Qwen2.5, libres (MIT y Apache 2.0).
+- El cómputo del anfitrión funciona como se describe arriba, por ahora solo para el modelo de lenguaje: el navegador
+  mide su equipo y lo dice (`compute:caps`), el servidor le encarga trabajos con plazo (`compute:job`), se hacen en un
+  worker y, si se va, pasan a otro. No hay generación del mapa en la GPU: basta el generador de CPU (§7).
 
 ---
 

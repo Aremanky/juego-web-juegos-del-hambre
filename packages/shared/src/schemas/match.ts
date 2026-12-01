@@ -55,6 +55,8 @@ export const ActPayload = z.discriminatedUnion('type', [
   z.object({ type: z.literal('mecenas'), item: Key }),
   z.object({ type: z.literal('comprar'), item: Key }),
   z.object({ type: z.literal('liberar'), target: Key }),
+  // 0.9.1: gesto de burla (a alguien a quien ves, o al aire).
+  z.object({ type: z.literal('burla'), target: Key.optional() }),
 ]);
 export type Act = z.infer<typeof ActPayload>;
 
@@ -118,6 +120,8 @@ export interface ActorView {
   foe?: string | null;
   /** Lleva una antorcha encendida (se le ve la luz). */
   torch?: boolean;
+  /** Se está burlando: hora de reloj de partida a la que empezó el gesto (solo mientras dura). */
+  taunt?: number;
   /** Solo el propio personaje: medidores, inventario, combate y ofertas. */
   self?: SelfDTO | null;
 }
@@ -216,6 +220,8 @@ export interface SelfDTO {
   torch?: boolean;
   traps?: number;
   trapMax?: number;
+  /** Hora de tu último gesto de burla (0.9.1), para la espera del botón. */
+  tauntAt?: number | null;
 }
 
 /** Objetos tirados en el suelo (al soltarlos o al caer alguien). */
@@ -372,7 +378,8 @@ export interface MatchEventDTO {
     | 'zona'
     | 'etapa'
     | 'pacto'
-    | 'explosion';
+    | 'explosion'
+    | 'burla';
   /** Texto para el registro de la partida («Nombre: «frase»» en las frases de los bots). */
   text: string;
   at: number;

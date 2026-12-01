@@ -1,5 +1,5 @@
 import type { Appearance } from '@ceniza/shared';
-import { BLINK_EVERY, BLINK_MS, BREATH, STRIDE, drawFigure, type Pose } from './figure';
+import { BLINK_EVERY, BLINK_MS, BREATH, STRIDE, decalVersion, drawFigure, type Pose } from './figure';
 
 const TAU = 2 * Math.PI;
 /** Fotogramas por ciclo al moverse (la capa ondea a media frecuencia, así que el ciclo es de 4π): 12 por zancada. */
@@ -31,7 +31,7 @@ const frame = (key: string, make: () => Pose): Frame => {
  * fotograma (null): se dibuja tal cual.
  */
 export function animFrame(pose: Pose): Frame | null {
-  if (pose.celebrating || pose.attack !== undefined) return null;
+  if (pose.celebrating || pose.attack !== undefined || pose.taunt !== undefined) return null;
   if (pose.dead) {
     if (pose.fall !== undefined && pose.fall < 1) return null;
     return frame('dead', () => ({ ...pose, t: 1000, fall: undefined, moving: false }));
@@ -100,7 +100,8 @@ export class FigureSprites {
       drawFigure(g, look, x, y, fig, pose);
       return;
     }
-    const key = `${id}|${pose.facing}|${fig}|${dpr}|${f.key}`;
+    // Con piezas generadas, la clave cambia cuando llega su imagen (si no, se quedaría la figura sin ella).
+    const key = `${id}|${pose.facing}|${fig}|${dpr}|${f.key}${look.decals.length ? `|d${decalVersion()}` : ''}`;
     let e = this.cache.get(key);
     if (e) this.cache.delete(key); // vuelve al final: los primeros son los que menos se usan
     else {

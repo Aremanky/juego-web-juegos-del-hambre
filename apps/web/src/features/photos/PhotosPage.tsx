@@ -7,6 +7,7 @@ import { api, errorMessage } from '../../lib/api';
 import { keys, usePhotos } from '../../lib/queries';
 import { toast } from '../../stores/toast';
 import { CropEditor, PhotoUploader } from './photoWidgets';
+import { StylizePortrait } from './StylizePortrait';
 
 export function PhotosPage() {
   const { data: photos, isLoading } = usePhotos();
@@ -134,6 +135,7 @@ function PhotoEditModal({ photo, onClose }: { photo: PhotoDTO; onClose: () => vo
           <input className="input" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="verano, serio, disfraz" />
           <span className="hint">Sepáralas con comas. Máximo 8.</span>
         </label>
+        <StylizePortrait photo={photo} />
       </div>
     </Modal>
   );

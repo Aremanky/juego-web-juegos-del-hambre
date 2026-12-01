@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { T, routePosition, type GameMap } from '@ceniza/engine';
-import { ITEMS, appearanceOf, dayPhase, type ActorView, type Appearance, type PoiDTO } from '@ceniza/shared';
+import { ITEMS, TAUNT_MS, appearanceOf, dayPhase, type ActorView, type Appearance, type PoiDTO } from '@ceniza/shared';
 import { gameNow, presentationProgress, useMatch } from '../../stores/match';
 import { FogLayer } from './art/fog';
 import { drawBusyMark, drawCache, drawClash, drawDrop, drawHpBar } from './art/marks';
@@ -597,6 +597,8 @@ export function MapCanvas({
           fall,
           // Pelea: golpes en bucle (sin animación con «reducir movimiento»).
           attack: a.alive && a.act === 'combate' && !reduced ? ((now + (a.id.charCodeAt(0) % 5) * 160) % 820) / 820 : undefined,
+          // 0.9.1: su gesto de burla mientras dura (con «reducir movimiento», a medio gesto y quieto).
+          taunt: a.alive && a.taunt !== undefined && now - a.taunt < TAUNT_MS ? (reduced ? 0.5 : Math.max(0, now - a.taunt) / TAUNT_MS) : undefined,
         };
         // Cada fotograma de su animación se dibuja una vez y después se copia (sin GPU, dibujar las figuras era lo
         // que más costaba de cada fotograma).

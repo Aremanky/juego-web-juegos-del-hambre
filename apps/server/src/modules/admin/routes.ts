@@ -16,7 +16,7 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext) {
   app.get('/api/admin/overview', opts, async () => admin.overview());
   app.get('/api/admin/users', opts, async (req) => {
     const { q, offset } = parseOrThrow(UsersQuery, req.query ?? {});
-    return { users: await admin.users(q, offset) };
+    return admin.users(q, offset);
   });
   app.post('/api/admin/users/:id/role', opts, async (req) => {
     const { id } = parseOrThrow(IdParam, req.params);

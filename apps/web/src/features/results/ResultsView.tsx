@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ACHIEVEMENTS, CAUSE_LABEL, OBJECTIVE_INFO, districtById, isAchievementKey, type FrameKey, type MatchSummaryDTO, type ResultParticipantDTO } from '@ceniza/shared';
 import { Portrait } from '../../components/ui';
+import { MapPin } from 'lucide-react';
 import { TIMELINE_FILTERS, clockText, dateText, durationText, filterTimeline, pct, type TimelineFilter } from './format';
+import { TimelineMap } from './TimelineMap';
+import { entryKey, isLocated, placeOf, summaryMap } from './mapMarks';
 
 type Tab = 'clasificacion' | 'cronologia';
 
@@ -188,9 +191,19 @@ function objectiveCell(p: ResultParticipantDTO): ReactNode {
 function Timeline({ summary, byId, onPick }: { summary: MatchSummaryDTO; byId: Map<string, ResultParticipantDTO>; onPick: (id: string) => void }) {
   const [filter, setFilter] = useState<TimelineFilter | null>(null);
   const [who, setWho] = useState<string>('');
-  const entries = filterTimeline(summary.timeline, filter, who || null);
+  const [sel, setSel] = useState<string | null>(null);
+  const map = useMemo(() => summaryMap(summary), [summary]);
+  const keyed = useMemo(() => summary.timeline.map((e, i) => ({ e, key: entryKey(e, i) })), [summary]);
+  const shown = new Set(filterTimeline(summary.timeline, filter, who || null));
+  const items = keyed.filter((x) => shown.has(x.e));
+  const choose = (key: string, scroll: boolean) => {
+    setSel(key);
+    if (!scroll) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(`tl-${key}`)?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  };
   return (
-    <div className="rv-timeline-wrap">
+    <div className={`rv-timeline-wrap${map ? ' with-map' : ''}`}>
       <div className="rv-filters">
         <div className="seg" role="group" aria-label="Qué enseñar">
           <button type="button" aria-pressed={filter === null} onClick={() => setFilter(null)}>
@@ -214,14 +227,25 @@ function Timeline({ summary, byId, onPick }: { summary: MatchSummaryDTO; byId: M
           </select>
         </label>
       </div>
-      {entries.length ? (
+      {map && <TimelineMap seed={summary.seed} map={map} items={items} selected={sel} who={who || null} onSelect={(key) => choose(key, true)} />}
+      {items.length ? (
         <ol className="rv-timeline">
-          {entries.map((e, i) => (
-            <li key={`${e.t}-${i}`} className={`k-${e.kind}`}>
+          {items.map(({ e, key }) => (
+            <li key={key} id={`tl-${key}`} className={`k-${e.kind}${sel === key ? ' sel' : ''}`}>
               <span className="rv-time num">{clockText(e.t)}</span>
               <span className="rv-dot" aria-hidden />
               <span className="rv-text">
-                {e.text}
+                <span className="rv-line">
+                  <span>
+                    {e.text}
+                    {map && isLocated(e) && <span className="faint small"> · {placeOf(map, e) ?? 'en la arena'}</span>}
+                  </span>
+                  {map && isLocated(e) && (
+                    <button type="button" className="rv-where" aria-pressed={sel === key} onClick={() => choose(key, false)} title="Ver dónde pasó" aria-label={`Ver en el mapa dónde pasó: ${e.text}`}>
+                      <MapPin size={16} aria-hidden />
+                    </button>
+                  )}
+                </span>
                 {e.actors.length > 0 && (
                   <span className="rv-actors">
                     {e.actors.map((id) =>

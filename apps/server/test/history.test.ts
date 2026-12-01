@@ -111,6 +111,9 @@ describe('administración (fase 10)', () => {
     const u = await api(srv.url, '/api/admin/users?q=riv', { cookie: host.cookie });
     expect(u.body.users.map((x: { username: string }) => x.username)).toEqual(['rival']);
     expect(u.body.users[0]).toMatchObject({ matches: 1, wins: 0, role: 'user' });
+    expect(u.body.more).toBe(false);
+    const all = await api(srv.url, '/api/admin/users?offset=1', { cookie: host.cookie });
+    expect(all.body.users).toHaveLength(2);
     const m = await api(srv.url, '/api/admin/matches', { cookie: host.cookie });
     expect(m.body.matches[0]).toMatchObject({ id: matchId, status: 'terminada', participants: 2, winnerName: 'Kael' });
   });
@@ -119,11 +122,11 @@ describe('administración (fase 10)', () => {
     expect((await api(srv.url, `/api/admin/users/${host.id}/role`, { body: { role: 'user' }, cookie: host.cookie })).status).toBe(409);
     expect((await api(srv.url, `/api/admin/users/${guest.id}/role`, { body: { role: 'admin' }, cookie: host.cookie })).status).toBe(200);
     expect((await api(srv.url, `/api/admin/users/${guest.id}/role`, { body: { role: 'user' }, cookie: host.cookie })).status).toBe(200);
-    expect((await api(srv.url, `/api/admin/users/${outsider.id}/disable`, { cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/admin/users/${outsider.id}/disable`, { body: {}, cookie: host.cookie })).status).toBe(200);
     expect((await api(srv.url, '/api/auth/me', { cookie: outsider.cookie })).status).toBe(401);
     const login = await api(srv.url, '/api/auth/login', { body: { username: 'ajena', password: 'contraseña-larga' } });
     expect(login.status).toBe(403);
-    expect((await api(srv.url, `/api/admin/users/${outsider.id}/enable`, { cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/admin/users/${outsider.id}/enable`, { body: {}, cookie: host.cookie })).status).toBe(200);
     expect((await api(srv.url, '/api/auth/login', { body: { username: 'ajena', password: 'contraseña-larga' } })).status).toBe(200);
   });
 
@@ -134,7 +137,7 @@ describe('administración (fase 10)', () => {
     const j = await C.emit<LobbyState>('room:join', { code });
     const roomId = j.ok ? j.data.room.id : '';
     const closed = C.waitEvent('room:closed', 4000);
-    expect((await api(srv.url, `/api/admin/rooms/${roomId}/close`, { cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/admin/rooms/${roomId}/close`, { body: {}, cookie: host.cookie })).status).toBe(200);
     expect((await closed).roomId).toBe(roomId);
     const list = await api(srv.url, '/api/admin/rooms', { cookie: host.cookie });
     expect(list.body.rooms.find((x: { id: string }) => x.id === roomId).status).toBe('closed');

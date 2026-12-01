@@ -301,6 +301,9 @@ export class MatchRuntime {
 
   private text(e: WorldEvent): string | null {
     switch (e.type) {
+      case 'burla':
+        // Va aparte, con su texto para cada uno (`taunted`).
+        return null;
       case 'fase':
         if (e.phase === 'cuenta_atras') return 'Cuenta atrás: todos en el anillo del Obelisco.';
         if (e.phase === 'en_curso') return '¡Que empiecen los Juegos!';
@@ -533,6 +536,33 @@ export class MatchRuntime {
     }
   }
 
+  /**
+   * Gesto de burla: lo ven quienes ven a quien se burla (igual que su figura). De quién se burla solo lo sabe quien
+   * también ve a ese alguien; los demás leen «se burla» sin más, para no delatar dónde está.
+   */
+  private taunted(e: Extract<WorldEvent, { type: 'burla' }>, now: number) {
+    const who = this.name(e.actorId);
+    const views = new Map<string, Set<string>>();
+    for (const [socketId, userId] of this.host.sockets()) {
+      let seen = views.get(userId);
+      if (!seen) views.set(userId, (seen = new Set(computeView(this.world, userId).actors.filter((x) => x.seen).map((x) => x.id))));
+      if (!seen.has(e.actorId)) continue;
+      const me = actorOfUser(this.world, userId)?.id;
+      const target = e.to && seen.has(e.to) ? e.to : null;
+      const text =
+        me === e.actorId
+          ? e.to
+            ? `Te burlas de ${this.name(e.to)}.`
+            : 'Te burlas de todos.'
+          : target
+            ? target === me
+              ? `${who} se burla de ti.`
+              : `${who} se burla de ${this.name(target)}.`
+            : `${who} se burla.`;
+      this.deps.io.emitToSocket(socketId, 'match:event', { kind: 'burla', text, at: now, actorId: e.actorId } satisfies MatchEventDTO);
+    }
+  }
+
   private record(ev: WorldEvent[]) {
     // Los avisos privados (botín, estados…) no forman parte del registro de la partida.
     for (const e of ev) if (e.type !== 'nota') this.pending.push({ tick: this.world.tick, t: this.world.t, type: e.type, payload: { ...e } as Record<string, unknown> });
@@ -544,6 +574,10 @@ export class MatchRuntime {
     for (const e of ev) {
       if (e.type === 'dice') {
         this.say(e, now);
+        continue;
+      }
+      if (e.type === 'burla') {
+        this.taunted(e, now);
         continue;
       }
       const text = this.text(e);

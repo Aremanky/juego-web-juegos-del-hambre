@@ -77,6 +77,7 @@ ln -sfn "$REL" "$APP_LINK"
 install_units "$REL"
 systemctl enable --now ceniza.service ceniza-health.timer ceniza-backup.timer
 systemctl restart ceniza.service
+install_models "$REL"
 
 if wait_healthy; then ok "El juego responde en http://127.0.0.1:${PORT:-3000}"; else
   journalctl -u ceniza -n 50 --no-pager
@@ -106,6 +107,7 @@ cat <<EOF
 
   Configuración:  $ENV_FILE
   Fotos:          $DATA_DIR/uploads
+  Modelos (GPU):  $DATA_DIR/models
   Copias:         $BACKUP_DIR_DEFAULT (cada día a las 04:37)
   Registro:       journalctl -u ceniza -f
 

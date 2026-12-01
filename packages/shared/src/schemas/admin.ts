@@ -23,6 +23,12 @@ export interface AdminUserDTO {
   wins: number;
 }
 
+/** Una página de la lista de usuarios: 50 por página, `more` si hay más. */
+export interface AdminUsersPageDTO {
+  users: AdminUserDTO[];
+  more: boolean;
+}
+
 export interface AdminRoomDTO {
   id: string;
   code: string;

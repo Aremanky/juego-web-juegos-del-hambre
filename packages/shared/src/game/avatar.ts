@@ -1,5 +1,5 @@
 import { Rng } from '../util/rng.js';
-import type { BeardStyle, BrowStyle, EarStyle, EyeShape, FaceShape, GlassesStyle, HatStyle, JewelStyle, MarkKind, MoustacheStyle, MouthStyle, NoseStyle } from './appearance.js';
+import type { BeardStyle, BrowStyle, EarStyle, EyeShape, FaceShape, Fringe, GlassesStyle, HairPart, HatStyle, JewelStyle, MarkKind, MoustacheStyle, MouthStyle, NoseStyle, OutfitStyle, Streaks } from './appearance.js';
 
 /**
  * Retratos procedurales para bots y participantes sin foto: camafeos de perfil.
@@ -93,8 +93,26 @@ function headPath(p: Face): string {
   ].join(' ');
 }
 
+/** Coleta con otro largo (0.9.1): lo que cuelga por debajo de la nuca se estira o se encoge. */
+function tail(k: number): string {
+  const y = (v: number) => f(40 + (v - 40) * k);
+  return `M 39 28 C 25 28, 16 42, 18 ${y(60)} C 19 ${y(70)}, 22.5 ${y(77)}, 20.5 ${y(86)} C 29 ${y(80)}, 31.5 ${y(68)}, 32.5 ${y(57)} C 33.5 ${y(47)}, 37 39, 43 34 Z`;
+}
+
+/** Flequillo de perfil (0.9.1): cae sobre la frente, más o menos. */
+const FRINGE_PATH: Record<Exclude<Fringe, 'ninguno'>, string> = {
+  recto: 'M 64 22 C 74 21, 83 25.5, 87.6 33 L 88.8 43.6 C 84.2 42.6, 79 42, 74 41.4 C 71.6 35.4, 68.4 28, 64 22 Z',
+  lado: 'M 61 20 C 74 18.6, 85.4 25, 89.8 36 C 90.4 40.4, 89.4 44.4, 87.8 47 C 84.8 43.4, 80 39.6, 74.4 37.6 C 70.8 32, 66.2 25.8, 61 20 Z',
+  largo: 'M 61 20 C 75 18.6, 86.4 26, 90.4 38 C 91 45, 89.4 52, 86.2 56.6 C 84.2 50.6, 80 45.4, 74 41.6 C 70 34.6, 66 27, 61 20 Z',
+};
+/** Raya de perfil (0.9.1): en medio, por arriba; a un lado, más abajo. */
+const PART_PATH: Record<Exclude<HairPart, 'ninguna'>, string> = {
+  centro: 'M 43 19 C 53 14, 67 13.4, 78.6 18.8',
+  lado: 'M 45.6 25 C 55.6 19.6, 68 19.4, 80.4 24.8',
+};
+
 /** Peinados: [relleno, mechones, ¿oreja visible?]. Se dibujan sobre cabeza y ropa. */
-function hairShape(style: HairStyle, r: Rng): { fill: string; strands: string; ear: boolean; hood?: string } {
+function hairShape(style: HairStyle, r: Rng, len = 0.5): { fill: string; strands: string; ear: boolean; hood?: string } {
   // Contorno base del pelo corto, compartido por varios peinados.
   const cap =
     'M 84.5 33 C 82 21, 68 14, 55 15 C 41 16, 30 27, 30 44 C 30 57, 34 67, 41 76 L 47.5 75 ' +
@@ -125,7 +143,9 @@ function hairShape(style: HairStyle, r: Rng): { fill: string; strands: string; e
       };
     }
     case 'trenza': {
-      const links = [0, 1, 2, 3, 4]
+      // 0.9.1: el largo cambia los eslabones de la trenza (cinco con el largo de siempre).
+      const n = Math.max(2, Math.round(2 + 6 * len));
+      const links = Array.from({ length: n }, (_, i) => i)
         .map((i) => {
           const cx = 42 - i * 2.3;
           const cy = 81 + i * 9.2;
@@ -134,7 +154,7 @@ function hairShape(style: HairStyle, r: Rng): { fill: string; strands: string; e
         .join(' ');
       return {
         fill: `${cap} ${links}`,
-        strands: `${capStrands} M 38 84 L 46 80 M 36 93 L 44 89 M 33.5 102 L 41.5 98 M 31 111 L 39 107`,
+        strands: n === 5 ? `${capStrands} M 38 84 L 46 80 M 36 93 L 44 89 M 33.5 102 L 41.5 98 M 31 111 L 39 107` : `${capStrands} ${Array.from({ length: n - 1 }, (_, i) => `M ${f(38 - i * 2.35)} ${f(84 + i * 9)} L ${f(46 - i * 2.35)} ${f(80 + i * 9)}`).join(' ')}`,
         ear: true,
       };
     }
@@ -190,7 +210,7 @@ function hairShape(style: HairStyle, r: Rng): { fill: string; strands: string; e
         fill:
           'M 84.5 33 C 82 22, 69 15.5, 56 16 C 43 16.5, 32 26, 31.5 42 C 31 56, 35 66, 41.5 75 L 47.5 74.5 ' +
           'C 47.5 68, 50.5 62, 55 58 C 57.5 54.5, 62 51.5, 66.5 52 L 68.5 58.5 L 71.5 57.5 C 71.5 48, 76 38.5, 84.5 33 Z ' +
-          'M 39 28 C 25 28, 16 42, 18 60 C 19 70, 22.5 77, 20.5 86 C 29 80, 31.5 68, 32.5 57 C 33.5 47, 37 39, 43 34 Z',
+          (len === 0.5 ? 'M 39 28 C 25 28, 16 42, 18 60 C 19 70, 22.5 77, 20.5 86 C 29 80, 31.5 68, 32.5 57 C 33.5 47, 37 39, 43 34 Z' : tail(0.55 + 0.9 * len)),
         strands: 'M 80 30 C 66 22, 50 24, 38 34 M 33 34 C 25 40, 22 52, 23 64 M 37 37 C 31 46, 29 58, 28 72',
         ear: true,
       };
@@ -222,6 +242,16 @@ export interface CameoLook {
   hat?: HatStyle;
   glasses?: GlassesStyle;
   jewel?: JewelStyle;
+  // 0.9.1: peinado paramétrico y cortes de ropa.
+  hairLen?: number;
+  hairVol?: number;
+  hairPart?: HairPart;
+  fringe?: Fringe;
+  streaks?: Streaks;
+  streakColor?: string;
+  outfitStyle?: OutfitStyle;
+  /** Piezas generadas, con su imagen ya en `data:` (el camafeo es un SVG suelto: no puede cargar nada de fuera). */
+  decals?: { slot: 'marca' | 'emblema'; x: number; y: number; s?: number; href: string }[];
 }
 
 const NOSE_OF: Record<NoseStyle, Face['nose']> = { recta: 0, aguilena: 1, chata: 2, ancha: 3 };
@@ -340,7 +370,16 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
   const CLOTH = [look?.outfit ? mix('#ddd0b9', look.outfit, 0.55) : '#ddd0b9', look?.outfit ? mix('#bfae91', look.outfit, 0.62) : '#bfae91'] as const;
   const extra = r.pick(['ninguno', 'ninguno', 'pendiente', 'cicatriz'] as const);
   const tilt = f(r.int(-40, 25) / 10);
-  const hair = hairShape(style, r);
+  const hair = hairShape(style, r, look?.hairLen ?? 0.5);
+  // 0.9.1: largo de la melena (se corta o cuelga más), volumen, flequillo, raya y mechas. Sin tocarlos, nada cambia.
+  const len = look?.hairLen ?? 0.5;
+  const longCut = style === 'melena' && len < 0.5 ? f(108 - 88 * (0.5 - len)) : null;
+  const longMore = style === 'melena' && len > 0.5 ? f(96 + 64 * (len - 0.5)) : null;
+  const vol = look?.hairVol ?? 0.5;
+  const volT = vol !== 0.5 && style !== 'rapado' ? ` transform="translate(57 46) scale(${f(1 + (vol - 0.5) * 0.14)}) translate(-57 -46)"` : '';
+  const streak = look?.streaks && look.streaks !== 'ninguna' ? mix(tones[0], look.streakColor ?? '#e2c27a', 0.7) : null;
+  const tips = streak && look?.streaks === 'puntas';
+  const hairFill = hair.hood ? 'k' : tips ? 'hp' : 'h';
   const head = headPath(face);
 
   const ground = mix(accent, SOOT, 0.5);
@@ -353,6 +392,8 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
       // Luz de arriba a la derecha: el relieve se oscurece hacia abajo a la izquierda.
       `<linearGradient id="s" x1="1" y1="0" x2="0" y2="1"><stop offset=".15" stop-color="${SKIN[0]}"/><stop offset="1" stop-color="${SKIN[1]}"/></linearGradient>` +
       `<linearGradient id="h" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${hairA}"/><stop offset="1" stop-color="${hairB}"/></linearGradient>` +
+      (tips ? `<linearGradient id="hp" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="${hairA}"/><stop offset=".72" stop-color="${hairB}"/><stop offset="1" stop-color="${streak}"/></linearGradient>` : '') +
+      (longCut ? `<clipPath id="hl"><rect x="-20" y="-20" width="160" height="${f(Number(longCut) + 20)}"/></clipPath>` : '') +
       `<linearGradient id="w" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${CLOTH[0]}"/><stop offset="1" stop-color="${CLOTH[1]}"/></linearGradient>` +
       `<linearGradient id="k" x1="1" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${mix(CLOTH[1], '#000000', 0.12)}"/><stop offset="1" stop-color="${mix(CLOTH[1], '#000000', 0.32)}"/></linearGradient>` +
       '</defs>',
@@ -363,7 +404,10 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
 
   const bust = 'M -6 156 C 0 122, 14 104, 38 99 C 52 96, 70 97, 84 102 C 102 108, 116 124, 122 156 Z';
   const cloth = 'M -6 156 C 0 124, 14 108, 31 103 C 44 109, 60 113, 79 108.5 C 95 105.5, 112 118, 122 156 Z';
-  const figure = `<path d="${bust}" fill="url(#s)"/><path d="${head}" fill="url(#s)"/><path d="${cloth}" fill="url(#w)"/><path d="${hair.fill}" fill="url(#${hair.hood ? 'k' : 'h'})" stroke="${mix(hair.hood ? CLOTH[1] : hairB, '#000000', 0.3)}" stroke-width=".9" stroke-linejoin="round"/>` +
+  const hairStroke = mix(hair.hood ? CLOTH[1] : hairB, '#000000', 0.3);
+  const extraLen = longMore ? `<path d="M 26.5 92 C 27 ${longMore}, 30 ${f(Number(longMore) + 6)}, 38 ${f(Number(longMore) + 5)} C 46 ${f(Number(longMore) + 4)}, 51 ${longMore}, 51 92 Z" fill="url(#${hairFill})" stroke="${hairStroke}" stroke-width=".9"/>` : '';
+  const hairPath = `<path d="${hair.fill}" fill="url(#${hairFill})" stroke="${hairStroke}" stroke-width=".9" stroke-linejoin="round"${longCut ? ' clip-path="url(#hl)"' : ''}/>`;
+  const figure = `<path d="${bust}" fill="url(#s)"/><path d="${head}" fill="url(#s)"/><path d="${cloth}" fill="url(#w)"/>${outfitCut(look?.outfitStyle, CLOTH, look?.trim ? mix(CLOTH[0], look.trim, 0.6) : CLOTH[1])}${volT ? `<g${volT}>${extraLen}${hairPath}</g>` : extraLen + hairPath}` +
     (hair.hood ? `<path d="${hair.hood}" fill="none" stroke="${CLOTH[0]}" stroke-width="2.6" stroke-linecap="round" opacity=".9"/>` : '');
 
   // La figura se talla a escala 0,84 con el centro en (60, 68): deja aire delante del perfil.
@@ -388,7 +432,13 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
     const ear = k === 1 ? '' : ` transform="translate(63.4 61.5) scale(${k}) translate(-63.4 -61.5)"`;
     p.push(`<g${ear}><path d="M 61.5 54.5 C 66 53.5, 68.5 57.5, 67.4 61.6 C 66.6 64.6, 64.8 66.4, 62.6 68.4 C 61.4 69.4, 60 69.4, 59.4 68.2 C 59 64, 59.2 58, 61.5 54.5 Z" fill="${SKIN[1]}" opacity=".55"/><path d="M 61.5 54.5 C 66 53.5, 68.5 57.5, 67.4 61.6 C 66.6 64.6, 64.8 66.4, 62.6 68.4 C 61.4 69.4, 60 69.4, 59.4 68.2 M 63 58.2 C 65.2 58.4, 65.6 61.2, 63.9 62.8" fill="none" stroke="${LINE}" stroke-width="1.35" stroke-linecap="round"/></g>`);
   }
-  if (hair.strands) p.push(`<path d="${hair.strands}" fill="none" stroke="${hair.hood ? mix(CLOTH[1], '#000000', 0.4) : hairB}" stroke-width="1.3" stroke-linecap="round" opacity=".9"/>`);
+  if (hair.strands) p.push(`<path d="${hair.strands}" fill="none" stroke="${hair.hood ? mix(CLOTH[1], '#000000', 0.4) : hairB}" stroke-width="1.3" stroke-linecap="round" opacity=".9"${volT}${longCut ? ' clip-path="url(#hl)"' : ''}/>`);
+  if (!hair.hood && style !== 'rapado') {
+    if (streak && look?.streaks === 'mechones' && hair.strands) p.push(`<g${volT}><path d="${hair.strands}" transform="translate(1.4 1.1)" fill="none" stroke="${streak}" stroke-width="2.3" stroke-linecap="round" opacity=".9"/></g>`);
+    if (look?.hairPart && look.hairPart !== 'ninguna') p.push(`<path d="${PART_PATH[look.hairPart]}" fill="none" stroke="${mix(hairB, '#000000', 0.35)}" stroke-width="1.5" stroke-linecap="round"${volT}/>`);
+    if (look?.fringe && look.fringe !== 'ninguno' && style !== 'cresta') p.push(`<path d="${FRINGE_PATH[look.fringe]}" fill="url(#${tips ? 'h' : hairFill})" stroke="${hairStroke}" stroke-width=".9" stroke-linejoin="round"/><path d="M 70 28 C 75 31, 79 35, 81 40 M 76 27 C 81 30, 85 34, 86.6 39" fill="none" stroke="${hairB}" stroke-width="1.1" stroke-linecap="round" opacity=".8"/>`);
+    if (streak && look?.streaks === 'frontal') p.push(`<path d="M 78.6 27 C 83.6 31, 86.8 36, 87.4 44.6" fill="none" stroke="${streak}" stroke-width="3.6" stroke-linecap="round"/>`);
+  }
   // Barba y bigote, del color del pelo.
   const beard = look?.beard && look.beard !== 'ninguna' ? look.beard : null;
   if (beard) p.push(`<path d="${BEARD_PATH[beard]}" fill="url(#h)" opacity="${beard === 'sombra' ? 0.34 : 0.95}" stroke="${beard === 'sombra' ? 'none' : mix(hairB, '#000000', 0.3)}" stroke-width=".8"/>`);
@@ -402,6 +452,15 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
   const brow = look?.brows ?? (face.strongBrow ? 'pobladas' : 'rectas');
   p.push(`<path d="${look?.brows ? BROW_PATH[brow] : 'M 76.6 50.9 C 79.6 49.3, 83.6 48.9, 86.9 49.9'}" fill="none" stroke="${hairB}" stroke-width="${brow === 'pobladas' ? (look?.brows ? 2.8 : 2.2) : brow === 'finas' ? 1.1 : 1.6}" stroke-linecap="round"/>`);
   for (const m of look?.marks ?? []) p.push(cameoMark(m));
+  // 0.9.1: piezas generadas. Las marcas, en la mejilla que se ve (como las marcas del catálogo); los emblemas, en el
+  // pecho del busto.
+  for (const d of look?.decals ?? []) {
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.href)) continue;
+    const size = (d.slot === 'marca' ? 13 : 20) * (d.s ?? 1);
+    const x = d.slot === 'marca' ? 72 + ((d.x + 10) / 20) * 14 : 58 + d.x * 1.6;
+    const y = d.slot === 'marca' ? 52 + ((d.y + 10) / 20) * 24 : 120 + d.y * 1.2;
+    p.push(`<image href="${d.href}" x="${f(x - size / 2)}" y="${f(y - size / 2)}" width="${f(size)}" height="${f(size)}" preserveAspectRatio="xMidYMid meet"/>`);
+  }
   if (look?.glasses && look.glasses !== 'ninguna') p.push(cameoGlasses(look.glasses, mix(LINE, '#000000', 0.45)));
   const hat = look?.hat && look.hat !== 'ninguno' && !hair.hood ? HATS[look.hat] : undefined;
   if (hat) {
@@ -432,6 +491,24 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
   if (extra === 'cicatriz' && !look?.marks?.length) p.push(`<path d="M 74.5 61.5 L 79.5 70.5" stroke="${LINE}" stroke-width="1.1" stroke-linecap="round" opacity=".8"/>`);
   p.push('</g></g>');
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">${p.join('')}</svg>`;
+}
+
+/** Detalle de los cortes de ropa nuevos de la 0.9.1 sobre el busto (los de antes no cambian el camafeo). */
+function outfitCut(style: OutfitStyle | undefined, cloth: readonly [string, string], trim: string): string {
+  switch (style) {
+    case 'abrigo':
+      return `<path d="M 30 103.5 C 36 96, 46 94, 54 97.5 L 58.6 111 C 50 107.6, 40 108, 31.4 112.6 Z M 79 108.5 C 86 103, 95 102, 101 106.6 L 98 117 C 92 113.6, 85.4 113, 80 115 Z" fill="${trim}" stroke="${LINE}" stroke-width="1"/><path d="M 60 114 L 61 128" stroke="${LINE}" stroke-width="1.2"/>`;
+    case 'chaleco':
+      return `<path d="M 50 110.6 L 61 128 L 72 111.4 C 65 113.2, 57 113, 50 110.6 Z" fill="${mix(cloth[0], '#f3ebdd', 0.7)}" stroke="${LINE}" stroke-width="1"/><circle cx="64.6" cy="121" r="1.3" fill="${LINE}"/>`;
+    case 'poncho':
+      return `<path d="M 4 136 C 30 118, 70 112, 118 122" fill="none" stroke="${trim}" stroke-width="5"/><path d="M 10 146 C 34 130, 72 124, 120 134" fill="none" stroke="${trim}" stroke-width="2.4"/>`;
+    case 'cruzada':
+      return `<path d="M 40 106 L 84 128" fill="none" stroke="${LINE}" stroke-width="1.3"/><g fill="${mix(cloth[0], '#c9a24b', 0.7)}" stroke="${LINE}" stroke-width=".7"><circle cx="70" cy="114" r="1.8"/><circle cx="76" cy="122" r="1.8"/><circle cx="84" cy="112" r="1.8"/><circle cx="90" cy="120" r="1.8"/></g>`;
+    case 'harapos':
+      return `<rect x="70" y="116" width="11" height="9" fill="${mix(cloth[1], '#000000', 0.18)}" stroke="${LINE}" stroke-width=".9" stroke-dasharray="1.6 1.2"/><path d="M 31 103 L 35 109 L 38 104 L 42 110 M 92 107 L 95 112 L 99 107" fill="none" stroke="${LINE}" stroke-width="1"/>`;
+    default:
+      return '';
+  }
 }
 
 export function avatarDataUri(seed: string, accent?: string, look?: CameoLook | null): string {

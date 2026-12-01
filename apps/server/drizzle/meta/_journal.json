@@ -22,6 +22,13 @@
       "when": 1796039936330,
       "tag": "0002_fase10",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796112000000,
+      "tag": "0003_piezas",
+      "breakpoints": true
     }
   ]
 }

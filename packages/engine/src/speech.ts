@@ -12,7 +12,7 @@
  * - Hay una separación entre dos frases cualesquiera de la partida y un enfriamiento por bot según su
  *   sociabilidad, para que no saturen el registro ni tapen el mapa.
  */
-import { PERSONALITIES, fillPhrase, hashString, pickPhrase, type PersonalityWeights, type SpeechSituation } from '@ceniza/shared';
+import { PERSONALITIES, fillPhrase, hashString, pickPhrase, type PersonalityKey, type PersonalityWeights, type SpeechSituation } from '@ceniza/shared';
 import { actorById, computeView, type ActorState, type World, type WorldEvent } from './world.js';
 
 /** Mínimo entre dos frases de la partida (ms de juego). */
@@ -116,9 +116,30 @@ export function want(w: World, a: ActorState, s: SpeechSituation, to: string | n
   talk.pending = { s, to, until: w.t + TTL[s], prio: PRIO[s] };
 }
 
+/**
+ * Frases escritas por el modelo de lenguaje del anfitrión (0.9.1), ya comprobadas por el servidor: por carácter y
+ * situación. Van aparte del mundo (no se guardan en la instantánea) y el servidor las va añadiendo durante la sala.
+ */
+export type LinePool = Partial<Record<PersonalityKey, Partial<Record<SpeechSituation, string[]>>>>;
+const pools = new WeakMap<World, LinePool>();
+export function setLinePool(w: World, pool: LinePool | null): void {
+  if (pool) pools.set(w, pool);
+  else pools.delete(w);
+}
+/** Cuántas veces sale una del modelo cuando las hay (el resto, las plantillas: no se pierde su voz). */
+export const POOL_SHARE = 0.6;
+
+function pooled(w: World, a: ActorState, talk: TalkState, s: SpeechSituation): { id: string; template: string } | null {
+  const list = pools.get(w)?.[a.bot!.personality]?.[s];
+  if (!list?.length || roll(w, a, `modelo:${s}`) >= POOL_SHARE) return null;
+  const fresh = list.map((t, i) => ({ id: `modelo.${s}.${i}`, template: t })).filter((x) => !talk.recent.includes(x.id));
+  if (!fresh.length) return null;
+  return fresh[Math.floor(roll(w, a, `modelofrase:${s}`) * fresh.length)];
+}
+
 /** Dice la frase (sin comprobar esperas): la usan `trySpeak` y la victoria. */
 function say(w: World, a: ActorState, talk: TalkState, s: SpeechSituation, target: ActorState | null): WorldEvent {
-  const { id, template } = pickPhrase(s, a.bot!.personality, roll(w, a, `frase:${s}`), talk.recent);
+  const { id, template } = pooled(w, a, talk, s) ?? pickPhrase(s, a.bot!.personality, roll(w, a, `frase:${s}`), talk.recent);
   talk.pending = null;
   talk.saidAt = w.t;
   talk.recent = [id, ...talk.recent].slice(0, 4);

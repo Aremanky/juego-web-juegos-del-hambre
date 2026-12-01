@@ -5,7 +5,7 @@
  * bien (los ojos, las gafas, la forma de la cara) se deja al jugador. Los modelos de la GPU (puntos de la
  * cara y segmentación) quedan para cuando se instalen en `/models`.
  */
-import { HAIR_COLORS, SKIN_TONES, type Look } from '@ceniza/shared';
+import { HAIR_COLORS, SKIN_TONES, skinOf, type Look } from '@ceniza/shared';
 
 export interface PixelImage {
   width: number;
@@ -59,6 +59,22 @@ export function colorDistance(a: RGB, b: RGB): number {
 
 const luma = (c: RGB) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 
+const hexRgb = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+
+/** Tono continuo de piel (0.9.1) más parecido a un color: el de la escala entera, no solo los ocho del muestrario. */
+export function nearestSkinTone(c: RGB): number {
+  let best = 0;
+  let bestD = Infinity;
+  for (let i = 0; i <= 100; i++) {
+    const d = colorDistance(c, hexRgb(skinOf(i / 100)[0]));
+    if (d < bestD) {
+      bestD = d;
+      best = i / 100;
+    }
+  }
+  return best;
+}
+
 function nearest(c: RGB, palette: readonly (readonly [string, string])[]): number {
   let best = 0;
   let d = Infinity;
@@ -81,7 +97,7 @@ export function lookFromPixels(img: PixelImage): PhotoLook {
   const back2 = median(img, 0.88, 0, 1, 0.12);
   const skin = median(img, 0.4, 0.45, 0.6, 0.62);
   const top = median(img, 0.35, 0.06, 0.65, 0.2);
-  const look: Look = { skin: nearest(skin, SKIN_TONES) };
+  const look: Look = { skin: nearest(skin, SKIN_TONES), skinTone: nearestSkinTone(skin) };
   notes.push('Tono de piel');
 
   const isBack = (c: RGB) => colorDistance(c, back) < SAME || colorDistance(c, back2) < SAME;

@@ -21,6 +21,7 @@ import { personalityOf } from './ai.js';
 import { advantage, chooseAction, createFighter, resolveRound, startCombat, type Combat, type CombatAction, type CombatEvent, type Fighter, type PolicyOptions, type Support } from './combat.js';
 import { inBounds, tileAt, type Cell } from './map.js';
 import { want } from './speech.js';
+import { afterFightTaunt } from './gesture.js';
 import { allianceOf, areAllies, breakPact, changeRep, leaveAlliance, logRelation, pactBetween } from './social.js';
 import { armorOf, cellOf, effectiveSpeed, interrupt, maxHpOf, medkitsOf, noteFor, spendAmmo, spendMedkit, statsOf, inflictStatus, weaponOf } from './survival.js';
 import { arenaMap, throwSmoke } from './arena.js';
@@ -166,7 +167,7 @@ function betray(w: World, att: ActorState, victim: ActorState, ev: WorldEvent[])
   w.betrayals.push({ by: att.id, victim: victim.id, t: w.t, ms: since === undefined ? 0 : w.t - since });
   victim.venganza = att.id;
   logRelation(w, 'traicion', att.id, victim.id, { pub: true });
-  ev.push({ type: 'traicion', by: att.id, victim: victim.id });
+  ev.push({ type: 'traicion', by: att.id, victim: victim.id, ...cellOf(w, att) });
   gainFavor(w, att, 'traicion', ev);
   onObjective(w, att, 'traidor', ev);
   if (att.kind === 'bot') want(w, att, 'traicion', victim.id, 1);
@@ -646,6 +647,7 @@ function endEncounter(w: World, e: Encounter, ev: WorldEvent[], result: 'cae' | 
   const a = winnerId ?? e.sides[0][0] ?? loserId ?? '';
   const b = loserId ?? e.sides[1][0] ?? winnerId ?? '';
   ev.push({ type: 'fincombate', enc: e.id, a, b, result, winnerId, loserId, x: e.x, y: e.y });
+  ev.push(...afterFightTaunt(w, winnerId, loserId, result));
 }
 
 /**

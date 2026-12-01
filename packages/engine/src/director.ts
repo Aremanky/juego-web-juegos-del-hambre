@@ -223,7 +223,7 @@ function zoneStep(w: World, ev: WorldEvent[]): void {
     }
     if (w.t >= s.closeAt && w.zoneNotice < k * 2 + 2) {
       w.zoneNotice = k * 2 + 2;
-      ev.push({ type: 'zona', phase: 'cierre', stage: k + 1, stages: z.stages, at: s.doneAt });
+      ev.push({ type: 'zona', phase: 'cierre', stage: k + 1, stages: z.stages, at: s.doneAt, x: s.to.x, y: s.to.y, r: s.to.r });
     }
   }
   if (z.damage <= 0) return;

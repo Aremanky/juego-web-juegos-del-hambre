@@ -1,6 +1,6 @@
 # PROJECT_STATUS — Los Juegos de la Ceniza
 
-**Versión:** 0.9.0 · **Última actualización:** 30/11/2026 (sesión 7: fase 10) · **Avance global: ~94 %**
+**Versión:** 0.9.1 · **Última actualización:** 01/12/2026 (sesión 8: cierre de las fases 6 y 10) · **Avance global: ~96 %**
 
 El proyecto es ejecutable: se puede registrar, guardar fotos y personajes, crear salas, invitar por código o
 enlace, preparar la partida con amigos y bots y **jugarla en tiempo real**.
@@ -123,6 +123,22 @@ Desde la 0.9.0 (fase 10):
   barba.
 - **Bots:** ya no se quedan tirando y recogiendo lo mismo una y otra vez (lo destapó contar lo encontrado).
 
+Desde la 0.9.1 (cierre de las fases 6 y 10):
+- **La GPU del navegador:** los modelos se bajan a la VM al instalar (`npm run models`, unos 3,4 GB) y se sirven en
+  `/models/`. Con ellos, **«Crear desde una foto» lee la cara con un modelo** (puntos de la cara dibujados sobre la
+  foto, forma, ojos, cejas, nariz, boca, orejas, pelo, barba, gafas, gorro y joyas), el **retrato pintado** se
+  guarda como una foto más y se **generan piezas nuevas** (marca de la cara o emblema del pecho) con SD-Turbo desde
+  una descripción, controladas y guardadas en el servidor.
+- **Los bots hablan con frases nuevas** si alguien de la sala presta su GPU: un modelo de lenguaje pequeño escribe
+  frases según su carácter y la situación, sin saber nada de la partida, y el servidor las comprueba. La red de
+  decisión Experto no se lleva al anfitrión: se ha decidido así (GDD §13).
+- **Gesto de burla** en la partida (6 gestos): lo ven quienes te ven y no cambia nada; los bots provocadores se
+  burlan a veces de quien huye o cae.
+- **Editor:** pelo con largo y volumen continuos, raya, flequillo y mechas; piel, complexión, hombros, piernas y
+  estatura con deslizadores continuos; 11 cortes de ropa.
+- **Resultados:** la cronología en el mapa de la partida (dónde pasó cada cosa).
+- **Administración:** «Ver más» en la lista de usuarios, de 50 en 50.
+
 Código: [github.com/Aremanky/juego-web-juegos-del-hambre](https://github.com/Aremanky/juego-web-juegos-del-hambre).
 
 ## Avance por fase
@@ -134,11 +150,11 @@ Código: [github.com/Aremanky/juego-web-juegos-del-hambre](https://github.com/Ar
 | 3 | Usuarios, salas, lobby, personajes, fotos persistentes | 11 % | **100 %** | ██████████ |
 | 4 | Motor multijugador y sincronización de partida | 11 % | **100 %** | ██████████ |
 | 5 | Estadísticas, habilidades y reparto de puntos | 6 % | **100 %** | ██████████ |
-| 6 | Bots autónomos (IA en el servidor y en la GPU del anfitrión) | 11 % | **95 %** | █████████▌ |
+| 6 | Bots autónomos (IA en el servidor y en la GPU del anfitrión) | 11 % | **98 %** | █████████▊ |
 | 7 | Mapa ilustrado, personajes animados, movimiento y exploración | 14 % | **100 %** | ██████████ |
 | 8 | Recursos, combates, alianzas y traiciones | 11 % | **100 %** | ██████████ |
 | 9 | Eventos dinámicos y progresión | 6 % | **100 %** | ██████████ |
-| 10 | Interfaz completa, personalización amplia y personaje desde foto | 13 % | **85 %** | ████████▌░ |
+| 10 | Interfaz completa, personalización amplia y personaje desde foto | 13 % | **95 %** | █████████▌ |
 | 11 | Pruebas completas, optimización y errores | 4 % | 60 % | ██████░░░░ |
 | 12 | Despliegue definitivo en Proxmox | 3 % | 60 % | ██████░░░░ |
 
@@ -146,7 +162,7 @@ Los pesos se recalcularon en esta sesión al ampliar el alcance de las fases 7 y
 personalización amplia, personaje desde foto y GPU del anfitrión).
 
 Notas de reparto:
-- **F6 (95 %)**: hecho todo lo de la fase:
+- **F6 (98 %)**: hecho todo lo de la fase:
   - utility AI con personalidad, dificultad y estilo de juego;
   - percepción igual a la de un humano, memoria que se olvida y estimaciones sin builds secretas;
   - estimación de combates con el motor real, sin tirón al empezar;
@@ -156,8 +172,10 @@ Notas de reparto:
   - desde la 0.7, comer, beber, buscar, fabricar, equiparse, curarse, atacar, aliarse y traicionar, con
     las frases de todas las situaciones.
 
-  Repartir los bots entre las GPU de los clientes se ha descartado con medidas; los modelos en la GPU del
-  anfitrión (chat con lenguaje, red para Experto) siguen siendo opcionales y son lo único que falta.
+  Repartir los bots entre las GPU de los clientes se ha descartado con medidas. En la 0.9.1, el modelo de lenguaje
+  en la GPU del anfitrión (frases nuevas, comprobadas en el servidor). La red de decisión Experto en el anfitrión se
+  ha descartado por juego limpio y reproducibilidad (GDD §13). Falta comprobar el modelo de verdad en un navegador
+  con WebGPU (aquí, con uno falso de la misma API).
 - **F8 (100 %)**: supervivencia con todos los estados, botín, inventario, las 20 recetas, fuego, trampas,
   refugio y objetos especiales, combates de más de dos con duelos simultáneos, alianzas, pactos, trueques,
   información, robo, reputación, traiciones, historial de relaciones de la partida y chat de alianza y de
@@ -166,11 +184,12 @@ Notas de reparto:
 - **F9 (100 %)**: etapas, zona segura con derrumbe final, Director con presupuesto por intensidad, calma y
   respiro, los 32 eventos del GDD con sus reglas contra la injusticia, objetivos secretos, favor, mecenas y
   mercado negro, victoria de distrito, opciones de sala y bots que lo tienen todo en cuenta.
-- **F10 (85 %)**: resultados con momentos y cronología, historial con relaciones entre partidas, logros con
-  piezas, administración, editor ampliado (cara, vello, marcas, complementos y poses) y personaje desde una
-  foto sin GPU. Falta lo que necesita modelos en la GPU del navegador (piezas generadas y retrato estilizado), el
-  gesto de burla y lo más fino del editor (peinados paramétricos, mechas, deslizadores continuos y más cortes de
-  ropa).
+- **F10 (95 %)**: resultados con momentos, cronología y su mapa, historial con relaciones entre partidas, logros
+  con piezas, administración con «Ver más», editor ampliado (cara, vello, marcas, complementos, poses, gesto de
+  burla, pelo paramétrico con mechas, deslizadores continuos y 11 cortes de ropa) y personaje desde una foto con y
+  sin GPU (puntos de la cara, rasgos, retrato pintado y piezas generadas). Falta comprobar los modelos de verdad en
+  un navegador con WebGPU, generar gafas y accesorios singulares (ahora, marcas y emblemas) y encargar la
+  generación al anfitrión de una sala cuando el propio equipo no puede.
 - **F7 (100 %)**: generador completo, regiones y exploración, día y noche con efecto en la visión, mapa
   ilustrado (rehecho en la 0.6.1), holograma, personajes animados en ocho rumbos con trepar y caer, tarjeta
   del participante, ruta y tiempo antes de moverse, «visto por última vez» y el dibujo abaratado con medidas
@@ -179,6 +198,28 @@ Notas de reparto:
   capas son de la 9.
 
 ## Funcionalidades completadas (probadas)
+
+**Fases 6 y 10 (0.9.1)**
+- Modelos de la GPU: catálogo con versión fija, tamaño, sha256 y licencia de cada archivo
+  (`packages/shared/src/gpu/models.ts`); `npm run models` los baja con comprobación y reanuda lo que falte; el
+  servidor los sirve en `/models/` solo con sesión y con caché larga.
+- En el navegador: capacidad del equipo (WebGPU, f16, búfer, memoria) y modo por trabajo; worker con el modelo de
+  partes de la cara, AnimeGANv2 y SD-Turbo (planificador y paso único comprobados con números de referencia),
+  puntos y rasgos de la cara desde la segmentación y control de las piezas (recorte, paleta, cobertura, bordes).
+- Piezas generadas: tabla `generated_pieces` (migración 0003), PNG comprobado con sharp (tamaño de la ranura y
+  transparencia), hasta 24 por usuario, solo su dueño las pone o las borra; los bots no las llevan.
+- Frases de los bots en la GPU del anfitrión: `ComputeBroker` por sala (cola, plazos, reintentos y abandono tras 3
+  fallos), comprobación de cada frase en el servidor y repertorio en el motor sin tocar el azar de la partida.
+- Gesto de burla como acción del motor (`burla`), con espera, sin delatar al escondido, avisos solo para quien lo ve
+  y burla de los bots tras un combate con su propia tirada.
+- Editor: Look con valores continuos compatible con el anterior (la figura y el camafeo por defecto, idénticos
+  píxel a píxel), pelo paramétrico, mechas y 11 cortes en el mapa y en el camafeo.
+- Cronología con sitio de cada entrada y tamaño del mapa en el resumen; mapa de resultados con marcas.
+- Administración: lista de usuarios paginada (`more`) con «Ver más».
+- La CI de la 0.9.0 en `main` falló en 3 pruebas de administración (y por eso no llegó a la build ni a la E2E):
+  las partidas y victorias de cada usuario salían a 0 (Drizzle escribe sin tabla las columnas de una consulta de una
+  sola tabla, y en la subconsulta `id` era el de `matches`; comprobado y corregido en PostgreSQL 16), y la prueba
+  llamaba con GET a rutas POST. Corregido en la 0.9.1.
 
 **Fase 10 (0.9.0)**
 - Estadísticas en el motor (daño, combates, encontrado, fabricado, alianzas, distancia, huidas y fidelidad) y
@@ -301,10 +342,10 @@ Notas de reparto:
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| Unitarias (`packages/shared`) | **41/41 ✔** (0.9.0) | 0.9.0: los 12 logros y sus umbrales (también con victoria de distrito), piezas bloqueadas y bots sin ellas, Look v2 con sus límites, relaciones entre partidas. Antes: reglas de personaje, efectos según la situación, desglose idéntico al motor; apariencia elegida y camafeo; catálogo de frases y su reparto |
-| Motor (`packages/engine`) | **122/122 ✔** (0.9.0) | 0.9.0: daño de cada golpe y combates de un duelo, encontrar, fabricar y la distancia andada, la traición con lo que duraba la alianza y la fidelidad, una partida entera de bots resumida (puestos, tiempos, cronología ordenada, primera sangre y bajas que cuadran con el registro) y una partida de la 0.8 que se resume sin estadísticas ni momentos inventados. 0.8.1: fuego, cocina y lluvia, frío, refugio, trampas que solo ve su alianza y se descubren al buscar, humo para escapar, bengala, explosivo con su baja, antorcha, pactos rotos y cumplidos, trueque atómico, información, robo a un aliado como traición, dos contra dos y tres contra uno con relevo, primera sangre y mecenas, objetivos, victoria de distrito, los 17 eventos nuevos (16 lanzados en la prueba), derrumbe que corta rutas, bestias, tregua forzada, noche eterna, dilema y una partida de bots con todo, determinista. Fase 9: zona anidada, determinista y según la sala, centro oculto hasta el aviso, tope del 35 % por minuto con zona y rayos a la vez, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y 16 bots que terminan la partida antes de 50 min. Fase 8: medidores y muerte por sed, vendas y descanso, recetas alcanzables con lo que da la arena, huecos y peso, buscar y agotar, alijo, fabricar atómico e interrumpible, beber, suelo, combate con caída y botín, huida y tregua, persecución, alianza con visión compartida y traición, respuesta de los bots, escondidos, partida de bots completa y determinista, partidas guardadas antes de la 0.7. Antes: generador, día y noche, exploración (en la 0.6.4, también que el nombre de un lugar solo viaja a quien lo ha descubierto), IA y su presupuesto por partida, frases, ruta prevista igual a la del servidor, combate y equilibrio |
-| Cliente (`apps/web`) | **78/78 ✔** (0.9.0) | 0.9.0: formato de tiempos y filtro de la cronología; personaje desde una foto (piel, pelo largo o corto, rapado y barba en retratos sintéticos). Antes: rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
-| Integración (`apps/server`, PostgreSQL real) | **52/52 ✔** (0.8.1) + 8 nuevas de la 0.9.0 sin ejecutar aquí | 0.9.0 (`test/history.test.ts`, las ejecuta la CI): resumen y logros al terminar, quién puede ver los resultados, historial con la relación con el rival, pieza de logro rechazada, administración (permisos, rol, desactivar y reactivar, cerrar una sala). 0.8.1: pacto por el socket, trampa que solo ve su dueño, mecenas y chat de espectadores que no llega a los vivos. Fase 9: zona y etapa en la instantánea, eventos repartidos a todos, Silencio que bloquea el chat de sala. Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
+| Unitarias (`packages/shared`) | **52/52 ✔** (0.9.1) | 0.9.1: catálogo de modelos (versiones, tamaños y grupos), comprobación de las frases del modelo, piel y pelo continuos. 0.9.0: los 12 logros y sus umbrales (también con victoria de distrito), piezas bloqueadas y bots sin ellas, Look v2 con sus límites, relaciones entre partidas. Antes: reglas de personaje, efectos según la situación, desglose idéntico al motor; apariencia elegida y camafeo; catálogo de frases y su reparto |
+| Motor (`packages/engine`) | **126/126 ✔** (0.9.1) | 0.9.1: gesto de burla (espera, escondido, a quién llega, bots tras un combate sin cambiar la partida), repertorio de frases del modelo sin cambiar la partida y sitios de la cronología. 0.9.0: daño de cada golpe y combates de un duelo, encontrar, fabricar y la distancia andada, la traición con lo que duraba la alianza y la fidelidad, una partida entera de bots resumida (puestos, tiempos, cronología ordenada, primera sangre y bajas que cuadran con el registro) y una partida de la 0.8 que se resume sin estadísticas ni momentos inventados. 0.8.1: fuego, cocina y lluvia, frío, refugio, trampas que solo ve su alianza y se descubren al buscar, humo para escapar, bengala, explosivo con su baja, antorcha, pactos rotos y cumplidos, trueque atómico, información, robo a un aliado como traición, dos contra dos y tres contra uno con relevo, primera sangre y mecenas, objetivos, victoria de distrito, los 17 eventos nuevos (16 lanzados en la prueba), derrumbe que corta rutas, bestias, tregua forzada, noche eterna, dilema y una partida de bots con todo, determinista. Fase 9: zona anidada, determinista y según la sala, centro oculto hasta el aviso, tope del 35 % por minuto con zona y rayos a la vez, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y 16 bots que terminan la partida antes de 50 min. Fase 8: medidores y muerte por sed, vendas y descanso, recetas alcanzables con lo que da la arena, huecos y peso, buscar y agotar, alijo, fabricar atómico e interrumpible, beber, suelo, combate con caída y botín, huida y tregua, persecución, alianza con visión compartida y traición, respuesta de los bots, escondidos, partida de bots completa y determinista, partidas guardadas antes de la 0.7. Antes: generador, día y noche, exploración (en la 0.6.4, también que el nombre de un lugar solo viaja a quien lo ha descubierto), IA y su presupuesto por partida, frases, ruta prevista igual a la del servidor, combate y equilibrio |
+| Cliente (`apps/web`) | **101/101 ✔** (0.9.1) | 0.9.1: puntos y rasgos de la cara desde una segmentación sintética, planificador de SD-Turbo y medio flotante, control de piezas, modo por equipo, marcas del mapa de resultados, figura por defecto idéntica y poses de burla. 0.9.0: formato de tiempos y filtro de la cronología; personaje desde una foto (piel, pelo largo o corto, rapado y barba en retratos sintéticos). Antes: rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
+| Integración (`apps/server`, PostgreSQL real) | **52/52 ✔** (0.8.1) + 8 de la 0.9.0 y 5 de la 0.9.1 sin ejecutar aquí; el broker, **3/3 ✔** (sin base de datos) | 0.9.1 (`test/gpu.test.ts` y `match.test.ts`, las ejecuta la CI): modelos solo con sesión, piezas (tamaño, transparencia, límite, dueño y bots sin ellas), burla por el socket; el broker: reparto, plazos y frases comprobadas. 0.9.0 (`test/history.test.ts`, las ejecuta la CI): resumen y logros al terminar, quién puede ver los resultados, historial con la relación con el rival, pieza de logro rechazada, administración (permisos, rol, desactivar y reactivar, cerrar una sala). 0.8.1: pacto por el socket, trampa que solo ve su dueño, mecenas y chat de espectadores que no llega a los vivos. Fase 9: zona y etapa en la instantánea, eventos repartidos a todos, Silencio que bloquea el chat de sala. Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
 | Carga (`npm run load`, 30 s) | **✔** (0.8.1) | 24 humanos, mapa grande con niebla: tick p95 4,22 ms, respuesta p95 7 ms, 10,65 KB/s por jugador (la vista propia trae medidores, inventario, catálogo de mecenas, objetivo e historial) |
 | Extremo a extremo (Chrome real) | **1/1 ✔** (0.8.1) | Del registro a la partida en escritorio y móvil, con el mapa, la apariencia, el reloj de día, el holograma, la noche, la etapa de la partida, los medidores, descansar, las 20 recetas, el panel de favor con el objetivo secreto, el chat, los medidores sobre el mapa en el móvil y el chat de espectadores al abandonar (con los bots en pacífico para que nadie caiga antes de tiempo), y los fps de cada jugador con la página del otro congelada (en la última ejecución, 48,1 en escritorio y 47,2 en móvil; 39–60 según la ejecución: la máquina de pruebas tiene 2 núcleos y también ejecuta el servidor y los bots; con un solo jugador en la máquina, 54–60) |
 | Compilación y tipos | ✔ (0.8.1) | `tsc` en los 4 paquetes con `noUnusedLocals` y `noUnusedParameters`, build de servidor y web |
@@ -330,20 +371,30 @@ Notas de reparto:
 
 ## Funcionalidades pendientes
 
-- **Fase 6 (opcional):** modelos en la GPU del anfitrión.
-- **Fase 10 (lo que necesita la GPU del navegador):** piezas nuevas generadas desde la foto (difusor de un paso
-  sobre la plantilla de la ranura), segmentación y puntos de la cara para afinar el análisis, y el retrato
-  estilizado. Hay que añadir `@huggingface/transformers` (u ONNX Runtime Web) y bajar los modelos a `/models` en la
-  instalación (GDD §17); el análisis sin GPU ya deja el editor y el formato listos.
-- **Fase 10 (resto):** gesto de burla en la partida (acción nueva en el motor y el servidor), peinados
-  paramétricos con mechas, cuerpo y piel con deslizadores continuos, más cortes de ropa, «Ver más» en la lista de
-  usuarios de la administración y tiradas de la cronología en el mapa (ver dónde pasó cada cosa).
+- **Fases 6 y 10 (comprobar con modelos de verdad):** ejecutar `npm run models` en la VM y probar en un navegador
+  con WebGPU el análisis de la cara, el retrato pintado, una pieza generada y las frases de los bots. El código se ha
+  probado con una biblioteca falsa de la misma API; los números de los modelos (umbrales, pasos, temperatura) pueden
+  necesitar un ajuste.
+- **Fase 10 (resto):** generar gafas y accesorios singulares (ahora, marcas de la cara y emblemas del pecho) y
+  encargar la generación al anfitrión de una sala cuando el equipo del jugador no puede.
 - **Pase visual:** descargar las dos hojas de SpriteCook a `apps/web/public/map/` y recortarlas con
   `scripts/slice-sheets.py` (el entorno de Claude no puede descargar de `api.spritecook.ai`).
 - **Fase 12:** validar en tu VM real (systemd, ufw, túnel de Cloudflare con tu dominio).
 
 ## Errores y limitaciones conocidas
 
+- 0.9.1: los modelos de la GPU no se han podido bajar ni ejecutar en el entorno de Claude (sin red ni GPU). Se han
+  probado sus partes puras (planificador de SD-Turbo, puntos y rasgos de la cara, control de piezas, modo por
+  equipo, broker y comprobación de frases) y el pegamento de los workers en Chromium con una biblioteca falsa de la
+  misma API. Las pruebas de integración nuevas (`gpu.test.ts` y la burla en `match.test.ts`) las ejecuta la CI.
+- 0.9.1: la biblioteca de modelos no está en `package.json`: se baja con los modelos (`/models/lib`) y la cargan los
+  workers, así que el `package-lock.json` no cambia (solo la versión).
+- Los modelos ocupan unos 3,4 GB en la VM (0,9 GB sin SD-Turbo, con `CENIZA_MODELOS_SIN_DIFUSION=1`) y la primera
+  vez que un jugador los usa los baja a su navegador: unos 260 MB para la cara, 9 MB para el retrato, 2,6 GB para
+  las piezas y 500 MB para las frases.
+- SD-Turbo y el modelo de partes de la cara son de uso no comercial (GDD §17).
+- Generar piezas pide WebGPU con f16, 8 GB de memoria y un ordenador (no móvil); las frases, WebGPU con f16 y 4 GB.
+- Las partidas de antes de la 0.9.1 no tienen mapa en la cronología (no guardaban dónde pasó cada cosa).
 - Fase 10: las pruebas de integración nuevas del servidor y las pantallas nuevas con sus dependencias reales no se
   han podido ejecutar en el entorno de Claude (sin red para instalar paquetes). Se han comprobado el motor, lo
   compartido y la lógica de la web con pruebas, los tipos con módulos vacíos y las pantallas con capturas en
@@ -353,7 +404,6 @@ Notas de reparto:
 - Crear desde una foto sin GPU acierta con retratos de frente y luz pareja; con sombras fuertes, gorros o fondos
   del color del pelo puede equivocarse con el pelo o la barba. Siempre se puede retocar.
 - Las relaciones entre partidas miran las 200 últimas; los bots van todos en una línea.
-- La lista de usuarios de la administración enseña los 50 primeros de cada búsqueda.
 - Las partidas de bots solos casi siempre caen en la horquilla de Estándar (30–50 min): en 6 simulaciones de 16
   bots con todos los eventos, cinco acabaron entre 29 y 41 min y una a los 15.
 - Un humano que no hace nada puede caer: los bots buscan presas. La prueba E2E pone sus bots en pacífico.
@@ -376,19 +426,21 @@ Notas de reparto:
 - Con «Chat durante la partida: Solo alianza», quien no está en una alianza no puede escribir; los mensajes de
   alianza y de espectadores no se guardan en el historial.
 - Las fotos HEIC dependen de que el navegador las abra (Safari sí; Chrome en Windows no, y avisa).
-- No hay panel de administración web todavía; existe `npm run admin:promote`.
+- El primer administrador se nombra con `npm run admin:promote`; después, desde `/admin`.
 - systemd, ufw y Caddy no se han podido ejecutar aquí (el entorno no tiene systemd). Ver `docs/DEPLOYMENT.md` §9.
 
-## Próximos pasos (sesión 8)
+## Próximos pasos (sesión 9)
 
-1. Fusionar la rama `fase-10` y dejar que la CI ejecute las pruebas de integración nuevas (`test/history.test.ts`)
-   y la E2E; corregir lo que salga.
-2. Fase 10 con GPU: modelos en `/models` y piezas generadas desde la foto (o dejarlo opcional y cerrar la fase).
+1. Subir la rama `fase-10-cierre`, dejar que la CI ejecute las pruebas de integración nuevas (`gpu.test.ts`,
+   `match.test.ts`, `history.test.ts`) y la E2E (la de la 0.9.0 no llegó a ejecutarse), y corregir lo que salga.
+2. En la VM: `npm run models` y probar con un navegador con WebGPU la cara, el retrato, una pieza y las frases de los
+   bots; ajustar umbrales y pasos si hace falta.
 3. En el móvil, las acciones del sitio a mano sin bajar del mapa, y que los bots negocien más.
 4. Fase 11: pruebas completas y optimización (la pantalla final con 24 participantes en móviles lentos).
+5. Fase 12: validar el despliegue en la VM real (systemd, ufw, túnel o Caddy).
 
 ## Cómo continuar en la próxima sesión
 
-El código está en GitHub: `main` lo tiene todo hasta la 0.8.1 y la rama `fase-10`, la 0.9.0. La integración continua ejecuta las pruebas en
-cada subida y en cada PR. Al empezar la próxima sesión basta con decir que siga desde el repositorio: lo
-siguiente es cerrar la fase 10 (lo de la GPU) y la fase 11.
+El código está en GitHub: `main` lo tiene todo hasta la 0.9.0 y la rama `fase-10-cierre`, la 0.9.1. La integración continua ejecuta las pruebas en cada subida y en cada PR. Al empezar la
+próxima sesión basta con decir que siga desde el repositorio: lo siguiente es comprobar los modelos de la GPU de
+verdad y la fase 11.

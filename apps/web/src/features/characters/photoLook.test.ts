@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { HAIR_COLORS, SKIN_TONES } from '@ceniza/shared';
-import { lookFromPixels, type PixelImage } from './photoLook';
+import { HAIR_COLORS, SKIN_TONES, skinOf } from '@ceniza/shared';
+import { nearestSkinTone, lookFromPixels, type PixelImage } from './photoLook';
 
 const rgb = (h: string): [number, number, number] => {
   const n = parseInt(h.slice(1), 16);
@@ -42,5 +42,13 @@ describe('personaje desde una foto (sin GPU)', () => {
     const r = lookFromPixels(portrait({ back: '#2b2b2b', skin: SKIN_TONES[6][0], hair: null, long: false, beard: false }));
     expect(r.look.hairStyle).toBe('rapado');
     expect(r.look.skin).toBe(6);
+  });
+
+  it('el tono de piel sale continuo: entre dos del muestrario, el de en medio', () => {
+    const mid = skinOf(0.37)[0];
+    const r = lookFromPixels(portrait({ back: '#3060a0', skin: mid, hair: HAIR_COLORS[1][0], long: false, beard: false }));
+    expect(Math.abs(r.look.skinTone! - 0.37)).toBeLessThanOrEqual(0.03);
+    expect(nearestSkinTone([0xf4, 0xdc, 0xc4])).toBe(0);
+    expect(nearestSkinTone([0x5a, 0x38, 0x24])).toBe(1);
   });
 });

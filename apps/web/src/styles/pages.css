@@ -99,6 +99,9 @@
 .crop { display: grid; gap: 0.75rem; }
 .crop-stage { position: relative; height: min(52vh, 360px); background: #000; }
 .crop input[type='range'] { width: 100%; accent-color: var(--ascua); }
+/* Deslizadores continuos del editor de apariencia (0.9.1). */
+.slider input[type='range'] { width: 100%; min-height: var(--tap); accent-color: var(--ascua); }
+.slider-ends { display: flex; justify-content: space-between; gap: 0.5rem; margin-top: -0.35rem; }
 .picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 0.9rem; }
 .picker-item { position: relative; display: grid; justify-items: center; gap: 0.35rem; padding: 0.6rem; background: none; border: 1px solid transparent; color: var(--hueso); cursor: pointer; font: inherit; }
 .picker-item img { width: 76px; height: 76px; border-radius: 50%; object-fit: cover; border: 2px solid var(--line); }
@@ -351,3 +354,17 @@
 .appearance-head .stack-sm { display: grid; gap: 0.6rem; max-width: 34ch; }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
 .appearance .seg { flex-wrap: wrap; }
+
+/* 0.9.1: puntos de la cara leídos de la foto y piezas generadas. */
+.face-points { width: 168px; height: 168px; border: 1px solid var(--line); border-radius: var(--radius); }
+.piece-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.piece-list li { display: grid; grid-template-columns: 48px 1fr auto auto; gap: 0.5rem; align-items: center; }
+.piece-list img, .piece-preview { image-rendering: pixelated; background: repeating-conic-gradient(#3a3633 0% 25%, #2a2724 0% 50%) 50% / 12px 12px; border: 1px solid var(--line-soft); }
+.piece-pos { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.piece-pos label { display: grid; gap: 0.1rem; }
+.piece-pos input[type='range'] { width: 100%; min-height: var(--tap); accent-color: var(--ascua); }
+.piece-preview { width: 144px; height: 144px; }
+.photo-pick-item[aria-pressed='true'] { outline: 2px solid var(--oro); outline-offset: 1px; }
+@media (max-width: 560px) { .piece-pos { grid-template-columns: 1fr; } .piece-list li { grid-template-columns: 48px 1fr; } }
+.stylized-preview { width: min(100%, 256px); aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--radius); }
+.lend-gpu { display: grid; gap: 0.45rem; }

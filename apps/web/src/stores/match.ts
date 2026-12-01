@@ -226,6 +226,8 @@ export const useMatch = create<MatchStore>((set, get) => ({
       else if (e.kind === 'zona' || e.kind === 'etapa' || (e.kind === 'evento' && !/termina\.$/.test(e.text))) toast.info(e.text);
       else if (e.kind === 'eliminado' || e.kind === 'pausa' || e.kind === 'votacion' || e.kind === 'descubre' || e.kind === 'nota' || e.kind === 'oferta' || e.kind === 'respuesta' || e.kind === 'alianza') toast.info(e.text);
       else if (e.kind === 'ataque' && (e.text.startsWith('¡') || get().actors[get().me ?? '']?.self?.combat)) toast.info(e.text);
+      // Si se burlan de ti, te enteras aunque no mires el registro.
+      else if (e.kind === 'burla' && e.text.endsWith('de ti.')) toast.info(e.text);
     });
   },
 }));

@@ -1,5 +1,5 @@
-import { QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AchievementOwnedDTO, AdminMatchDTO, AdminOverviewDTO, AdminRoomDTO, AdminUserDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
+import { QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AchievementOwnedDTO, AdminMatchDTO, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, PieceDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
 import { api, ApiFailure } from './api';
 
 export const queryClient = new QueryClient({
@@ -18,6 +18,7 @@ export const keys = {
   summary: (id: string) => ['match-summary', id] as const,
   history: ['history'] as const,
   achievements: ['achievements'] as const,
+  pieces: ['pieces'] as const,
   admin: (what: string, q = '') => ['admin', what, q] as const,
 };
 
@@ -38,6 +39,11 @@ export function useMe() {
     },
     staleTime: 60_000,
   });
+}
+
+/** 0.9.1: piezas generadas del jugador. */
+export function usePieces(enabled = true) {
+  return useQuery({ queryKey: keys.pieces, queryFn: async () => (await api.get<{ pieces: PieceDTO[] }>('/api/pieces')).pieces, enabled, staleTime: 60_000 });
 }
 
 export function usePhotos(enabled = true) {
@@ -109,8 +115,15 @@ export function useAdminOverview() {
   return useQuery({ queryKey: keys.admin('overview'), queryFn: () => api.get<AdminOverviewDTO>('/api/admin/overview'), staleTime: 5_000 });
 }
 
+/** Usuarios de 50 en 50: cada página sigue donde acabó la anterior («Ver más»). */
 export function useAdminUsers(q: string) {
-  return useQuery({ queryKey: keys.admin('users', q), queryFn: async () => (await api.get<{ users: AdminUserDTO[] }>(`/api/admin/users?q=${encodeURIComponent(q)}`)).users, staleTime: 5_000 });
+  return useInfiniteQuery({
+    queryKey: keys.admin('users', q),
+    queryFn: ({ pageParam }: { pageParam: number }) => api.get<AdminUsersPageDTO>(`/api/admin/users?q=${encodeURIComponent(q)}&offset=${pageParam}`),
+    initialPageParam: 0,
+    getNextPageParam: (last: AdminUsersPageDTO, pages: AdminUsersPageDTO[]) => (last.more ? pages.reduce((n, p) => n + p.users.length, 0) : undefined),
+    staleTime: 5_000,
+  });
 }
 
 export function useAdminRooms() {

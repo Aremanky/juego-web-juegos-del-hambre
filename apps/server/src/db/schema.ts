@@ -215,3 +215,19 @@ export const userAchievements = pgTable(
   },
   (t) => [uniqueIndex('ua_pk').on(t.userId, t.key)],
 );
+
+/** 0.9.1: piezas generadas con la GPU del jugador (marcas y emblemas). El PNG va en UPLOAD_DIR/pieces. */
+export const generatedPieces = pgTable(
+  'generated_pieces',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    slot: text('slot').notNull(),
+    label: text('label').notNull().default(''),
+    bytes: integer('bytes').notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('pieces_user_idx').on(t.userId)],
+);

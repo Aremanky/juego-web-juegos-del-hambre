@@ -7,6 +7,7 @@ import {
   RECIPES,
   RECIPE_KEYS,
   STATUS_INFO,
+  TAUNT_COOLDOWN_MS,
   isItemKey,
   recipeProblem,
   type Act,
@@ -136,11 +137,37 @@ export function SurvivalHud({ self, canAct }: { self: SelfDTO; canAct: boolean }
           Esconderse
         </button>
         <FireButton self={self} free={free && !busy} />
+        <TauntButton self={self} canAct={canAct} now={now} />
       </div>
       {(self.fire_here || self.torch) && (
         <p className="small faint warm-note">{self.fire_here ? 'Junto al fuego: das calor y puedes cocinar o hervir.' : 'Llevas la antorcha encendida: ves de noche y das calor, pero se te ve.'}</p>
       )}
     </div>
+  );
+}
+
+/**
+ * Gesto de burla (0.9.1): al aire desde aquí, o a alguien desde su tarjeta. Lo ven quienes te ven y no cambia nada
+ * del juego; escondido no se puede, y después hay que esperar unos segundos.
+ */
+function TauntButton({ self, canAct, now }: { self: SelfDTO; canAct: boolean; now: number }) {
+  const left = self.tauntAt != null ? Math.max(0, self.tauntAt + TAUNT_COOLDOWN_MS - now) : 0;
+  const hidden = self.stance === 'esconder';
+  return (
+    <button
+      className="btn btn-sm"
+      disabled={!canAct || hidden || left > 0 || !!self.busy}
+      title={hidden ? 'Escondido te delatarías' : 'Tu gesto de burla: lo ve quien te ve. Te paras un momento.'}
+      onClick={() => void doAct({ type: 'burla' })}
+    >
+      {left > 0 ? (
+        <>
+          Burlarse <span className="num faint">{Math.ceil(left / 1000)} s</span>
+        </>
+      ) : (
+        'Burlarse'
+      )}
+    </button>
   );
 }
 
@@ -513,6 +540,9 @@ export function CardActions({ actor, self, canAct, near, adjacent, onDone }: { a
             Liberarle (4 s)
           </button>
         )}
+        <button className="btn btn-sm" disabled={!canAct || self.stance === 'esconder' || (self.tauntAt != null && gameNow() - self.tauntAt < TAUNT_COOLDOWN_MS)} title="Tu gesto de burla, dirigido a él: lo ve quien os ve a los dos" onClick={() => run({ type: 'burla', target: actor.id })}>
+          Burlarse
+        </button>
         {adjacent && (
           <button className={`btn btn-sm${ally ? ' btn-danger' : ''}`} disabled={!free || self.energy < 10} title={ally ? 'Robar a un aliado es traición' : 'Sigilo contra su Instinto: si te pilla, te ataca. 10 de energía'} onClick={() => run({ type: 'robar', target: actor.id })}>
             Robar

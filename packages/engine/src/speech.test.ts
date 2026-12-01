@@ -11,6 +11,7 @@ import {
   restoreWorld,
   serializeWorld,
   setConnected,
+  setLinePool,
   tick,
   trySpeak,
   want,
@@ -72,6 +73,26 @@ describe('frases de los bots (fase 6)', () => {
       const target = e.to ? actorById(w, e.to)!.name : undefined;
       expect(e.text).toBe(fillPhrase(PHRASES[s][v][Number(i)], { objetivo: target }));
     }
+  });
+
+  it('con frases del modelo del anfitrión, a veces dicen esas (con su objetivo) y la partida no cambia', () => {
+    const actors = [human('h'), ...chatty(8)];
+    const pool = Object.fromEntries(CHATTY.map((p) => [p, { estallido: ['Que empiece de una vez.', 'Ya está, a correr.'], acecho: ['Te tengo, {objetivo}.', 'No te escondas, {objetivo}.'], region: ['Esto no lo había visto.'], anochecer: ['La noche es larga aquí.'], caida: ['Adiós, {objetivo}.'] }]));
+    const w = start(actors);
+    setLinePool(w, pool);
+    const said = listen(w, 240_000);
+    const fromModel = said.filter((e) => e.line.startsWith('modelo.'));
+    expect(fromModel.length).toBeGreaterThan(0);
+    expect(said.length - fromModel.length).toBeGreaterThan(0);
+    for (const e of fromModel) {
+      expect(e.text).not.toContain('{objetivo}');
+      const [, s, i] = e.line.split('.');
+      expect(e.text).toBe(fillPhrase((pool[CHATTY[0]] as Record<string, string[]>)[s][Number(i)], { objetivo: e.to ? actorById(w, e.to)!.name : undefined }));
+    }
+    // Lo mismo sin las frases del modelo: la partida (posiciones y decisiones) es idéntica.
+    const plain = start(actors);
+    listen(plain, 240_000);
+    expect(w.actors.map((a) => [a.x, a.y, a.alive])).toEqual(plain.actors.map((a) => [a.x, a.y, a.alive]));
   });
 
   it('las frases no cambian la partida', () => {

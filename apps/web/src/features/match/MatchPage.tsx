@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLendGpu } from '../../gpu/host';
 import { X } from 'lucide-react';
 import { Link } from 'react-router';
 import { routePosition, type GameMap } from '@ceniza/engine';
@@ -31,6 +32,8 @@ function useTicker(ms = 250) {
 const frameOf = (a: ActorView) => (a.frame as Parameters<typeof Portrait>[0]['frame']) ?? 'sencillo';
 
 export function MatchPage({ lobby }: { lobby: LobbyState }) {
+  // Si se presta la GPU a la sala, se siguen haciendo los trabajos durante la partida (frases de los bots).
+  useLendGpu(true);
   const m = useMatch();
   const mapApi = useRef<MapApi | null>(null);
   const [showResults, setShowResults] = useState(true);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { appearanceOf } from '@ceniza/shared';
+import { TAUNTS, appearanceOf } from '@ceniza/shared';
 import type { Facing } from './facing';
-import { drawFigure, type Pose } from './figure';
+import { drawFigure, tauntPose, type Pose } from './figure';
 
 const LOOK = appearanceOf({ name: 'Ana', portrait: { kind: 'generated', seed: 'Ana' }, color: '#9a5b3c', frame: 'sencillo', look: null, district: 3, gender: 'F' } as never);
 const MIRROR = 'scale(-1.00,1.00)';
@@ -101,5 +101,27 @@ describe('figura peleando (fase 8)', () => {
     const end = record({ moving: false, attack: 0.98 });
     expect(up).not.toEqual(rest);
     expect(up).not.toEqual(end);
+  });
+
+  it('el gesto de burla sale del reposo y vuelve a él, y cada uno mueve los brazos a su manera', () => {
+    const rest = tauntPose('risa', 0, 0);
+    const seen = new Set<string>();
+    for (const k of TAUNTS) {
+      expect(tauntPose(k, 0, 1234)).toEqual(rest);
+      const end = tauntPose(k, 1, 1234);
+      expect(Math.abs(end.L - rest.L) + Math.abs(end.R - rest.R)).toBeLessThan(1e-9);
+      const mid = tauntPose(k, 0.5, 1234);
+      for (const v of Object.values(mid)) expect(Number.isFinite(v)).toBe(true);
+      expect(Math.abs(mid.L - rest.L) + Math.abs(mid.R - rest.R)).toBeGreaterThan(0.5);
+      seen.add(`${mid.L.toFixed(1)}|${mid.R.toFixed(1)}`);
+    }
+    expect(seen.size).toBe(TAUNTS.length);
+  });
+
+  it('burlándose cambia lo que se dibuja, pero andando o celebrando no', () => {
+    const still = { moving: false } as const;
+    expect(record({ ...still, taunt: 0.5 })).not.toEqual(record(still));
+    expect(record({ taunt: 0.5 })).toEqual(record({}));
+    expect(record({ ...still, celebrating: true, taunt: 0.5 })).toEqual(record({ ...still, celebrating: true }));
   });
 });

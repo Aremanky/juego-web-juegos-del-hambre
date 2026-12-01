@@ -19,7 +19,7 @@ sudo -u postgres createdb -O ceniza ceniza
 sudo -u postgres createdb -O ceniza ceniza_test     # para las pruebas
 
 npm install
-cp .env.example .env     # ajusta: NODE_ENV=development, DATABASE_URL, UPLOAD_DIR=./var/uploads, SERVE_STATIC=false
+cp .env.example .env     # ajusta: NODE_ENV=development, DATABASE_URL, UPLOAD_DIR=./var/uploads, MODELS_DIR=./var/models, SERVE_STATIC=false
 npm run dev              # servidor en :3000 y web en http://localhost:5173
 ```
  
@@ -36,6 +36,7 @@ npm run dev              # servidor en :3000 y web en http://localhost:5173
 | `npm run typecheck` | Comprobación de tipos de todos los paquetes |
 | `npm run balance` | Simula los arquetipos por parejas y reescribe `docs/BALANCE.md` |
 | `npm run load` | Prueba de carga con 24 jugadores en una partida y reescribe `docs/LOAD.md` |
+| `npm run models` | Baja a `MODELS_DIR` (o `var/models`) los modelos de la GPU de los jugadores (unos 3,4 GB; `--grupos base,cara`, `--sin-difusion`, `--comprobar`) |
 | `npm run db:generate` | Genera una migración tras cambiar `apps/server/src/db/schema.ts` |
 | `npm run admin:promote -w @ceniza/server -- usuario` | Da rol de administrador |
 

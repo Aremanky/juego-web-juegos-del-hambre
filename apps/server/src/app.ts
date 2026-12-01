@@ -18,6 +18,8 @@ import { registerCharacterRoutes } from './modules/characters/routes';
 import { registerRoomRoutes } from './modules/rooms/routes';
 import { registerHistoryRoutes } from './modules/history/routes';
 import { registerAdminRoutes } from './modules/admin/routes';
+import { registerModelRoutes } from './modules/models/routes';
+import { registerPieceRoutes } from './modules/pieces/routes';
 import { createRealtime } from './realtime/io';
 
 export interface BuiltApp {
@@ -89,6 +91,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerRoomRoutes(app, ctx);
   registerHistoryRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
+  registerPieceRoutes(app, ctx);
+  await registerModelRoutes(app, ctx);
 
   app.get('/api/health', async (_req, reply) => {
     let db = false;
@@ -114,7 +118,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
     });
   }
   app.setNotFoundHandler((req, reply) => {
-    if (!req.url.startsWith('/api/') && !req.url.startsWith('/socket.io') && req.method === 'GET' && config.SERVE_STATIC) {
+    if (!req.url.startsWith('/api/') && !req.url.startsWith('/socket.io') && !req.url.startsWith('/models/') && req.method === 'GET' && config.SERVE_STATIC) {
       return reply.header('Cache-Control', 'no-cache').sendFile('index.html');
     }
     return reply.code(404).send({ error: { code: 'not_found', message: 'Ruta no encontrada' } });

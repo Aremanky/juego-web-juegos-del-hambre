@@ -256,6 +256,20 @@ describe('partida en tiempo real', () => {
     await MG.wait(() => got.some((x) => x.body === 'Vamos al río' && x.alliance === true));
   });
 
+  it('gesto de burla: el rival lo ve en la figura y en el registro, dirigido a él; luego hay que esperar', async () => {
+    const me = actorOf(host.id);
+    const rival = actorOf(guest.id);
+    const c = world().map.center;
+    Object.assign(me, { x: c.x, y: c.y, route: null, busy: null, stance: 'normal', tauntAt: undefined });
+    Object.assign(rival, { x: c.x + 2, y: c.y, route: null, busy: null, stance: 'normal' });
+    expect((await H.emit('match:act', { type: 'burla', target: rival.id })).ok).toBe(true);
+    await MG.wait((m) => m.events.some((e) => e.kind === 'burla' && e.text.endsWith('se burla de ti.')));
+    await MH.wait((m) => m.events.some((e) => e.kind === 'burla' && e.text.startsWith('Te burlas de')));
+    await MG.wait((m) => typeof m.actors.get(me.id)?.taunt === 'number');
+    const again = await H.emit('match:act', { type: 'burla' });
+    expect(again.ok).toBe(false);
+  });
+
   it('fase 9: la etapa y la zona viajan en los fotogramas; los eventos llegan a todos y el Silencio calla la sala', async () => {
     const w = world();
     expect(w.zone).not.toBeNull();

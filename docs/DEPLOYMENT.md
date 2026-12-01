@@ -6,7 +6,7 @@
 |---|---|---|---|
 | vCPU | 2 | 2–4 (tipo `host`) | El motor y los bots usan un núcleo por partida activa |
 | RAM | 2 GB | 4 GB | Node ~300–600 MB + PostgreSQL |
-| Disco | 16 GB | 32 GB | Sistema ~6 GB, código y versiones ~2 GB, fotos ~1 MB por foto, copias de 14 días |
+| Disco | 16 GB | 32 GB | Sistema ~6 GB, código y versiones ~2 GB, modelos de la GPU ~3,5 GB (o ~0,9 GB sin SD-Turbo), fotos ~1 MB por foto, copias de 14 días |
 | Red | Salida a Internet | — | Para instalar paquetes y, si usas túnel, conectar con Cloudflare |
 
 **Puertos:**
@@ -86,6 +86,25 @@ Si tu cloudflared ya corre en otra máquina o contenedor, añade una regla de *i
 
 Usa `deploy/nginx/ceniza.conf` y `sudo certbot --nginx -d juegos.tudominio.com`.
 
+### Modelos de la GPU de los jugadores (0.9.1)
+
+`install.sh` y `update.sh` bajan a `/var/lib/ceniza/models` lo que usan las GPU de los jugadores (GDD §17): la primera
+vez unos 3,4 GB; después, solo lo que falte. Cada archivo se comprueba (sha256 o la integridad de npm). Si no se puede
+(sin salida a Internet, poco disco), se avisa y el juego funciona igual sin lo que los necesita.
+
+```bash
+# Repetir o completar la descarga a mano:
+sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models"
+# Solo algunos grupos (base, cara, estilo, difusion, lenguaje), o todo menos SD-Turbo (unos 2,6 GB):
+sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models --grupos base,cara,estilo,lenguaje"
+CENIZA_MODELOS_SIN_DIFUSION=1 sudo -E ./deploy/scripts/update.sh
+# Comprobar lo que hay:
+sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models --comprobar"
+```
+
+El servidor los sirve en `/models/` (`MODELS_DIR` en `/etc/ceniza/ceniza.env`) solo a usuarios con sesión. Las
+licencias van en `packages/shared/src/gpu/models.ts`: SD-Turbo y el modelo de la cara son de **uso no comercial**.
+
 ## 5. Actualizar
 
 ```bash
@@ -136,4 +155,6 @@ si la nueva no responde. Se conservan las 3 últimas versiones.
 - modo producción: frontend servido por Node, rutas de la SPA, CSP y caché inmutable.
 
 **Pendiente de validar en tu VM real:** las unidades systemd y sus temporizadores, ufw, Caddy o cloudflared
-con tu dominio. Se hará en la fase 12, o antes si quieres probar el lobby con tus amigos.
+con tu dominio, y la descarga de los modelos de la GPU (`npm run models`, 0.9.1), que aquí solo se ha probado simulando
+Hugging Face y el registro de npm (descarga, sha256, integridad, lo que ya estaba y `--comprobar`), porque el entorno
+no tiene salida a Internet. Se hará en la fase 12, o antes si quieres probar el lobby con tus amigos.

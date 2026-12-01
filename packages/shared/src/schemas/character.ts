@@ -29,8 +29,14 @@ import {
   POSES,
   SKIN_TONES,
   VICTORY_POSES,
+  TAUNTS,
+  HAIR_PARTS,
+  FRINGES,
+  STREAKS,
+  STREAK_COLORS,
 } from '../game/appearance.js';
 import { CAMEO_HAIR_STYLES } from '../game/avatar.js';
+import { MAX_DECALS, PIECE_SLOTS } from '../game/pieces.js';
 
 const attr = z.number().int().min(ATTR_MIN).max(ATTR_MAX);
 
@@ -71,6 +77,19 @@ export const MarkSchema = z.object({
 });
 export type Mark = z.infer<typeof MarkSchema>;
 
+/**
+ * Pieza generada que lleva el personaje (0.9.1): una calcomanía de su ranura (la cara o el pecho), con su posición en
+ * décimas desde el centro de la ranura y su escala. El servidor comprueba que la pieza es de quien la lleva.
+ */
+export const DecalSchema = z.object({
+  id: z.uuid(),
+  slot: z.enum(PIECE_SLOTS),
+  x: z.number().int().min(-10).max(10),
+  y: z.number().int().min(-10).max(10),
+  s: z.number().min(0.5).max(1.5).optional(),
+});
+export type Decal = z.infer<typeof DecalSchema>;
+
 /** Apariencia elegida en el editor; lo que falte se deriva del retrato (ver appearanceOf). */
 export const LookSchema = z.object({
   skin: z.number().int().min(0).max(SKIN_TONES.length - 1).optional(),
@@ -82,7 +101,20 @@ export const LookSchema = z.object({
   pants: z.number().int().min(0).max(PANTS_COLORS.length - 1).optional(),
   accessory: z.enum(ACCESSORIES).optional(),
   build: z.enum(BUILDS).optional(),
-  height: z.number().int().min(-2).max(2).optional(),
+  // 0.9.1: estatura continua (antes, de −2 a 2 en pasos de 1: siguen valiendo).
+  height: z.number().min(-2).max(2).optional(),
+  // 0.9.1: piel, complexión y proporciones continuas, y peinado paramétrico.
+  skinTone: z.number().min(0).max(1).optional(),
+  skinWarm: z.number().min(-1).max(1).optional(),
+  buildW: z.number().min(-1).max(1).optional(),
+  shoulders: z.number().min(-1).max(1).optional(),
+  legs: z.number().min(-1).max(1).optional(),
+  hairLen: z.number().min(0).max(1).optional(),
+  hairVol: z.number().min(0).max(1).optional(),
+  hairPart: z.enum(HAIR_PARTS).optional(),
+  fringe: z.enum(FRINGES).optional(),
+  streaks: z.enum(STREAKS).optional(),
+  streakColor: z.number().int().min(0).max(STREAK_COLORS.length - 1).optional(),
   // Fase 10 (Look v2): cara, vello, marcas, complementos y poses.
   face: z.enum(FACE_SHAPES).optional(),
   eyes: z.enum(EYE_SHAPES).optional(),
@@ -101,6 +133,8 @@ export const LookSchema = z.object({
   jewel: z.enum(JEWEL_STYLES).optional(),
   pose: z.enum(POSES).optional(),
   victory: z.enum(VICTORY_POSES).optional(),
+  taunt: z.enum(TAUNTS).optional(),
+  decals: z.array(DecalSchema).max(MAX_DECALS).optional(),
 });
 export type Look = z.infer<typeof LookSchema>;
 

@@ -1,4 +1,4 @@
-import { darken, lighten, type Appearance } from '@ceniza/shared';
+import { darken, lighten, type Appearance, type TauntStyle } from '@ceniza/shared';
 import type { Facing } from './facing';
 
 export type { Facing } from './facing';
@@ -32,6 +32,8 @@ export interface Pose {
   attack?: number;
   /** Fase 10: quieto en la presentación de los Elegidos, con su pose de presentación. */
   presenting?: boolean;
+  /** 0.9.1: haciendo su gesto de burla, con lo que lleva de él (0–1). Solo se ve parado. */
+  taunt?: number;
 }
 
 /** Ritmo de la zancada (radianes por ms) al trepar, correr y andar, y de la respiración y el parpadeo en reposo. */
@@ -41,6 +43,90 @@ export const BLINK_EVERY = 4300;
 export const BLINK_MS = 120;
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+/**
+ * Piezas generadas (0.9.1): imágenes que se piden al servidor la primera vez que hacen falta. Mientras no llegan no se
+ * dibujan; al llegar sube `decalVersion` para que las figuras guardadas como imagen se vuelvan a dibujar.
+ */
+const decalImgs = new Map<string, HTMLImageElement | 'cargando' | 'falta'>();
+let decalVer = 0;
+export const decalVersion = () => decalVer;
+export function decalImage(id: string): HTMLImageElement | null {
+  const got = decalImgs.get(id);
+  if (got === undefined && typeof Image !== 'undefined') {
+    decalImgs.set(id, 'cargando');
+    const img = new Image();
+    img.onload = () => {
+      decalImgs.set(id, img);
+      decalVer++;
+    };
+    img.onerror = () => decalImgs.set(id, 'falta');
+    img.src = `/api/pieces/${id}.png`;
+  }
+  return got instanceof Object ? got : null;
+}
+
+/** Camisa de debajo del chaleco (0.9.1). */
+const SHIRT = '#d9cfbb';
+
+/**
+ * Brazos y cuerpo de cada gesto de burla. `L` y `R` son los ángulos de los brazos de frente (el de la izquierda
+ * de la pantalla y el de la derecha: positivo hacia fuera en L, negativo hacia fuera en R); `front` y `back`, los
+ * de lado (negativo hacia delante). Entra y sale suave del reposo en el primer y el último 15 %.
+ */
+export interface TauntPose {
+  L: number;
+  R: number;
+  front: number;
+  back: number;
+  lean: number;
+  lift: number;
+}
+
+export function tauntPose(kind: TauntStyle, p: number, t: number): TauntPose {
+  const env = easeInOut(clamp01(p / 0.15)) * easeInOut(clamp01((1 - p) / 0.15));
+  const rest: TauntPose = { L: 0.12, R: -0.12, front: -0.06, back: 0.06, lean: 0, lift: 0 };
+  let g: TauntPose;
+  switch (kind) {
+    case 'llamar': {
+      // «Ven aquí»: una mano en la cadera y la otra en alto que llama con la muñeca.
+      const w = Math.sin(t * 0.02) * 0.32;
+      g = { L: 0.62, R: -1.95 + w, front: -1.55 + w, back: 0.3, lean: 0, lift: 0 };
+      break;
+    }
+    case 'risa': {
+      // Carcajada: las manos a la tripa, echado atrás y dando botes.
+      g = { L: -0.6, R: 0.6, front: -0.5, back: -0.3, lean: -0.12, lift: Math.abs(Math.sin(t * 0.03)) * 2.6 };
+      break;
+    }
+    case 'aplauso': {
+      // Aplauso lento: las manos se juntan delante del pecho una y otra vez.
+      const c = (1 - Math.cos(t * 0.011)) / 2;
+      g = { L: -0.7 - 0.45 * c, R: 0.7 + 0.45 * c, front: -1.25 - 0.2 * c, back: -1.05 - 0.2 * c, lean: 0, lift: 0 };
+      break;
+    }
+    case 'bostezo': {
+      // Bostezo: se estira con los brazos arriba y los baja despacio.
+      const s = Math.sin(Math.PI * clamp01(p / 0.8));
+      g = { L: 2.6 * s, R: -2.6 * s, front: -2.6 * s, back: 2.5 * s, lean: -0.06 * s, lift: 2.5 * s };
+      break;
+    }
+    case 'hombros': {
+      // Encogerse de hombros: los brazos abiertos hacia abajo y un saltito.
+      const pop = Math.sin(Math.PI * clamp01(p / 0.35));
+      g = { L: 0.95, R: -0.95, front: -0.7, back: 0.55, lean: 0, lift: 1 + 2 * pop };
+      break;
+    }
+    case 'senalar':
+    default: {
+      // Señalar y reír: el brazo estirado hacia delante y la otra mano a la tripa.
+      g = { L: -0.5, R: -1.6, front: -1.57, back: 0.35, lean: 0, lift: Math.abs(Math.sin(t * 0.03)) * 1.8 };
+      break;
+    }
+  }
+  const mix = (a: number, b: number) => a + (b - a) * env;
+  return { L: mix(rest.L, g.L), R: mix(rest.R, g.R), front: mix(rest.front, g.front), back: mix(rest.back, g.back), lean: mix(rest.lean, g.lean), lift: mix(rest.lift, g.lift) };
+}
 
 interface Palette {
   skin: string;
@@ -179,13 +265,36 @@ function arm(g: CanvasRenderingContext2D, P: Palette, x: number, y: number, len:
   g.restore();
 }
 
+/** Largo del pelo largo (melena, coleta, trenza): 1 con el largo del peinado tal cual (0,5). */
+const lenK = (a: Appearance) => 0.55 + 0.9 * a.hairLen;
+/** Volumen: el radio del pelo crece o mengua un 9 % arriba o abajo. */
+const volK = (a: Appearance) => 1 + (a.hairVol - 0.5) * 0.18;
+
 function hairBack(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: number, r: number, view: View) {
   // Lo que queda detrás de la cabeza (melena, trenza, coleta, capucha).
   const s = a.hairStyle;
   if (s === 'melena' && view !== 'back' && view !== 'back34') {
-    // De 3/4 de frente, la melena asoma más por el lado de la nuca (el oeste).
-    if (view === 'front34') shape(g, P.hairD, () => g.roundRect(-r * 1.14, hy - r * 0.2, r * 1.9, r * 1.55, r * 0.5));
-    else shape(g, P.hairD, () => g.roundRect(-r * (view === 'side' ? 1.05 : 1.08), hy - r * 0.2, r * (view === 'side' ? 1.3 : 2.16), r * 1.55, r * 0.5));
+    // De 3/4 de frente, la melena asoma más por el lado de la nuca (el oeste). 0.9.1: con su largo y su volumen.
+    const L = lenK(a);
+    const V = volK(a);
+    const h = r * 1.55 * L;
+    if (view === 'front34') shape(g, P.hairD, () => g.roundRect(-r * 1.14 * V, hy - r * 0.2, r * 1.9 * V, h, r * 0.5));
+    else shape(g, P.hairD, () => g.roundRect(-r * (view === 'side' ? 1.05 : 1.08) * V, hy - r * 0.2, r * (view === 'side' ? 1.3 : 2.16) * V, h, r * 0.5));
+    // Mechas en las puntas: la parte de abajo de la melena, del color de las mechas. De frente solo asoman por los
+    // lados (lo del medio queda detrás del cuello); de 3/4, por el lado de la nuca.
+    if (a.streaks === 'puntas') {
+      g.save();
+      g.globalAlpha = 0.85;
+      const y0 = hy - r * 0.2 + h * 0.62;
+      const tip = (x: number, wd: number) => shape(g, a.streakColor, () => g.roundRect(x, y0, wd, h * 0.38, r * 0.3), false);
+      if (view === 'side') tip(-r * 1.05 * V, r * 0.75 * V);
+      else if (view === 'front34') tip(-r * 1.14 * V, r * 0.4 * V);
+      else {
+        tip(-r * 1.08 * V, r * 0.42 * V);
+        tip(r * 1.08 * V - r * 0.42 * V, r * 0.42 * V);
+      }
+      g.restore();
+    }
   }
   if (s === 'capucha') shape(g, P.trimD, () => g.arc(view === 'side' ? -2 : view === 'front34' ? -1 : view === 'back34' ? 1 : 0, hy + 1, r * 1.28, 0, Math.PI * 2));
 }
@@ -200,15 +309,17 @@ function hairFront(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: n
     g.translate(shift, 0);
   }
   const s = a.hairStyle;
+  // 0.9.1: el volumen agranda o encoge el casco del pelo (no el rapado: es piel).
+  const rv = s === 'rapado' ? r : r * volK(a);
   const cap = (top: number, color: string, extra = 0) =>
     shape(g, color, () => {
-      if (view === 'back') g.arc(0, hy, r + 1 + extra, 0, Math.PI * 2);
+      if (view === 'back') g.arc(0, hy, rv + 1 + extra, 0, Math.PI * 2);
       else if (view === 'side') {
-        g.arc(-1.5, hy - 1, r + 1 + extra, Math.PI * 0.62, Math.PI * 1.95);
+        g.arc(-1.5, hy - 1, rv + 1 + extra, Math.PI * 0.62, Math.PI * 1.95);
         g.quadraticCurveTo(r * 0.6, hy - r * top, r * 0.2, hy - r * 0.15);
         g.closePath();
       } else {
-        g.arc(0, hy - 1.5, r + 1 + extra, Math.PI * 0.92, Math.PI * 2.08);
+        g.arc(0, hy - 1.5, rv + 1 + extra, Math.PI * 0.92, Math.PI * 2.08);
         g.quadraticCurveTo(r * 0.4, hy - r * top, 0, hy - r * 0.45);
         g.quadraticCurveTo(-r * 0.5, hy - r * top, -r - 1, hy - 1);
         g.closePath();
@@ -237,10 +348,10 @@ function hairFront(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: n
       g.beginPath();
       for (let k = 0; k < n; k++) {
         const ang = view === 'back' ? (k / n) * Math.PI * 2 : Math.PI * (0.95 + (k * 1.1) / (n - 1));
-        const cx = (view === 'side' ? -2 : 0) + Math.cos(ang) * r * 0.9;
-        const cy = hy - 1 + Math.sin(ang) * r * 0.9;
-        g.moveTo(cx + r * 0.45, cy);
-        g.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
+        const cx = (view === 'side' ? -2 : 0) + Math.cos(ang) * rv * 0.9;
+        const cy = hy - 1 + Math.sin(ang) * rv * 0.9;
+        g.moveTo(cx + rv * 0.45, cy);
+        g.arc(cx, cy, rv * 0.45, 0, Math.PI * 2);
       }
       g.fillStyle = tone(P.hair);
       g.fill();
@@ -252,7 +363,8 @@ function hairFront(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: n
     }
     case 'cresta':
       cap(0.5, P.skinD, -1);
-      shape(g, P.hair, () => g.roundRect(view === 'side' ? -r * 0.4 : -3.2, hy - r - 7, view === 'side' ? r * 1.2 : 6.4, view === 'back' ? r * 2.2 : 10, 3));
+      shape(g, P.hair, () => g.roundRect(view === 'side' ? -r * 0.4 : -3.2, hy - r - 7 * volK(a), view === 'side' ? r * 1.2 : 6.4, view === 'back' ? r * 2.2 : 10 * volK(a), 3));
+      if (a.streaks !== 'ninguna') shape(g, a.streakColor, () => g.roundRect(view === 'side' ? -r * 0.4 : -3.2, hy - r - 7 * volK(a), view === 'side' ? r * 1.2 : 6.4, 3.2, 1.6), false);
       break;
     default:
       cap(s === 'corto' ? 0.7 : 0.55, P.hair);
@@ -266,16 +378,20 @@ function hairFront(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: n
     g.arc(view === 'side' ? -3 : -2, hy - 2, r * 0.72, Math.PI * 1.15, Math.PI * 1.45);
     g.stroke();
   }
+  // 0.9.1: raya, flequillo y mechas (no con el rapado ni la capucha).
+  if (s !== 'rapado' && s !== 'capucha' && s !== 'cresta') hairDetails(g, a, P, hy, rv, view);
   // Piezas que asoman.
   if (s === 'mono') shape(g, P.hair, () => g.arc(view === 'side' ? -r * 0.9 : 0, hy - r * (view === 'side' ? 0.55 : 1.05), r * 0.42, 0, Math.PI * 2));
   if ((s === 'coleta' || s === 'trenza') && view !== 'front') {
     const x0 = view === 'side' ? -r * 1.05 : 0;
-    shape(g, P.hairD, () => g.roundRect(x0 - 3, hy - 2, 6, s === 'trenza' ? r * 2 : r * 1.5, 3));
+    const tail = (s === 'trenza' ? r * 2 : r * 1.5) * lenK(a);
+    shape(g, P.hairD, () => g.roundRect(x0 - 3, hy - 2, 6, tail, 3));
+    if (a.streaks === 'puntas') shape(g, a.streakColor, () => g.roundRect(x0 - 3, hy - 2 + tail * 0.65, 6, tail * 0.35, 3), false);
     if (s === 'trenza') {
       g.strokeStyle = tone(INK);
       g.lineWidth = 1.2;
       g.beginPath();
-      for (let k = 1; k < 4; k++) {
+      for (let k = 1; k < Math.max(2, Math.round(4 * lenK(a))); k++) {
         g.moveTo(x0 - 3, hy - 2 + k * r * 0.45);
         g.lineTo(x0 + 3, hy - 2 + k * r * 0.45 + 2);
       }
@@ -291,6 +407,100 @@ function hairFront(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: n
     g.stroke();
   }
   if (shift) g.restore();
+}
+
+/**
+ * Raya, flequillo y mechas sobre el casco del pelo (0.9.1). `view` ya viene sin los 3/4 (el pelo de 3/4 es el de
+ * frente o el de espaldas, corrido).
+ */
+function hairDetails(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy: number, r: number, view: 'front' | 'side' | 'back') {
+  // Raya: una línea del color oscuro del pelo, en medio o a un lado.
+  if (a.hairPart !== 'ninguna' && view !== 'side') {
+    const px = a.hairPart === 'centro' ? 0 : view === 'back' ? r * 0.38 : -r * 0.38;
+    g.strokeStyle = tone(P.hairD);
+    g.lineWidth = 1.6;
+    g.beginPath();
+    g.moveTo(px, hy - r - 0.5);
+    g.quadraticCurveTo(px * 1.05, hy - r * 0.8, px * 1.15, hy - r * (view === 'back' ? 0.2 : 0.55));
+    g.stroke();
+  } else if (a.hairPart !== 'ninguna' && view === 'side') {
+    g.strokeStyle = tone(P.hairD);
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.arc(-1.5, hy - 1, r * 0.92, Math.PI * 1.3, Math.PI * 1.72);
+    g.stroke();
+  }
+  // Flequillo: sobre la frente (de frente) o asomando delante (de lado).
+  if (a.fringe !== 'ninguno' && view !== 'back') {
+    const deep = a.fringe === 'largo' ? 0.2 : a.fringe === 'lado' ? 0.38 : 0.45;
+    shape(g, P.hair, () => {
+      if (view === 'side') {
+        g.moveTo(r * 0.05, hy - r * 0.95);
+        g.quadraticCurveTo(r * 0.85, hy - r * 0.85, r * 0.95, hy - r * deep);
+        g.quadraticCurveTo(r * 0.55, hy - r * (deep + 0.12), r * 0.2, hy - r * 0.55);
+        g.closePath();
+      } else if (a.fringe === 'recto') {
+        g.moveTo(-r * 0.78, hy - r * 0.62);
+        g.quadraticCurveTo(0, hy - r * 1.1, r * 0.78, hy - r * 0.62);
+        g.lineTo(r * 0.74, hy - r * deep);
+        g.lineTo(-r * 0.74, hy - r * deep);
+        g.closePath();
+      } else {
+        // De lado o largo: cae en diagonal hacia un ojo.
+        g.moveTo(-r * 0.8, hy - r * 0.6);
+        g.quadraticCurveTo(0, hy - r * 1.12, r * 0.82, hy - r * 0.55);
+        g.quadraticCurveTo(r * 0.2, hy - r * 0.5, -r * 0.55, hy - r * deep);
+        g.closePath();
+      }
+    });
+  }
+  // Mechas: mechones sobre el casco, un mechón delante o las puntas (las de la melena y la coleta van detrás).
+  if (a.streaks === 'mechones') {
+    g.strokeStyle = tone(a.streakColor);
+    g.lineWidth = 2.2;
+    g.beginPath();
+    const cx = view === 'side' ? -1.5 : 0;
+    for (const [k, a0, a1] of [[0.86, 1.12, 1.3], [0.7, 1.42, 1.62], [0.84, 1.7, 1.86]] as const) {
+      g.moveTo(cx + Math.cos(Math.PI * a0) * r * k, hy - 1 + Math.sin(Math.PI * a0) * r * k);
+      g.arc(cx, hy - 1, r * k, Math.PI * a0, Math.PI * a1);
+    }
+    g.stroke();
+  } else if (a.streaks === 'frontal' && view !== 'back') {
+    g.strokeStyle = tone(a.streakColor);
+    g.lineWidth = 3;
+    g.beginPath();
+    const x = view === 'side' ? r * 0.55 : -r * 0.55;
+    g.moveTo(x * 0.6, hy - r * 0.95);
+    g.quadraticCurveTo(x * 1.15, hy - r * 0.55, x * 1.2, hy - r * 0.05);
+    g.stroke();
+  } else if (a.streaks === 'puntas' && a.hairStyle !== 'melena') {
+    // Pelo corto: las puntas son el borde del casco.
+    g.strokeStyle = tone(a.streakColor);
+    g.lineWidth = 2;
+    g.beginPath();
+    if (view === 'back') g.arc(0, hy, r + 0.2, Math.PI * 0.05, Math.PI * 0.95);
+    else if (view === 'side') g.arc(-1.5, hy - 1, r + 0.2, Math.PI * 0.62, Math.PI * 1.0);
+    else {
+      g.arc(0, hy - 1.5, r + 0.2, Math.PI * 0.92, Math.PI * 1.08);
+      g.moveTo(Math.cos(Math.PI * 1.92) * (r + 0.2), hy - 1.5 + Math.sin(Math.PI * 1.92) * (r + 0.2));
+      g.arc(0, hy - 1.5, r + 0.2, Math.PI * 1.92, Math.PI * 2.08);
+    }
+    g.stroke();
+  }
+}
+
+/** Calcomanías de una ranura: centradas en (cx, cy), movidas en décimas de `reach` y de lado `size` (por su escala). */
+function drawDecals(g: CanvasRenderingContext2D, look: Appearance, slot: 'marca' | 'emblema', cx: number, cy: number, reach: number, size: number, squash: number) {
+  for (const d of look.decals) {
+    if (d.slot !== slot) continue;
+    const img = decalImage(d.id);
+    if (!img) continue;
+    const s = size * d.s;
+    const prev = g.globalAlpha;
+    if (gray > 0) g.globalAlpha = prev * (1 - gray * 0.6);
+    g.drawImage(img, cx + (d.x / 10) * reach - (s * squash) / 2, cy + (d.y / 10) * reach - s / 2, s * squash, s);
+    g.globalAlpha = prev;
+  }
 }
 
 function face(g: CanvasRenderingContext2D, P: Palette, hy: number, r: number, view: 'front' | 'front34' | 'side', blink: boolean, dead: boolean) {
@@ -364,26 +574,41 @@ function face(g: CanvasRenderingContext2D, P: Palette, hy: number, r: number, vi
 function torso(g: CanvasRenderingContext2D, a: Appearance, P: Palette, top: number, hip: number, w: number, view: View): string {
   const style = a.outfitStyle;
   const hw = w / 2;
+  // 0.9.1: los hombros pueden ser más anchos o más estrechos que la cadera.
+  const hs = hw * a.shoulders;
   const front = view === 'front' || view === 'front34';
   // De 3/4 de frente, la línea del pecho (botones, escote, hebilla) se corre hacia el este.
   const cx = view === 'front34' ? hw * 0.3 : 0;
-  const hem = style === 'tunica' ? hip + 9 : style === 'vestido' ? hip + 15 : hip + 2;
-  const flare = style === 'vestido' ? 6 : style === 'tunica' ? 2 : 0;
+  const hem = style === 'tunica' ? hip + 9 : style === 'vestido' ? hip + 15 : style === 'abrigo' ? hip + 14 : style === 'poncho' ? hip + 5 : style === 'harapos' ? hip + 8 : style === 'cruzada' ? hip + 4 : hip + 2;
+  const flare = style === 'vestido' ? 6 : style === 'tunica' ? 2 : style === 'abrigo' ? 3 : style === 'harapos' ? 3 : 0;
   shape(g, P.cloth, () => {
-    g.moveTo(-hw + 2, top);
-    g.quadraticCurveTo(-hw - 1, top + 2, -hw, top + 8);
-    g.lineTo(-hw - flare, hem);
-    g.lineTo(hw + flare, hem);
-    g.lineTo(hw, top + 8);
-    g.quadraticCurveTo(hw + 1, top + 2, hw - 2, top);
+    g.moveTo(-hs + 2, top);
+    g.quadraticCurveTo(-hs - 1, top + 2, -hs, top + 8);
+    if (style === 'harapos') {
+      // Bajo deshilachado: dientes irregulares.
+      g.lineTo(-hw - flare, hem - 2);
+      const n = 6;
+      for (let i = 1; i <= n; i++) g.lineTo(-hw - flare + ((2 * (hw + flare)) / n) * (i - 0.5), hem + (i % 2 ? 3 : -1));
+      g.lineTo(hw + flare, hem - 2);
+    } else if (style === 'poncho') {
+      // Poncho: cae en pico desde los hombros.
+      g.lineTo(-hs - 5, top + 15);
+      g.lineTo(0, hem + 4);
+      g.lineTo(hs + 5, top + 15);
+    } else {
+      g.lineTo(-hw - flare, hem);
+      g.lineTo(hw + flare, hem);
+    }
+    g.lineTo(hs, top + 8);
+    g.quadraticCurveTo(hs + 1, top + 2, hs - 2, top);
     g.closePath();
   });
   // Lado en sombra (este).
   g.fillStyle = tone(P.clothD);
   g.globalAlpha = 0.55;
   g.beginPath();
-  g.moveTo(hw * 0.35, top + 1);
-  g.lineTo(hw - 1, top + 4);
+  g.moveTo(hs * 0.35, top + 1);
+  g.lineTo(hs - 1, top + 4);
   g.lineTo(hw + flare - 1, hem - 1);
   g.lineTo(hw * 0.35 + flare * 0.4, hem - 1);
   g.closePath();
@@ -419,8 +644,8 @@ function torso(g: CanvasRenderingContext2D, a: Appearance, P: Palette, top: numb
       // De 3/4, la hombrera lejana se ve más pequeña.
       const farW = view === 'back34' ? 5 : 6.5;
       const farE = view === 'front34' ? 5 : 6.5;
-      shape(g, P.trim, () => g.ellipse(-hw + 1, top + 3, farW, farW === 5 ? 4 : 4.5, 0, 0, Math.PI * 2));
-      shape(g, P.trim, () => g.ellipse(hw - 1, top + 3, farE, farE === 5 ? 4 : 4.5, 0, 0, Math.PI * 2));
+      shape(g, P.trim, () => g.ellipse(-hs + 1, top + 3, farW, farW === 5 ? 4 : 4.5, 0, 0, Math.PI * 2));
+      shape(g, P.trim, () => g.ellipse(hs - 1, top + 3, farE, farE === 5 ? 4 : 4.5, 0, 0, Math.PI * 2));
     } else shape(g, P.trim, () => g.ellipse(1, top + 3, 6.5, 4.5, 0, 0, Math.PI * 2));
   }
   if (style === 'tunica' && front) {
@@ -431,12 +656,96 @@ function torso(g: CanvasRenderingContext2D, a: Appearance, P: Palette, top: numb
       g.closePath();
     }, false);
   }
-  // Cinturón o fajín.
-  if (style !== 'capa' || view === 'side') {
-    shape(g, style === 'vestido' ? P.trim : darken(P.boots, -0.2), () => g.rect(-hw - (style === 'vestido' ? 1 : 0), hip - 3, w + (style === 'vestido' ? 2 : 0), 4.5), false);
-    if (front && style !== 'vestido') shape(g, '#d8b45a', () => g.rect(cx - 2.2, hip - 3.5, 4.4, 5.5), false);
+  // 0.9.1: abrigo largo abierto (se ve la camisa), chaleco (mangas de camisa), poncho a franjas, chaqueta cruzada
+  // con dos filas de botones y harapos con un remiendo.
+  if (style === 'abrigo' && front) {
+    shape(g, lighten(a.pants, 0.3), () => {
+      g.moveTo(cx - 3, top + 1);
+      g.lineTo(cx + 3, top + 1);
+      g.lineTo(cx + 3.5, hem);
+      g.lineTo(cx - 3.5, hem);
+      g.closePath();
+    }, false);
+    shape(g, P.trim, () => {
+      g.moveTo(cx - 3, top);
+      g.lineTo(cx - 8, top + 7);
+      g.lineTo(cx - 3, top + 14);
+      g.closePath();
+      g.moveTo(cx + 3, top);
+      g.lineTo(cx + 8, top + 7);
+      g.lineTo(cx + 3, top + 14);
+      g.closePath();
+    }, false);
   }
-  return style === 'peto' ? lighten(a.pants, 0.25) : style === 'chaqueta' ? P.cloth : style === 'capa' ? lighten(a.trim, 0.3) : P.cloth;
+  if (style === 'chaleco' && front) {
+    shape(g, SHIRT, () => {
+      g.moveTo(cx - 5, top);
+      g.lineTo(cx, top + 12);
+      g.lineTo(cx + 5, top);
+      g.closePath();
+    }, false);
+    g.fillStyle = tone(P.trimD);
+    for (const y of [top + 14, top + 19, top + 24]) {
+      g.beginPath();
+      g.arc(cx + 1.5, y, 1.1, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  if (style === 'poncho') {
+    // Dos franjas del color del ribete, recortadas a la silueta del poncho.
+    g.save();
+    g.beginPath();
+    g.moveTo(-hs + 2, top);
+    g.lineTo(-hs - 5, top + 15);
+    g.lineTo(0, hem + 4);
+    g.lineTo(hs + 5, top + 15);
+    g.lineTo(hs - 2, top);
+    g.closePath();
+    g.clip();
+    g.strokeStyle = tone(P.trim);
+    g.lineWidth = 2.4;
+    g.beginPath();
+    for (const y of [top + 10, top + 16]) {
+      g.moveTo(-hs - 8, y);
+      g.lineTo(hs + 8, y);
+    }
+    g.stroke();
+    g.restore();
+  }
+  if (style === 'cruzada' && front) {
+    g.strokeStyle = tone(P.clothD);
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(cx - hs * 0.5, top + 1);
+    g.lineTo(cx + hw * 0.45, hip - 4);
+    g.stroke();
+    g.fillStyle = tone('#d8b45a');
+    for (const [bx, by] of [[cx + 2, top + 9], [cx + 2, top + 16], [cx + 8, top + 9], [cx + 8, top + 16]] as const) {
+      g.beginPath();
+      g.arc(bx, by, 1.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  if (style === 'harapos' && view !== 'side') {
+    shape(g, darken(a.pants, -0.15), () => g.roundRect(view === 'back' || view === 'back34' ? -hw + 4 : hw * 0.15, top + 11, 7, 6, 1), false);
+    g.strokeStyle = tone(P.clothD);
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(-hw * 0.6, top + 5);
+    g.lineTo(-hw * 0.3, top + 9);
+    g.moveTo(hw * 0.5, hem - 7);
+    g.lineTo(hw * 0.2, hem - 4);
+    g.stroke();
+  }
+  // Cinturón o fajín (ni con capa de frente, ni con poncho, abrigo o chaqueta cruzada; con harapos, una cuerda).
+  if ((style !== 'capa' || view === 'side') && style !== 'poncho' && style !== 'abrigo' && style !== 'cruzada') {
+    if (style === 'harapos') shape(g, '#8a7350', () => g.rect(-hw, hip - 2.5, w, 2.4), false);
+    else {
+      shape(g, style === 'vestido' ? P.trim : darken(P.boots, -0.2), () => g.rect(-hw - (style === 'vestido' ? 1 : 0), hip - 3, w + (style === 'vestido' ? 2 : 0), 4.5), false);
+      if (front && style !== 'vestido') shape(g, '#d8b45a', () => g.rect(cx - 2.2, hip - 3.5, 4.4, 5.5), false);
+    }
+  }
+  return style === 'peto' ? lighten(a.pants, 0.25) : style === 'chaqueta' ? P.cloth : style === 'capa' ? lighten(a.trim, 0.3) : style === 'chaleco' ? SHIRT : P.cloth;
 }
 
 /** Dibuja la figura con los pies en (x, y) y una altura de `h` píxeles. */
@@ -660,6 +969,9 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
   // Fase 10: pose de victoria (puños, un brazo o reverencia) y de presentación (firme, brazos cruzados o en jarras).
   const cel = pose.celebrating ? look.victory : null;
   const pres = pose.presenting && !pose.moving && !pose.dead ? look.pose : null;
+  // 0.9.1: gesto de burla (solo parado y si no está celebrando).
+  const tz = pose.taunt !== undefined && !pose.moving && !pose.dead && !cel && !pose.swimming ? tauntPose(look.taunt, pose.taunt, pose.t) : null;
+  if (tz?.lift) g.translate(0, -tz.lift);
   if (cel && cel !== 'reverencia') g.translate(0, -Math.abs(Math.sin(pose.t * 0.008)) * 12);
   if (cel === 'reverencia' && view !== 'side') {
     g.translate(0, 2);
@@ -670,14 +982,17 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
   g.lineCap = 'round';
 
   // Al caer, las rodillas ceden: baja la cadera y las piernas se acortan lo mismo, así los pies no se levantan.
-  const hip = -33 - bob + sink;
-  const top = -60 - bob + sink;
-  // De 3/4 el torso se ve algo más estrecho: está girado.
+  // 0.9.1: piernas más largas o más cortas suben o bajan todo lo de encima.
+  const legUp = 31 * (look.legs - 1);
+  const hip = -33 - legUp - bob + sink;
+  const top = -60 - legUp - bob + sink;
+  // De 3/4 el torso se ve algo más estrecho: está girado. Los brazos salen de los hombros (0.9.1: su anchura).
   const w = 28 * bw * (q ? 0.84 : 1);
+  const ws = w * look.shoulders;
   const headR = 16.5;
   const hy = top - headR + 1;
-  const lean = climbing ? (view === 'side' ? 0.16 : q ? 0.09 : 0) : pose.running ? (view === 'side' ? 0.1 : q ? 0.06 : 0) : cel === 'reverencia' ? (view === 'side' ? 0.34 : q ? 0.16 : 0) : 0;
-  const legLen = 31 - sink;
+  const lean = climbing ? (view === 'side' ? 0.16 : q ? 0.09 : 0) : pose.running ? (view === 'side' ? 0.1 : q ? 0.06 : 0) : cel === 'reverencia' ? (view === 'side' ? 0.34 : q ? 0.16 : 0) : tz ? (view === 'side' ? tz.lean : q ? tz.lean * 0.5 : 0) : 0;
+  const legLen = 31 * look.legs - sink;
   const capeColor = look.outfitStyle === 'capa' ? P.cloth : null;
 
   // Capa por detrás (de frente se ve por los lados; de lado ondea; de 3/4 asoma por el lado lejano).
@@ -746,7 +1061,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
   const armLen = 25;
   // Golpe: sube rápido y descarga (curva asimétrica); 0 sin pelear.
   const strike = pose.attack === undefined ? 0 : Math.sin(Math.min(1, Math.max(0, pose.attack)) ** 0.7 * Math.PI) * 2.3;
-  const armA = cel === 'punos' ? 2.7 : cel === 'reverencia' ? -0.5 : cel === 'brazo' ? 0.06 : pose.moving ? swing * (pose.running ? 0.9 : 0.6) : 0.06;
+  const armA = tz ? tz.back : cel === 'punos' ? 2.7 : cel === 'reverencia' ? -0.5 : cel === 'brazo' ? 0.06 : pose.moving ? swing * (pose.running ? 0.9 : 0.6) : 0.06;
   // El brazo de delante (de lado) es el que se alza con «un brazo».
   const frontA = cel === 'brazo' ? 2.7 : armA;
   const sleeveGuess = look.outfitStyle === 'peto' ? lighten(look.pants, 0.25) : look.outfitStyle === 'capa' ? lighten(look.trim, 0.3) : look.outfit;
@@ -754,9 +1069,10 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
   const qA = cel === 'punos' ? 2.7 : cel === 'reverencia' ? -0.45 : cel === 'brazo' ? 0.08 : pose.moving ? swing * (pose.running ? 0.8 : 0.5) : 0.08 + Math.sin(pose.t * BREATH) * 0.03;
   // Brazo de atrás (de lado) o el lejano (de 3/4).
   if (view === 'side') arm(g, P, 2, top + 3, armLen, climbing ? -2.2 + 0.5 * reach : armA, sleeveGuess, true);
-  const farA = climbing ? 2.4 - 0.4 * reach : qA;
-  if (q) arm(g, P, view === 'front34' ? w / 2 - 2.5 : -w / 2 + 2.5, top + 3, armLen - 1, view === 'front34' ? -farA : farA, sleeveGuess, true);
+  const farA = climbing ? 2.4 - 0.4 * reach : tz ? (view === 'front34' ? -tz.R : tz.L) : qA;
+  if (q) arm(g, P, view === 'front34' ? ws / 2 - 2.5 : -ws / 2 + 2.5, top + 3, armLen - 1, view === 'front34' ? -farA : farA, sleeveGuess, true);
   const sleeve = torso(g, look, P, top, hip, w, view);
+  if (view === 'front' || view === 'front34') drawDecals(g, look, 'emblema', view === 'front34' ? (w / 2) * 0.3 : 0, top + 13, w * 0.3, w * 0.46, view === 'front34' ? 0.84 : 1);
   // Espalda: capa, mochila o carcaj por encima del torso. De 3/4, la espalda queda corrida hacia el oeste.
   if (view === 'back' || view === 'back34') {
     const o = view === 'back34' ? -2 : 0;
@@ -777,8 +1093,8 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   if (q) {
-    const nearA = climbing ? 2.4 + 0.4 * reach : cel === 'brazo' ? 2.7 : qA + strike;
-    arm(g, P, view === 'front34' ? -w / 2 - 1.5 : w / 2 + 1.5, top + 3, armLen, view === 'front34' ? nearA : -nearA, sleeve, view === 'back34');
+    const nearA = climbing ? 2.4 + 0.4 * reach : cel === 'brazo' ? 2.7 : tz ? (view === 'front34' ? tz.L : -tz.R) : qA + strike;
+    arm(g, P, view === 'front34' ? -ws / 2 - 1.5 : ws / 2 + 1.5, top + 3, armLen, view === 'front34' ? nearA : -nearA, sleeve, view === 'back34');
     if (view === 'front34' && (look.accessory === 'mochila' || look.accessory === 'carcaj')) {
       g.strokeStyle = tone('#4a3624');
       g.lineWidth = 2.6;
@@ -796,10 +1112,10 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     }
   }
   if (view === 'front' || view === 'back') {
-    const s1 = cel === 'punos' || cel === 'brazo' ? 2.7 : cel === 'reverencia' ? -0.5 : pres === 'brazos' ? -1.25 : climbing ? 2.5 + 0.4 * reach : 0.12 + strike + (pose.moving ? swing * 0.35 : Math.sin(pose.t * BREATH) * 0.03);
-    const s2 = cel === 'punos' ? -2.7 : cel === 'brazo' ? -0.12 : cel === 'reverencia' ? 0.5 : pres === 'brazos' ? 1.25 : pres === 'cadera' ? -0.62 : climbing ? -(2.5 - 0.4 * reach) : -0.12 + (pose.moving ? swing * 0.35 : -Math.sin(pose.t * BREATH) * 0.03);
-    arm(g, P, -w / 2 - 1.5, top + 3, armLen, s1, sleeve, false);
-    arm(g, P, w / 2 + 1.5, top + 3, armLen, s2, sleeve, true);
+    const s1 = tz ? tz.L : cel === 'punos' || cel === 'brazo' ? 2.7 : cel === 'reverencia' ? -0.5 : pres === 'brazos' ? -1.25 : climbing ? 2.5 + 0.4 * reach : 0.12 + strike + (pose.moving ? swing * 0.35 : Math.sin(pose.t * BREATH) * 0.03);
+    const s2 = tz ? tz.R : cel === 'punos' ? -2.7 : cel === 'brazo' ? -0.12 : cel === 'reverencia' ? 0.5 : pres === 'brazos' ? 1.25 : pres === 'cadera' ? -0.62 : climbing ? -(2.5 - 0.4 * reach) : -0.12 + (pose.moving ? swing * 0.35 : -Math.sin(pose.t * BREATH) * 0.03);
+    arm(g, P, -ws / 2 - 1.5, top + 3, armLen, s1, sleeve, false);
+    arm(g, P, ws / 2 + 1.5, top + 3, armLen, s2, sleeve, true);
     if (view === 'front' && (look.accessory === 'mochila' || look.accessory === 'carcaj')) {
       g.strokeStyle = tone('#4a3624');
       g.lineWidth = 2.6;
@@ -836,6 +1152,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     if (view === 'front34') shape(g, P.skinD, () => g.ellipse(-headR * 0.8, hy + 2, 2.6, 3.8, 0, 0, Math.PI * 2));
     face(g, P, hy, headR, view === 'side' ? 'side' : view === 'front34' ? 'front34' : 'front', blink, pose.dead && e >= 1);
     faceExtras(g, look, P, hy, headR, view);
+    if (view !== 'side') drawDecals(g, look, 'marca', view === 'front34' ? headR * 0.16 : 0, hy, headR * 0.85, headR * 0.95, view === 'front34' ? 0.85 : 1);
   }
   hairFront(g, look, P, hy, headR, view);
   headwear(g, look, P, hy, headR, view);
@@ -859,7 +1176,7 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     if (view !== 'back' && view !== 'back34') shape(g, P.trimD, () => g.roundRect(view === 'side' ? -6 - (pose.moving ? 4 : 0) : view === 'front34' ? 6 : 4, top + 2, 5, 13, 2));
   }
   // Brazo de delante (de lado).
-  if (view === 'side') arm(g, P, -1, top + 3, armLen, climbing ? -2.2 - 0.5 * reach : -frontA - strike, sleeve, false);
+  if (view === 'side') arm(g, P, -1, top + 3, armLen, climbing ? -2.2 - 0.5 * reach : tz ? tz.front : -frontA - strike, sleeve, false);
   g.restore();
   g.restore();
   gray = 0;

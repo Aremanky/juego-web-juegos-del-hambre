@@ -1,7 +1,7 @@
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AdminUserDTO } from '@ceniza/shared';
+import type { AdminUserDTO, AdminUsersPageDTO } from '@ceniza/shared';
 import { api, errorMessage } from '../../lib/api';
 import { useAdminMatches, useAdminOverview, useAdminRooms, useAdminUsers, useMe } from '../../lib/queries';
 import { toast } from '../../stores/toast';
@@ -91,7 +91,8 @@ function Overview() {
 function Users({ meId }: { meId: string }) {
   const [q, setQ] = useState('');
   const term = useDeferredValue(q);
-  const { data: users, isLoading } = useAdminUsers(term);
+  const { data, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useAdminUsers(term);
+  const users = data?.pages.flatMap((p: AdminUsersPageDTO) => p.users);
   const run = useAdminAction();
   return (
     <>
@@ -142,6 +143,14 @@ function Users({ meId }: { meId: string }) {
             </tr>
           ))}
         </Table>
+      )}
+      {hasNextPage && (
+        <div className="admin-more">
+          <button className="btn" onClick={() => void fetchNextPage()} disabled={isFetchingNextPage} aria-busy={isFetchingNextPage}>
+            {isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+          </button>
+          <span className="small muted">Se ven {users?.length ?? 0}</span>
+        </div>
       )}
     </>
   );

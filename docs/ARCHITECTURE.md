@@ -54,7 +54,9 @@ se acepta desde el navegador.
 | IA de bots | `packages/engine/src/ai.ts` | Utility AI de bots y piloto automático, con las mismas intenciones que un humano | ✅ |
 | Resultados, historial y logros | `packages/engine/src/{stats,summary}.ts` + `modules/history` + `matches/repository.ts` | Estadísticas en el motor, resumen al terminar (`matches.summary`), estadísticas por participante, logros, historial con relaciones entre partidas | ✅ (0.9) |
 | Administración | `modules/admin` | Resumen del servidor, usuarios (rol, desactivar), salas (cerrar), partidas; nadie se quita el rol a sí mismo y siempre queda un administrador | ✅ (0.9) |
-| Cómputo en la GPU del anfitrión y del editor | (plan) | Modelos de bots opcionales, piezas generadas desde la foto y retrato estilizado (GDD §17) | ⏳ |
+| Modelos de la GPU | `scripts/models.ts` + `modules/models` | Descarga en la instalación a `MODELS_DIR` (sha256 e integridad de npm) y servido en `/models/` solo con sesión | ✅ (0.9.1) |
+| Piezas generadas | `modules/pieces` | PNG de su ranura con transparencia (marca 48 px, emblema 64 px), comprobado con sharp; los ve cualquiera con sesión y solo su dueño los pone o los borra | ✅ (0.9.1) |
+| Cómputo en la GPU del anfitrión | `modules/compute/broker.ts` | `ComputeBroker` por sala: frases de los bots con un modelo de lenguaje, comprobadas en el servidor (GDD §13 y §17) | ✅ (0.9.1) |
 
 ## Salas: concurrencia y consistencia
 
@@ -92,7 +94,8 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `match:move {x, y}` / `match:stop` | Ir a una casilla / parar al acabar el paso en curso |
 | `match:pause` / `match:vote {yes}` / `match:resume {ready}` | Pausa por votación y reanudación |
 | `match:forfeit` / `match:sync` | Abandonar la partida / pedir la instantánea completa |
-| `match:act {type, …}` | Fase 8: buscar, beber, usar, equipar, tirar, recoger, fabricar, postura, atacar, combate (elección de la ronda), aliarse, responder, abandonar, dar, cancelar |
+| `match:act {type, …}` | Fase 8: buscar, beber, usar, equipar, tirar, recoger, fabricar, postura, atacar, combate (elección de la ronda), aliarse, responder, abandonar, dar, cancelar. 0.9.1: `burla {target?}` |
+| `compute:caps {lenguaje}` / `compute:result {id, lines?, error?}` | 0.9.1: prestar la GPU a la sala y devolver las frases de un trabajo |
 
 | Servidor → cliente | Uso |
 |---|---|
@@ -101,6 +104,7 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `chat:message`, `notify` | Mensajes y avisos |
 | `match:snapshot` | Mapa (terreno, relieve y puntos de interés), reloj, ciclo de día y noche, personajes visibles y estado de pausa (al entrar, reconectar o cambiar de sala) |
 | `match:frame` | Fotograma incremental a 5 Hz: solo los personajes que han cambiado para ese destinatario |
+| `compute:job` / `compute:status` | 0.9.1: trabajo para quien presta su GPU (carácter, situación e indicaciones; nada de la partida) y cómo va |
 | `match:event` | Avisos de la partida (fases, caídas, pausas, conexiones, anochecer, amanecer, final). «Has llegado a…» solo se envía a quien descubre la región. Las frases de los bots (`kind: 'dice'`, con `actorId` y `say`) solo llegan a quien ve al bot y, si nombran a alguien, también le ve (`hearsLine`). Fase 8: los avisos personales (`nota`: botín, estados, lo que no se pudo hacer) solo a su dueño; emboscadas, rondas y desenlaces de combate (`ataque`, `combate`, `fincombate`) a sus protagonistas y a quien ve el sitio (`seesPoint`); alianzas, ofertas y respuestas a sus miembros; las traiciones, a todos |
 
 Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por mensaje: 256 KB.
@@ -120,9 +124,10 @@ Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por
 | `match_participants` | Personaje congelado al empezar, plaza, puesto final, causa y momento de la caída, y sus estadísticas (`stats`, desde la 0.9) |
 | `user_achievements` | Logros de cada usuario (uno de cada, con la partida en que se consiguió) |
 | `match_events` | Registro de cada evento con su tick y su hora de juego (base del historial y la cronología) |
+| `generated_pieces` | Piezas generadas en la GPU del jugador (0.9.1): ranura, nombre y tamaño; el PNG va en disco |
 
 Fotos en disco: `UPLOAD_DIR/photos/<usuario>/<foto>/original.webp`, `thumb.webp`, `avatar.vN.webp` (512 px)
-y `marker.vN.webp` (160 px). El original normalizado (≤2048 px, orientación EXIF aplicada, sin metadatos) se
+y `marker.vN.webp` (160 px). Piezas generadas: `UPLOAD_DIR/pieces/<usuario>/<pieza>.png`. El original normalizado (≤2048 px, orientación EXIF aplicada, sin metadatos) se
 conserva siempre: recortar de nuevo genera una versión nueva sin pérdida.
 
 Migraciones: Drizzle Kit genera SQL en `apps/server/drizzle/`; el servidor las aplica al arrancar.
@@ -234,7 +239,38 @@ El combate, la detección y las actividades se conectarán al mundo con los sist
 recursos, inventario); hoy los usan el simulador y la prueba de fuerza del editor, que corre `runMatchups`
 en un Web Worker.
 
-## Cómputo en la GPU del anfitrión (plan, fases 6–10)
+## Cómputo en la GPU del anfitrión y del editor (0.9.1)
+
+**Hecho en la 0.9.1.** Modelos e instalación: `scripts/models.ts` (`npm run models`, lo llaman `install.sh` y
+`update.sh`) baja a `MODELS_DIR` transformers.js 4.2.0, ONNX Runtime Web 1.26.0-dev.20260416 (la versión que lleva dentro
+transformers.js, con sus `.wasm`) y los modelos de Hugging Face, comprueba cada archivo (sha256 de Hugging Face o fijado
+en el catálogo `packages/shared/src/gpu/models.ts`, integridad sha512 de npm) y escribe `manifest.json`. El servidor
+los sirve en `/models/` solo con sesión. La biblioteca **no va en el paquete de la web**: los workers la importan en
+tiempo de ejecución desde `/models/lib/` (así no hace falta `onnxruntime-node` ni `sharp` en la web, y todo queda en la
+VM). Los modelos se guardan en la caché del navegador (`ceniza-modelos` y la de transformers.js).
+
+| Grupo | Modelo | Uso | Tamaño |
+|---|---|---|---|
+| base | transformers.js + ONNX Runtime Web | Ejecutar en WebGPU o WASM | ~92 MB |
+| cara | `Xenova/face-parsing` (SegFormer, fp16 y q8) | Partes de la cara → puntos y rasgos | ~262 MB |
+| estilo | `akhaliq/AnimeGANv2-ONNX` (face_paint_512_v2) | Retrato pintado | ~9 MB |
+| difusion | `schmuell/sd-turbo-ort-web` + tokenizador CLIP | Piezas nuevas en un paso | ~2,6 GB |
+| lenguaje | `onnx-community/Qwen2.5-0.5B-Instruct` (q4f16) | Frases de los bots en la GPU del anfitrión | ~495 MB |
+
+En la web (`apps/web/src/gpu/`): `caps.ts` mide WebGPU, f16, búfer máximo y memoria y lee el manifiesto; `modeFor`
+decide WebGPU, WASM o nada para cada trabajo. `gpu.worker.ts` hace las partes de la cara, el retrato pintado y las piezas
+(SD-Turbo: planificador Euler «trailing» en `sdTurbo.ts`, x0 = x − σ·ε, img2img desde t = 499). `faceAnalysis.ts` saca
+de la segmentación los puntos de la cara y los rasgos (puro, con pruebas); `pieceQC.ts` recorta a la plantilla de la
+ranura, reduce la paleta y comprueba la pieza. `llm.worker.ts` y `host.ts`: el anfitrión que presta su GPU escribe
+frases. El pegamento de los workers se ha probado en Chromium con una biblioteca falsa de la misma API (nombres, tipos y
+formas de los tensores); los modelos de verdad no se han podido ejecutar en el entorno de desarrollo (sin red).
+
+**Lo que se decidió no hacer en el anfitrión:** las decisiones de los bots (la red Experto). Un anfitrión tramposo
+podría devolver jugadas legales pero a su favor (que nadie le ataque) y la partida dejaría de ser reproducible. Si se
+entrena una red algún día, irá en el servidor. Tampoco hay generación del mapa en el anfitrión: el generador de CPU
+basta (GDD §7).
+
+### Diseño original (fases 6–10)
 
 **La IA de los bots no lo usa** (decidido en la 0.6.2, GDD §13). Medido con 23 bots en el mapa grande: 0,8 ms
 de media por tick de 100, p95 3,5 ms. Repartirla entre las GPU de los clientes añadiría ida y vuelta por la

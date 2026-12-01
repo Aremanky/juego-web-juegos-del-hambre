@@ -9,17 +9,32 @@ import { CAMEO_HAIR_STYLES, darken, type HairStyle } from './avatar.js';
 import { districtById, type Gender } from './districts.js';
 import type { Look, Mark, Portrait } from '../schemas/character.js';
 
-export const OUTFIT_STYLES = ['tunica', 'chaqueta', 'capa', 'peto', 'vestido', 'mono'] as const;
+/** Cortes de ropa: los seis de la 0.6.1 y, desde la 0.9.1, abrigo, chaleco, poncho, chaqueta cruzada y harapos. */
+export const OUTFIT_STYLES = ['tunica', 'chaqueta', 'capa', 'peto', 'vestido', 'mono', 'abrigo', 'chaleco', 'poncho', 'cruzada', 'harapos'] as const;
 export type OutfitStyle = (typeof OUTFIT_STYLES)[number];
 export const ACCESSORIES = ['ninguno', 'bufanda', 'mochila', 'carcaj', 'cinta'] as const;
 export type Accessory = (typeof ACCESSORIES)[number];
 export const BUILDS = ['delgada', 'media', 'robusta'] as const;
 export type Build = (typeof BUILDS)[number];
 
-export const OUTFIT_LABEL: Record<OutfitStyle, string> = { tunica: 'Túnica', chaqueta: 'Chaqueta', capa: 'Capa', peto: 'Peto de cuero', vestido: 'Vestido', mono: 'Mono de faena' };
+export const OUTFIT_LABEL: Record<OutfitStyle, string> = { tunica: 'Túnica', chaqueta: 'Chaqueta', capa: 'Capa', peto: 'Peto de cuero', vestido: 'Vestido', mono: 'Mono de faena', abrigo: 'Abrigo largo', chaleco: 'Chaleco', poncho: 'Poncho', cruzada: 'Chaqueta cruzada', harapos: 'Harapos' };
 export const ACCESSORY_LABEL: Record<Accessory, string> = { ninguno: 'Ninguno', bufanda: 'Bufanda', mochila: 'Mochila', carcaj: 'Carcaj', cinta: 'Cinta' };
 export const BUILD_LABEL: Record<Build, string> = { delgada: 'Delgada', media: 'Media', robusta: 'Robusta' };
 export const HAIR_LABEL: Record<HairStyle, string> = { corto: 'Corto', melena: 'Melena', mono: 'Moño', trenza: 'Trenza', rizos: 'Rizos', cresta: 'Cresta', rapado: 'Rapado', capucha: 'Capucha', coleta: 'Coleta' };
+
+// ---- 0.9.1: peinados paramétricos (largo, volumen, raya, flequillo y mechas), cuerpo y piel continuos.
+export const HAIR_PARTS = ['ninguna', 'lado', 'centro'] as const;
+export type HairPart = (typeof HAIR_PARTS)[number];
+export const FRINGES = ['ninguno', 'recto', 'lado', 'largo'] as const;
+export type Fringe = (typeof FRINGES)[number];
+export const STREAKS = ['ninguna', 'mechones', 'puntas', 'frontal'] as const;
+export type Streaks = (typeof STREAKS)[number];
+/** Rubio claro, platino, cobre, rojo, azul y violeta. */
+export const STREAK_COLORS = ['#e2c27a', '#e8e4da', '#b8642e', '#a8282e', '#3f6fae', '#7a4fa0'] as const;
+export const HAIR_PART_LABEL: Record<HairPart, string> = { ninguna: 'Sin raya', lado: 'A un lado', centro: 'En medio' };
+export const FRINGE_LABEL: Record<Fringe, string> = { ninguno: 'Sin flequillo', recto: 'Recto', lado: 'De lado', largo: 'Largo' };
+export const STREAKS_LABEL: Record<Streaks, string> = { ninguna: 'Sin mechas', mechones: 'Mechones', puntas: 'Puntas', frontal: 'Mechón delante' };
+export const STREAK_COLOR_LABEL = ['Rubio claro', 'Platino', 'Cobre', 'Rojo', 'Azul', 'Violeta'] as const;
 
 // ---- Fase 10: cara, vello, marcas, complementos y poses (Look v2). Todo opcional y compatible con el de la 0.6.1.
 export const FACE_SHAPES = ['ovalada', 'redonda', 'cuadrada', 'alargada', 'corazon'] as const;
@@ -61,6 +76,12 @@ export const POSES = ['firme', 'brazos', 'cadera'] as const;
 export type PresentPose = (typeof POSES)[number];
 export const VICTORY_POSES = ['punos', 'brazo', 'reverencia'] as const;
 export type VictoryPose = (typeof VICTORY_POSES)[number];
+/** Gesto de burla en la partida (0.9.1): lo ven quienes te ven y no cambia nada del juego. */
+export const TAUNTS = ['llamar', 'risa', 'aplauso', 'bostezo', 'hombros', 'senalar'] as const;
+export type TauntStyle = (typeof TAUNTS)[number];
+/** Lo que dura el gesto y la espera hasta poder repetirlo (ms de reloj de partida). */
+export const TAUNT_MS = 1800;
+export const TAUNT_COOLDOWN_MS = 8000;
 
 export const FACE_LABEL: Record<FaceShape, string> = { ovalada: 'Ovalada', redonda: 'Redonda', cuadrada: 'Cuadrada', alargada: 'Alargada', corazon: 'De corazón' };
 export const EYE_LABEL: Record<EyeShape, string> = { almendra: 'Almendrados', redondos: 'Redondos', rasgados: 'Rasgados', caidos: 'Caídos' };
@@ -79,6 +100,7 @@ export const GLOVE_LABEL: Record<GloveStyle, string> = { ninguno: 'Sin guantes',
 export const JEWEL_LABEL: Record<JewelStyle, string> = { ninguna: 'Nada', collar: 'Collar', pendientes: 'Pendientes', brazalete: 'Brazalete de la alianza', brujula: 'Brújula', colmillos: 'Collar de colmillos', insignia: 'Insignia', medalla: 'Medalla' };
 export const POSE_LABEL: Record<PresentPose, string> = { firme: 'Firme', brazos: 'Brazos cruzados', cadera: 'Mano en la cadera' };
 export const VICTORY_LABEL: Record<VictoryPose, string> = { punos: 'Puños arriba', brazo: 'Brazo alzado', reverencia: 'Reverencia' };
+export const TAUNT_LABEL: Record<TauntStyle, string> = { llamar: 'Ven aquí', risa: 'Carcajada', aplauso: 'Aplauso lento', bostezo: 'Bostezo', hombros: 'Encogerse de hombros', senalar: 'Señalar y reír' };
 
 /** Tonos de piel: [base, sombra]. */
 export const SKIN_TONES = [
@@ -109,6 +131,38 @@ export const OUTFIT_COLORS = ['#8c3b2e', '#b5652e', '#c49a3a', '#6b7a3a', '#3f6b
 export const PANTS_COLORS = ['#3b342c', '#2e3238', '#4a3b2a', '#55503f', '#2b2b2b', '#5a4a3a'] as const;
 const BOOTS = ['#2a1f17', '#3b2a1e', '#1c1a18'] as const;
 
+const hexRgb = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const rgbHex = ([r, g, b]: number[]) => '#' + [r, g, b].map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
+const lerpHex = (a: string, b: string, t: number) => {
+  const x = hexRgb(a);
+  const y = hexRgb(b);
+  return rgbHex(x.map((v, i) => v + (y[i] - v) * t));
+};
+/** Subtono: cálido (dorado) o frío (rosado). */
+const WARM = '#d99a52';
+const COOL = '#c98a96';
+
+/**
+ * Piel continua (0.9.1): `tone` de 0 (la más clara del muestrario) a 1 (la más oscura), entre los tonos del muestrario;
+ * `warm` de −1 (frío, rosado) a 1 (cálido, dorado). En los tonos del muestrario y sin subtono da exactamente esos.
+ */
+export function skinOf(tone: number, warm = 0): [string, string] {
+  const t = Math.min(1, Math.max(0, tone)) * (SKIN_TONES.length - 1);
+  const i = Math.min(SKIN_TONES.length - 2, Math.floor(t));
+  const f = t - i;
+  let base: string = f === 0 ? SKIN_TONES[i][0] : lerpHex(SKIN_TONES[i][0], SKIN_TONES[i + 1][0], f);
+  let shade: string = f === 0 ? SKIN_TONES[i][1] : lerpHex(SKIN_TONES[i][1], SKIN_TONES[i + 1][1], f);
+  if (i === SKIN_TONES.length - 2 && f === 1) [base, shade] = [SKIN_TONES[i + 1][0], SKIN_TONES[i + 1][1]];
+  const w = Math.min(1, Math.max(-1, warm));
+  if (w) {
+    const k = Math.abs(w) * 0.14;
+    const to = w > 0 ? WARM : COOL;
+    base = lerpHex(base, to, k);
+    shade = lerpHex(shade, darken(to, 0.2), k);
+  }
+  return [base, shade];
+}
+
 export interface Appearance {
   skin: string;
   skinShade: string;
@@ -127,6 +181,18 @@ export interface Appearance {
   build: number;
   /** Estatura relativa: 0,94–1,06. */
   height: number;
+  /** 0.9.1: proporciones. Anchura de hombros y largo de piernas (0,9–1,1; 1 es lo normal). */
+  shoulders: number;
+  legs: number;
+  /** 0.9.1: peinado paramétrico. Largo y volumen de 0 a 1 (0,5 es el del peinado tal cual). */
+  hairLen: number;
+  hairVol: number;
+  hairPart: HairPart;
+  fringe: Fringe;
+  streaks: Streaks;
+  streakColor: string;
+  /** 0.9.1: piezas generadas (calcomanías de la cara o del pecho). */
+  decals: { id: string; slot: 'marca' | 'emblema'; x: number; y: number; s: number }[];
   // Fase 10 (Look v2).
   face: FaceShape;
   eyes: EyeShape;
@@ -145,6 +211,7 @@ export interface Appearance {
   jewel: JewelStyle;
   pose: PresentPose;
   victory: VictoryPose;
+  taunt: TauntStyle;
 }
 
 /** Marca con su color ya resuelto (las de la piel toman un tono más oscuro de la piel). */
@@ -180,6 +247,14 @@ export function botLook(seed: string, gender: Gender): Look {
   if (r.chance(0.15)) look.gloves = r.pick(['cuero', 'vendas'] as const);
   if (r.chance(0.15)) look.jewel = r.pick(gender === 'F' ? (['collar', 'pendientes'] as const) : (['collar'] as const));
   if (r.chance(0.2)) look.marks = [{ k: r.pick(['pecas', 'cicatriz', 'lunar', 'pintura'] as const), x: r.int(-6, 6), y: r.int(-2, 6) }];
+  // 0.9.1 (al final, para no cambiar lo de antes): pelo con su largo, su volumen y a veces flequillo o mechas.
+  look.hairLen = r.int(20, 85) / 100;
+  look.hairVol = r.int(30, 70) / 100;
+  if (r.chance(0.25)) look.fringe = r.pick(['recto', 'lado', 'largo'] as const);
+  if (r.chance(0.08)) {
+    look.streaks = r.pick(['mechones', 'puntas', 'frontal'] as const);
+    look.streakColor = r.int(0, STREAK_COLORS.length - 1);
+  }
   return look;
 }
 
@@ -205,9 +280,11 @@ export function appearanceOf(a: AppearanceInput): Appearance {
   const boots = r.pick(BOOTS);
   const buildBase = (a.gender === 'F' ? 0.93 : 1.04) + r.int(-4, 4) / 100;
   const L = a.look ?? {};
-  const [skin, skinShade] = SKIN_TONES[L.skin ?? skinIdx] ?? SKIN_TONES[skinIdx];
+  // 0.9.1: tono continuo y subtono; sin ellos, el del muestrario tal cual.
+  const [skin, skinShade] = L.skinTone !== undefined || L.skinWarm ? skinOf(L.skinTone ?? (L.skin ?? skinIdx) / (SKIN_TONES.length - 1), L.skinWarm ?? 0) : (SKIN_TONES[L.skin ?? skinIdx] ?? SKIN_TONES[skinIdx]);
   const [hair, hairShade] = HAIR_COLORS[L.hairColor ?? hairIdx] ?? HAIR_COLORS[hairIdx];
-  const build = L.build === 'delgada' ? buildBase - 0.08 : L.build === 'robusta' ? buildBase + 0.1 : buildBase;
+  // 0.9.1: complexión continua (de −1, delgada, a 1, robusta); sin ella, la de los tres pasos.
+  const build = L.buildW !== undefined ? buildBase + (L.buildW < 0 ? 0.08 : 0.1) * L.buildW : L.build === 'delgada' ? buildBase - 0.08 : L.build === 'robusta' ? buildBase + 0.1 : buildBase;
   // Fase 10: la cara se deriva de la semilla (su propio azar: lo de antes no cambia); los complementos, si no
   // se han elegido, no se llevan.
   const fr = new Rng('rostro:' + seed);
@@ -237,6 +314,8 @@ export function appearanceOf(a: AppearanceInput): Appearance {
     jewel: L.jewel ?? 'ninguna',
     pose: L.pose ?? pose,
     victory: L.victory ?? victory,
+    // Su propio azar: añadirlo no cambia nada de lo que ya salía de la semilla.
+    taunt: L.taunt ?? new Rng('burla:' + seed).pick(TAUNTS),
     skin,
     skinShade,
     hair,
@@ -250,5 +329,14 @@ export function appearanceOf(a: AppearanceInput): Appearance {
     boots,
     build,
     height: 1 + (L.height ?? 0) * 0.03,
+    shoulders: 1 + (L.shoulders ?? 0) * 0.1,
+    legs: 1 + (L.legs ?? 0) * 0.1,
+    hairLen: L.hairLen ?? 0.5,
+    hairVol: L.hairVol ?? 0.5,
+    hairPart: L.hairPart ?? 'ninguna',
+    fringe: L.fringe ?? 'ninguno',
+    streaks: L.streaks ?? 'ninguna',
+    streakColor: STREAK_COLORS[L.streakColor ?? 0] ?? STREAK_COLORS[0],
+    decals: (L.decals ?? []).map((d) => ({ id: d.id, slot: d.slot, x: d.x, y: d.y, s: d.s ?? 1 })),
   };
 }

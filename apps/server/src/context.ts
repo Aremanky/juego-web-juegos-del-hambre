@@ -5,6 +5,7 @@ import type { AppConfig } from './config';
 import { createDb, type DB } from './db/client';
 import { AuthService } from './modules/auth/service';
 import { PhotoService } from './modules/photos/service';
+import { PieceService } from './modules/pieces/service';
 import { TemplateService } from './modules/characters/service';
 import { RoomRepository } from './modules/rooms/repository';
 import { RoomManager } from './modules/rooms/manager';
@@ -27,6 +28,7 @@ export interface AppContext {
   events: EventEmitter<AppEvents>;
   auth: AuthService;
   photos: PhotoService;
+  pieces: PieceService;
   templates: TemplateService;
   rooms: RoomRepository;
   chat: ChatService;
@@ -40,7 +42,8 @@ export interface AppContext {
 export function createContext(config: AppConfig, log: FastifyBaseLogger): AppContext {
   const { pool, db } = createDb(config.DATABASE_URL);
   const photos = new PhotoService(db, config);
-  const templates = new TemplateService(db, config, photos);
+  const pieces = new PieceService(db, config);
+  const templates = new TemplateService(db, config, photos, pieces);
   const rooms = new RoomRepository(db);
   const chat = new ChatService(db);
   const matches = new MatchRepository(db);
@@ -52,6 +55,7 @@ export function createContext(config: AppConfig, log: FastifyBaseLogger): AppCon
     events: new EventEmitter<AppEvents>(),
     auth: new AuthService(db, config),
     photos,
+    pieces,
     templates,
     rooms,
     chat,
