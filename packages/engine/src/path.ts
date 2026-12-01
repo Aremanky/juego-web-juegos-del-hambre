@@ -69,7 +69,13 @@ export function stepCost(map: GameMap, to: Cell, diagonal: boolean, costs?: read
   return (diagonal ? Math.SQRT2 : 1) * (costs ? costs[tile] : terrainCost(tile));
 }
 
-export function findPath(map: GameMap, from: Cell, to: Cell, maxExpanded = 30_000, costs?: readonly number[]): Cell[] | null {
+/**
+ * Lo que cuesta de más pisar una casilla que se quiere evitar (una trampa o una mina que se conoce): no se cierra,
+ * así que si es el único paso se pasa, pero se rodea si hay otro camino de menos de unas 25 casillas más.
+ */
+export const AVOID_COST = 25;
+
+export function findPath(map: GameMap, from: Cell, to: Cell, maxExpanded = 30_000, costs?: readonly number[], avoid?: ReadonlySet<number>): Cell[] | null {
   if (!inBounds(map, to.x, to.y) || !inBounds(map, from.x, from.y)) return null;
   if (from.x === to.x && from.y === to.y) return [];
   const n = map.size;
@@ -103,7 +109,7 @@ export function findPath(map: GameMap, from: Cell, to: Cell, maxExpanded = 30_00
       if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
       const ni = ny * n + nx;
       if (closed[ni] || map.blocked?.[ni]) continue;
-      const cost = g[cur] + dist * (costs ? costs[map.tiles[ni]] : terrainCost(map.tiles[ni]));
+      const cost = g[cur] + dist * (costs ? costs[map.tiles[ni]] : terrainCost(map.tiles[ni])) + (avoid?.has(ni) ? AVOID_COST : 0);
       if (cost < g[ni]) {
         g[ni] = cost;
         came[ni] = cur;

@@ -82,6 +82,7 @@ export const BOT_ACTION_LABEL: Record<BotAction, string> = {
   mision: 'cumple una misión',
   pactar: 'propone un pacto',
   rescatar: 'va a liberar a un aliado',
+  negociar: 'propone un trueque',
 };
 
 export interface BotMind {
@@ -97,6 +98,8 @@ export interface BotMind {
   water?: Cell | null;
   /** A quién propuso alianza y cuándo (no insiste). */
   proposed?: Record<string, number>;
+  /** Trueques propuestos (0.9.2): cambia lo que pide para no insistir siempre con lo mismo. */
+  tradeTries?: number;
 }
 
 interface Option {
@@ -119,6 +122,8 @@ const MAX_LEG = 40;
 const ODDS_RUNS: Record<DifficultyKey, number> = { facil: 4, normal: 10, dificil: 20, experto: 30 };
 const ATTACK_RANGE = 6;
 const PROPOSE_AGAIN_MS = 180_000;
+/** Entre dos trueques al mismo (pidiendo otra cosa cada vez, como quien regatea). */
+const TRADE_AGAIN_MS = 20_000;
 
 /**
  * Simulaciones de combate como mucho por tick entre todos los bots. Al empezar, todos se ven en el anillo
@@ -667,10 +672,48 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
         const s = combine([clamp01((odds - 0.55) / 0.3), 1 - pers.loyalty, lateness, 0.3 + pers.aggression * 0.7]) * 0.85;
         if (s > 0.05) opts.push({ action: 'traicionar', score: s, goal: null, targetId: id, act: { type: 'atacar', target: id } });
       }
-      // Pacto de no agresión con quien le da miedo (los sociables).
-      if (threat && threat.v > 0.25 && threat.s.dist <= 10 && pers.sociability > 0.35 && !pactBetween(w, a.id, threat.s.o.id) && !pending) {
+      // Pacto de no agresión con quien le da miedo (los sociables; desde la 0.9.2, con menos miedo basta).
+      if (threat && threat.v > 0.15 && threat.s.dist <= 10 && pers.sociability > 0.25 && !pactBetween(w, a.id, threat.s.o.id) && !pending) {
         mind.proposed ??= {};
         if (w.t - (mind.proposed['pacto:' + threat.s.o.id] ?? -Infinity) >= PROPOSE_AGAIN_MS) opts.push({ action: 'pactar', score: combine([threat.v, 0.3 + pers.sociability * 0.6, 1 - pers.aggression * 0.5]) * 0.75, goal: null, targetId: threat.s.o.id, act: { type: 'pacto', target: threat.s.o.id, min: 10 } });
+      }
+      const allies = new Set(alliesOf(w, a));
+      // Pacto entre iguales (0.9.2): sin miedo, pero sin ventaja clara, a los sociables y a los prudentes les conviene
+      // no pelearse. Solo con quien ha estimado (lo ha visto pelear o le ha medido) y sin traiciones de por medio.
+      if (!pending && alive > 4 && pers.aggression < 0.6 && pers.sociability + pers.caution * 0.5 > 0.45) {
+        mind.proposed ??= {};
+        let peer: Seen | null = null;
+        for (const s of seen) {
+          if (s.dist > 10 || allies.has(s.o.id) || pactBetween(w, a.id, s.o.id) || s.o.enc != null) continue;
+          if (w.t - (mind.proposed['pacto:' + s.o.id] ?? -Infinity) < PROPOSE_AGAIN_MS) continue;
+          if (w.betrayals.some((b) => b.by === s.o.id && b.victim === a.id)) continue;
+          const odds = mind.odds[s.o.id]?.p;
+          if (odds === undefined || odds < 0.35 || odds > 0.65) continue;
+          if (!peer || s.dist < peer.dist) peer = s;
+        }
+        if (peer) opts.push({ action: 'pactar', score: combine([0.25 + pers.sociability * 0.5, 1 - pers.aggression * 0.6, 1 - danger * 0.5]) * 0.55, goal: null, targetId: peer.o.id, act: { type: 'pacto', target: peer.o.id, min: 10 } });
+      }
+      // Trueques (0.9.2): ofrece lo que menos le sirve por lo que más le falta. No ve la mochila de nadie: pide lo más
+      // corriente de lo que necesita (cambiando cada vez) y el otro decide con lo que lleva. A un aliado o a quien tiene
+      // un pacto con él se acerca; a los demás, solo si ya están al lado y no le dan miedo.
+      const wantKey = !pending && danger < 0.35 ? tradeWant(a, need, mind.tradeTries ?? 0) : null;
+      if (wantKey) {
+        mind.proposed ??= {};
+        let partner: Seen | null = null;
+        for (const s of seen) {
+          if (s.o.enc != null || s.dist > 10) continue;
+          const friend = allies.has(s.o.id) || !!pactBetween(w, a.id, s.o.id);
+          if (!friend && (s.dist > 2.8 || (mind.odds[s.o.id]?.p ?? 0.5) < 0.3 || s.o.rep < 40)) continue;
+          if (w.t - (mind.proposed['trueque:' + s.o.id] ?? -Infinity) < TRADE_AGAIN_MS) continue;
+          if (!partner || s.dist < partner.dist) partner = s;
+        }
+        const giveKey = partner ? tradeGive(a, need, wantKey, partner.o) : null;
+        if (partner && giveKey) {
+          const urgency = Math.max(need.thirst, need.hunger, need.hurt);
+          const score = combine([0.25 + urgency * 0.6, 0.3 + pers.sociability * 0.6, 1 - danger]) * 0.6;
+          if (partner.dist <= 2.8) opts.push({ action: 'negociar', score, goal: null, targetId: partner.o.id, act: { type: 'trueque', target: partner.o.id, give: giveKey, get: wantKey } });
+          else opts.push({ action: 'negociar', score: score * 0.8, goal: { x: Math.round(partner.pos.x), y: Math.round(partner.pos.y) }, targetId: partner.o.id });
+        }
       }
     }
     // Fase 8 completa: fuego, trampas, robo, explosivos y bengalas.
@@ -833,18 +876,80 @@ export function acceptsPact(w: World, a: ActorState, from: ActorState): boolean 
   if (a.kind === 'human' && (a.strategy?.alliance ?? 'evaluar') !== 'evaluar') return a.strategy?.alliance === 'aceptar';
   const pers = PERSONALITIES[personalityOf(a)].weights;
   const odds = a.mind?.odds[from.id]?.p ?? 0.5;
-  let score = 0.3 + pers.sociability * 0.35 + (from.rep - 50) / 120 + (odds < 0.5 ? 0.25 : -0.1) - pers.aggression * 0.25;
+  // Desde la 0.9.2, entre iguales también le conviene (antes solo aceptaba quien tenía las de perder).
+  let score = 0.35 + pers.sociability * 0.35 + (from.rep - 50) / 120 + (odds < 0.45 ? 0.25 : odds < 0.6 ? 0.1 : -0.1) - pers.aggression * 0.25;
   if (w.betrayals.some((b) => b.by === from.id)) score -= 0.35;
   if (w.actors.filter((x) => x.alive).length <= 3) score -= 0.4;
   score += (w.rng.next() - 0.5) * 0.25;
   return score >= 0.5;
 }
 
-/** Un trueque le conviene si lo que recibe le vale más que lo que da. */
-export function acceptsTrade(a: ActorState, give: ItemKey, get: ItemKey): boolean {
+/** Lo que ha propuesto, para no insistir (y, en los trueques, para pedir otra cosa la próxima vez). */
+function noteProposal(w: World, mind: BotMind, act: Act): void {
+  if (act.type === 'aliarse') (mind.proposed ??= {})[act.target] = w.t;
+  if (act.type === 'pacto') (mind.proposed ??= {})['pacto:' + act.target] = w.t;
+  if (act.type === 'trueque') {
+    (mind.proposed ??= {})['trueque:' + act.target] = w.t;
+    mind.tradeTries = (mind.tradeTries ?? 0) + 1;
+  }
+}
+
+/** Lo que pide en un trueque según lo que más le falta: lo más corriente de cada cosa, cambiando en cada intento. */
+const TRADE_ASK: Record<'thirst' | 'hunger' | 'hurt', readonly ItemKey[]> = {
+  thirst: ['aguaPotable', 'cantimplora', 'aguaTurbia'],
+  hunger: ['racion', 'bayas', 'galleta', 'pescadoAsado', 'raices'],
+  hurt: ['vendas', 'unguento', 'botiquin'],
+};
+export function tradeWant(a: ActorState, need: { hunger: number; thirst: number; hurt: number }, tries: number): ItemKey | null {
+  const lacks = (pred: (k: ItemKey) => boolean) => !a.inv.some((s) => pred(s.k));
+  const which: ('thirst' | 'hunger' | 'hurt')[] = [];
+  if (need.thirst > 0.3 && lacks(isDrink)) which.push('thirst');
+  if (need.hunger > 0.3 && lacks(isFood)) which.push('hunger');
+  if (need.hurt > 0.3 && lacks((k) => ITEMS[k].kind === 'medicina')) which.push('hurt');
+  if (!which.length) return null;
+  which.sort((x, y) => need[y] - need[x]);
+  const list = TRADE_ASK[which[0]];
+  return list[tries % list.length];
+}
+
+/** Lo que vale un objeto para el otro sin ver su mochila: solo el arma que empuña, que se ve. */
+function guessValue(k: ItemKey, other: ActorState): number {
+  const d = ITEMS[k];
+  if (d.weapon) {
+    const theirs = other.eq.w ? ITEMS[other.eq.w].weapon : undefined;
+    return WEAPONS[d.weapon].base > WEAPONS[theirs ?? 'punos'].base + 2 ? 0.6 : 0.05;
+  }
+  if (d.armor) return 0.4;
+  if (k === 'mochila') return 0.45;
+  if (d.kind === 'agua' || d.kind === 'medicina') return 0.4;
+  if (d.kind === 'comida') return k === 'bayasOscuras' ? 0.05 : 0.35;
+  if (d.kind === 'herramienta') return 0.25;
+  return 0.12;
+}
+
+/** Lo que ofrece: lo que más gana al darlo (le sirve poco a él y a los demás les suele servir). Nada si no le compensa. */
+export function tradeGive(a: ActorState, need: { hunger: number; thirst: number; hurt: number }, wantKey: ItemKey, other: ActorState): ItemKey | null {
+  const wantV = itemValue(a, wantKey, need);
+  let best: { k: ItemKey; v: number } | null = null;
+  for (const s of a.inv) {
+    const k = s.k;
+    if (k === wantKey || k === a.eq.w || k === a.eq.a || k === 'bayasOscuras') continue;
+    const mine = itemValue(a, k, need);
+    if (mine >= wantV - 0.1) continue;
+    const gain = guessValue(k, other) - mine;
+    if (gain > 0.05 && (!best || gain > best.v)) best = { k, v: gain };
+  }
+  return best?.k ?? null;
+}
+
+/**
+ * Un trueque le conviene si lo que recibe le vale más que lo que da. Con un aliado o con quien tiene un pacto
+ * (0.9.2), también si pierde un poco: le ayuda.
+ */
+export function acceptsTrade(a: ActorState, give: ItemKey, get: ItemKey, friend = false): boolean {
   const need = { hunger: clamp01((60 - a.food) / 50), thirst: clamp01((65 - a.water) / 55), hurt: 1 - a.hp / maxHpOf(a) };
   if (get === a.eq.w || get === a.eq.a) return false;
-  return itemValue(a, give, need) > itemValue(a, get, need) + 0.05;
+  return itemValue(a, give, need) > itemValue(a, get, need) + (friend ? -0.1 : 0.05);
 }
 
 /** Ya está haciendo lo que pide la opción (no hace falta repetir la orden). */
@@ -919,12 +1024,10 @@ function decide(w: World, a: ActorState, ev: WorldEvent[]): void {
     if (already(a, best)) return;
     try {
       ev.push(...actIntent(w, a.id, best.act));
-      if (best.act.type === 'aliarse') (mind.proposed ??= {})[best.act.target] = w.t;
-      if (best.act.type === 'pacto') (mind.proposed ??= {})['pacto:' + best.act.target] = w.t;
+      noteProposal(w, mind, best.act);
     } catch (e) {
       if (!(e instanceof IntentError)) throw e;
-      if (best.act.type === 'aliarse') (mind.proposed ??= {})[best.act.target] = w.t;
-      if (best.act.type === 'pacto') (mind.proposed ??= {})['pacto:' + best.act.target] = w.t;
+      noteProposal(w, mind, best.act);
       mind.goal = null;
     }
     return;

@@ -16,6 +16,7 @@ import { ParticipantCard } from './ParticipantCard';
 import { CardActions, CombatPanel, InventoryPanel, Offers, SurvivalHud, doAct } from './Survival';
 import { FavorPanel } from './Favor';
 import { MatchChat } from './MatchChat';
+import { MobileDock } from './MobileDock';
 import { MobileHud } from './MobileHud';
 import { ArenaStatus } from './ArenaStatus';
 import { formatEta, previewFor, type Preview } from './plan';
@@ -145,11 +146,14 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
     );
   }
 
+  // En el móvil, las acciones van encima del mapa (0.9.2); se apartan mientras eliges ruta o miras una tarjeta.
+  const dock = !!(me?.alive && me.self && m.me && m.phase === 'en_curso' && !preview && !cardId && !aim);
   return (
     <main className="match">
-      <div className="match-stage">
+      <div className={`match-stage${dock ? ' has-dock' : ''}`}>
         <MapCanvas onCell={goTo} onActor={openCard} onPreview={setPreview} modal={!!cardId} apiRef={mapApi} />
         {me?.alive && me.self && m.phase === 'en_curso' && <MobileHud self={me.self} />}
+        {dock && me?.self && m.me && <MobileDock self={me.self} me={m.me} actors={m.actors} canAct={canAct} now={gameNow()} />}
         {aim && (
           <div className="aim-banner" role="status">
             <span>

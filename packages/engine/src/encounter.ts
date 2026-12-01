@@ -24,7 +24,7 @@ import { want } from './speech.js';
 import { afterFightTaunt } from './gesture.js';
 import { allianceOf, areAllies, breakPact, changeRep, leaveAlliance, logRelation, pactBetween } from './social.js';
 import { armorOf, cellOf, effectiveSpeed, interrupt, maxHpOf, medkitsOf, noteFor, spendAmmo, spendMedkit, statsOf, inflictStatus, weaponOf } from './survival.js';
-import { arenaMap, throwSmoke } from './arena.js';
+import { arenaMap, hazardsFor, throwSmoke } from './arena.js';
 import { creditKill, gainFavor, onObjective } from './favor.js';
 import { T } from './terrain.js';
 import { routeEnd, routeEndTime, truncateAfterCurrent } from './route.js';
@@ -217,7 +217,7 @@ function engage(w: World, a: ActorState, b: ActorState): WorldEvent[] {
 function chase(w: World, a: ActorState, b: ActorState): void {
   const p = positionAt(b, w.t);
   const goal = { x: Math.round(p.x), y: Math.round(p.y) };
-  const plan = planRoute(arenaMap(w), a, goal, w.t, effectiveSpeed(a), a.costs);
+  const plan = planRoute(arenaMap(w), a, goal, w.t, effectiveSpeed(a), a.costs, hazardsFor(w, a));
   if (!plan.ok) return;
   if (!a.route && plan.route) {
     a.x = plan.route.cells[0];
@@ -696,6 +696,7 @@ function escape(w: World, a: ActorState, threat: ActorState): void {
   const t = positionAt(threat, w.t);
   const away = Math.atan2(me.y - t.y, me.x - t.x);
   const map = arenaMap(w);
+  const hazards = hazardsFor(w, a);
   for (const d of [6, 4, 3]) {
     for (const k of [0, 1, -1, 2, -2]) {
       const ang = away + (k * Math.PI) / 6;
@@ -703,7 +704,7 @@ function escape(w: World, a: ActorState, threat: ActorState): void {
       if (!inBounds(w.map, goal.x, goal.y)) continue;
       const tile = tileAt(map, goal.x, goal.y);
       if (tile === T.AGUA || tile === T.CUMBRE) continue;
-      const plan = planRoute(map, a, goal, w.t, effectiveSpeed(a), a.costs);
+      const plan = planRoute(map, a, goal, w.t, effectiveSpeed(a), a.costs, hazards);
       if (!plan.ok || !plan.route) continue;
       a.x = plan.route.cells[0];
       a.y = plan.route.cells[1];

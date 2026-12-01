@@ -855,7 +855,10 @@ const DEFS: Record<EventKey, EventDef> = {
       if (!als.length) return false;
       const al = als[w.rng.int(0, als.length - 1)];
       const members = al.members.filter((id) => w.actors.find((a) => a.id === id)?.alive);
-      const trapped = w.actors.find((a) => a.id === members[w.rng.int(0, members.length - 1)])!;
+      // Se sortea una vez (antes se sorteaba dentro de la búsqueda, con un número distinto por participante, y a veces
+      // no salía nadie: la partida se caía).
+      const pickId = members[w.rng.int(0, members.length - 1)];
+      const trapped = w.actors.find((a) => a.id === pickId)!;
       const p = positionAt(trapped, w.t);
       const ang = w.rng.next() * Math.PI * 2;
       const box = nearestLand(w.map, p.x + Math.cos(ang) * 12, p.y + Math.sin(ang) * 12, 5);

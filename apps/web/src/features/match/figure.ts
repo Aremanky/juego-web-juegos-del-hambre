@@ -1,4 +1,4 @@
-import { darken, lighten, type Appearance, type TauntStyle } from '@ceniza/shared';
+import { type PieceSlotGen, darken, lighten, type Appearance, type TauntStyle } from '@ceniza/shared';
 import type { Facing } from './facing';
 
 export type { Facing } from './facing';
@@ -490,7 +490,7 @@ function hairDetails(g: CanvasRenderingContext2D, a: Appearance, P: Palette, hy:
 }
 
 /** Calcomanías de una ranura: centradas en (cx, cy), movidas en décimas de `reach` y de lado `size` (por su escala). */
-function drawDecals(g: CanvasRenderingContext2D, look: Appearance, slot: 'marca' | 'emblema', cx: number, cy: number, reach: number, size: number, squash: number) {
+function drawDecals(g: CanvasRenderingContext2D, look: Appearance, slot: PieceSlotGen, cx: number, cy: number, reach: number, size: number, squash: number) {
   for (const d of look.decals) {
     if (d.slot !== slot) continue;
     const img = decalImage(d.id);
@@ -1153,9 +1153,13 @@ export function drawFigure(g: CanvasRenderingContext2D, look: Appearance, x: num
     face(g, P, hy, headR, view === 'side' ? 'side' : view === 'front34' ? 'front34' : 'front', blink, pose.dead && e >= 1);
     faceExtras(g, look, P, hy, headR, view);
     if (view !== 'side') drawDecals(g, look, 'marca', view === 'front34' ? headR * 0.16 : 0, hy, headR * 0.85, headR * 0.95, view === 'front34' ? 0.85 : 1);
+    // 0.9.2: gafas generadas, sobre los ojos; de lado, estrechas y hacia donde mira.
+    drawDecals(g, look, 'gafas', view === 'front34' ? headR * 0.2 : view === 'side' ? headR * 0.35 : 0, hy + 1.2, headR * 0.5, headR * 2.1, view === 'front34' ? 0.82 : view === 'side' ? 0.4 : 1);
   }
   hairFront(g, look, P, hy, headR, view);
   headwear(g, look, P, hy, headR, view);
+  // 0.9.2: tocado generado, encima del pelo y del gorro, en todas las vistas.
+  drawDecals(g, look, 'tocado', view === 'side' ? headR * 0.15 : 0, hy - headR * 0.95, headR * 0.8, headR * 2.2, view === 'side' ? 0.7 : view === 'front34' || view === 'back34' ? 0.88 : 1);
   // De 3/4 de espaldas asoma la oreja cercana (la del este) por el borde del pelo.
   if (view === 'back34') shape(g, P.skinD, () => g.ellipse(headR * 0.9, hy + 2.5, 2.4, 3.6, 0, 0, Math.PI * 2));
   if (look.accessory === 'carcaj' && view === 'front') {

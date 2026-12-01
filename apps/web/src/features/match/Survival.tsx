@@ -73,8 +73,6 @@ export function SurvivalHud({ self, canAct }: { self: SelfDTO; canAct: boolean }
   const now = gameNow();
   const busy = self.busy;
   const busyLeft = busy ? Math.max(0, busy.until - now) : 0;
-  const fighting = !!self.combat;
-  const free = canAct && !fighting;
   return (
     <div className="survival">
       <div className="meters">
@@ -110,38 +108,50 @@ export function SurvivalHud({ self, canAct }: { self: SelfDTO; canAct: boolean }
           </button>
         </div>
       )}
-      <div className="row-actions place-actions">
-        <button
-          className="btn btn-sm"
-          disabled={!free || !self.search_here || self.search_here === 'agotado' || !!busy}
-          title={self.search_here === 'agotado' ? 'Esta zona ya está rebuscada: muévete unas casillas' : self.search_here ? '' : 'Aquí no hay nada que buscar'}
-          onClick={() => void doAct({ type: 'buscar' })}
-        >
-          {self.search_here ? SEARCH_LABEL[self.search_here] : 'Buscar'}
-        </button>
-        <button
-          className="btn btn-sm"
-          disabled={!free || !self.water_here || !!busy}
-          title={self.water_here ? (self.water_here === 'turbia' ? 'Agua turbia: puede sentarte mal' : 'Agua limpia de manantial') : 'Acércate a una orilla, un río o un manantial'}
-          onClick={() => void doAct({ type: 'beber' })}
-        >
-          {self.water_here === 'turbia' ? 'Beber (turbia)' : 'Beber'}
-        </button>
-        <button className="btn btn-sm" aria-pressed={self.stance === 'descansar'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'descansar' ? 'normal' : 'descansar' })}>
-          Descansar
-        </button>
-        <button className="btn btn-sm" aria-pressed={self.stance === 'vigilar'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'vigilar' ? 'normal' : 'vigilar' })}>
-          Vigilar
-        </button>
-        <button className="btn btn-sm" aria-pressed={self.stance === 'esconder'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'esconder' ? 'normal' : 'esconder' })}>
-          Esconderse
-        </button>
-        <FireButton self={self} free={free && !busy} />
-        <TauntButton self={self} canAct={canAct} now={now} />
-      </div>
+      <PlaceActions self={self} canAct={canAct} now={now} />
       {(self.fire_here || self.torch) && (
         <p className="small faint warm-note">{self.fire_here ? 'Junto al fuego: das calor y puedes cocinar o hervir.' : 'Llevas la antorcha encendida: ves de noche y das calor, pero se te ve.'}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Lo que se puede hacer donde estás: buscar, beber, posturas, fuego y burla. En el panel y, en el móvil (0.9.2), en
+ * la barra de acciones encima del mapa.
+ */
+export function PlaceActions({ self, canAct, now }: { self: SelfDTO; canAct: boolean; now: number }) {
+  const busy = self.busy;
+  const free = canAct && !self.combat;
+  return (
+    <div className="row-actions place-actions">
+      <button
+        className="btn btn-sm"
+        disabled={!free || !self.search_here || self.search_here === 'agotado' || !!busy}
+        title={self.search_here === 'agotado' ? 'Esta zona ya está rebuscada: muévete unas casillas' : self.search_here ? '' : 'Aquí no hay nada que buscar'}
+        onClick={() => void doAct({ type: 'buscar' })}
+      >
+        {self.search_here ? SEARCH_LABEL[self.search_here] : 'Buscar'}
+      </button>
+      <button
+        className="btn btn-sm"
+        disabled={!free || !self.water_here || !!busy}
+        title={self.water_here ? (self.water_here === 'turbia' ? 'Agua turbia: puede sentarte mal' : 'Agua limpia de manantial') : 'Acércate a una orilla, un río o un manantial'}
+        onClick={() => void doAct({ type: 'beber' })}
+      >
+        {self.water_here === 'turbia' ? 'Beber (turbia)' : 'Beber'}
+      </button>
+      <button className="btn btn-sm" aria-pressed={self.stance === 'descansar'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'descansar' ? 'normal' : 'descansar' })}>
+        Descansar
+      </button>
+      <button className="btn btn-sm" aria-pressed={self.stance === 'vigilar'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'vigilar' ? 'normal' : 'vigilar' })}>
+        Vigilar
+      </button>
+      <button className="btn btn-sm" aria-pressed={self.stance === 'esconder'} disabled={!free} onClick={() => void doAct({ type: 'postura', stance: self.stance === 'esconder' ? 'normal' : 'esconder' })}>
+        Esconderse
+      </button>
+      <FireButton self={self} free={free && !busy} />
+      <TauntButton self={self} canAct={canAct} now={now} />
     </div>
   );
 }
@@ -416,20 +426,7 @@ export function CombatPanel({ self, me, actors, canAct }: { self: SelfDTO; me: A
           </p>
         )
       )}
-      <div className="combat-actions">
-        {c.can.map((ch) => (
-          <button
-            key={ch}
-            className={`btn btn-sm${c.chosen === ch ? ' btn-gold' : ''}${ch === 'huir' ? ' btn-danger' : ''}`}
-            aria-pressed={c.chosen === ch}
-            title={CHOICE_HINT[ch]}
-            disabled={!canAct}
-            onClick={() => void doAct({ type: 'combate', choice: ch })}
-          >
-            {c.support && ch === 'huir' ? 'Retirarse' : CHOICE_LABEL[ch]}
-          </button>
-        ))}
-      </div>
+      <CombatChoices self={self} canAct={canAct} />
       <p className="small faint combat-note">{c.support ? 'Flanqueas: sumas tu golpe al de tu bando y nadie te encara, pero no eliges la acción. Si cae alguien, te toca.' : c.chosen ? 'Se repite cada ronda hasta que elijas otra cosa.' : 'Sin elegir, decide tu estrategia de combate.'}</p>
       {c.log.length > 0 && (
         <ol className="combat-log">
@@ -440,6 +437,34 @@ export function CombatPanel({ self, me, actors, canAct }: { self: SelfDTO; me: A
       )}
     </section>
   );
+}
+
+/** Lo que eliges en cada ronda (en el panel de combate y, en el móvil, en la barra de encima del mapa). */
+export function CombatChoices({ self, canAct }: { self: SelfDTO; canAct: boolean }) {
+  const c = self.combat!;
+  return (
+    <div className="combat-actions">
+      {c.can.map((ch) => (
+        <button
+          key={ch}
+          className={`btn btn-sm${c.chosen === ch ? ' btn-gold' : ''}${ch === 'huir' ? ' btn-danger' : ''}`}
+          aria-pressed={c.chosen === ch}
+          title={CHOICE_HINT[ch]}
+          disabled={!canAct}
+          onClick={() => void doAct({ type: 'combate', choice: ch })}
+        >
+          {c.support && ch === 'huir' ? 'Retirarse' : CHOICE_LABEL[ch]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Lo que te proponen, en pocas palabras (para la barra del móvil). */
+export function offerShort(o: SelfDTO['offers'][number]): string {
+  if (o.kind === 'pacto') return `pacto de ${o.min ?? 5} min`;
+  if (o.kind === 'trueque') return `${itemName(o.give ?? '').toLowerCase()} por tu ${itemName(o.get ?? '').toLowerCase()}`;
+  return 'alianza';
 }
 
 /** Propuestas de alianza que te han hecho (y la tuya, mientras espera respuesta). */

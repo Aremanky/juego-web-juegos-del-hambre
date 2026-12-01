@@ -224,8 +224,21 @@ export function offersStep(w: World, ev: WorldEvent[]): void {
       continue;
     }
     const auto = to.kind === 'bot' || to.control !== 'jugador';
+    // Regateo (0.9.2): a un bot le piden algo que no lleva, pero lleva otra cosa de lo mismo que daría por lo que le
+    // ofrecen. Dice que no y propone eso a cambio.
+    const friend = areAllies(w, to.id, from.id) || !!pactBetween(w, to.id, from.id);
+    const counter = auto && w.t - o.at >= 1500 && o.kind === 'trueque' ? counterOffer(to, o, friend) : null;
+    if (counter) {
+      try {
+        ev.push(...respondOffer(w, to, o.id, false));
+        ev.push(...proposeTrade(w, to, from.id, counter, o.give!));
+      } catch (e) {
+        if (!(e instanceof IntentError)) throw e;
+      }
+      continue;
+    }
     if (auto && w.t - o.at >= 1500) {
-      const yes = o.kind === 'pacto' ? acceptsPact(w, to, from) : o.kind === 'trueque' ? !!o.give && !!o.get && countOf(to.inv, o.get) > 0 && acceptsTrade(to, o.give, o.get) : acceptsOffer(w, to, from);
+      const yes = o.kind === 'pacto' ? acceptsPact(w, to, from) : o.kind === 'trueque' ? !!o.give && !!o.get && countOf(to.inv, o.get) > 0 && acceptsTrade(to, o.give, o.get, friend) : acceptsOffer(w, to, from);
       try {
         ev.push(...respondOffer(w, to, o.id, yes));
       } catch (e) {
@@ -233,6 +246,18 @@ export function offersStep(w: World, ev: WorldEvent[]): void {
       }
     }
   }
+}
+
+/** Lo que un bot ofrecería en lugar de lo que le piden y no lleva: lo mismo en otra forma (agua, comida, medicina). */
+function counterOffer(to: ActorState, o: Offer, friend: boolean): ItemKey | null {
+  if (!o.give || !o.get || !isItemKey(o.give) || !isItemKey(o.get) || countOf(to.inv, o.get) > 0) return null;
+  const kind = ITEMS[o.get].kind;
+  if (kind !== 'agua' && kind !== 'comida' && kind !== 'medicina') return null;
+  for (const s of to.inv) {
+    if (s.k === o.give || s.k === to.eq.w || s.k === to.eq.a || ITEMS[s.k].kind !== kind || s.k === 'bayasOscuras') continue;
+    if (acceptsTrade(to, o.give, s.k, friend)) return s.k;
+  }
+  return null;
 }
 
 /** Distancia entre dos participantes ahora mismo. */
@@ -313,6 +338,7 @@ export function proposeTrade(w: World, a: ActorState, targetId: string, giveKey:
   if (a.enc != null || b.enc != null) throw new IntentError('En pleno combate no se negocia');
   const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'trueque', at: w.t, expiresAt: w.t + OFFER_MS, give: giveKey, get: getKey };
   w.offers.push(offer);
+  if (a.kind === 'bot') want(w, a, 'propuesta', b.id, 1);
   return [{ type: 'oferta', offer: { ...offer } }];
 }
 

@@ -21,7 +21,8 @@ import {
   type PropKind,
 } from '@ceniza/shared';
 import { inBounds, tileAt, type GameMap } from './map.js';
-import { T } from './terrain.js';
+import { T, TERRAIN } from './terrain.js';
+import { findPath } from './path.js';
 import { truncateAfterCurrent, routeEndTime, routeEnd } from './route.js';
 import { cellOf, dropAt, give, inflictStatus, interrupt, maxHpOf, noteFor, statsOf, weaponOf } from './survival.js';
 import { eventFog, hurt, raining } from './director.js';
@@ -52,6 +53,8 @@ export interface Prop {
   n?: number;
   target?: string;
   nextAt?: number;
+  /** Bestia (0.9.2): casillas por las que va hacia su presa (x, y, x, y…), recalculadas cada segundo. */
+  path?: number[];
 }
 
 export function emptyArena() {
@@ -494,6 +497,42 @@ const feared = (w: World, p: { x: number; y: number }) =>
   w.props.some((f) => f.kind === 'fuego' && near(f, p, ARENA.beastFear)) ||
   w.actors.some((a) => a.alive && torchLit(a) && near(positionAt(a, w.t), p, ARENA.beastFear));
 
+/** Terreno de las bestias: no nadan ni suben a las cumbres; lo demás les da igual. */
+const BEAST_COSTS: readonly number[] = TERRAIN.map((t) => (t.id === T.AGUA || t.id === T.CUMBRE || t.id === T.RIO ? Infinity : 1));
+/** Hasta dónde buscan camino (casillas abiertas): huelen a 12, así que basta para rodear un lago. */
+const BEAST_SEARCH = 1_500;
+
+/** Camino de la bestia hasta su presa (0.9.2), o nada si no hay (la presa nada, o está tras algo muy grande). */
+function beastPath(w: World, b: Prop, to: { x: number; y: number }): number[] | undefined {
+  const path = findPath(arenaMap(w), { x: Math.round(b.x), y: Math.round(b.y) }, { x: Math.round(to.x), y: Math.round(to.y) }, BEAST_SEARCH, BEAST_COSTS);
+  return path?.length ? path.slice(0, 40).flatMap((c) => [c.x, c.y]) : undefined;
+}
+
+/** Un paso por su camino: hacia el centro de la casilla siguiente. Falso si no puede (fuego o el camino ya no vale). */
+function followPath(w: World, b: Prop, step: number): boolean {
+  let left = step;
+  while (b.path?.length && left > 0) {
+    const tx = b.path[0];
+    const ty = b.path[1];
+    const d = Math.hypot(tx - b.x, ty - b.y);
+    if (!walkableAt(w, tx, ty) || feared(w, { x: tx, y: ty })) {
+      b.path = undefined;
+      return false;
+    }
+    if (d <= left) {
+      b.x = tx;
+      b.y = ty;
+      left -= d;
+      b.path = b.path.slice(2);
+    } else {
+      b.x += ((tx - b.x) / d) * left;
+      b.y += ((ty - b.y) / d) * left;
+      left = 0;
+    }
+  }
+  return left < step;
+}
+
 function beastsStep(w: World, ev: WorldEvent[]): void {
   const beasts = w.props.filter((p) => p.kind === 'bestia');
   if (!beasts.length) return;
@@ -501,7 +540,9 @@ function beastsStep(w: World, ev: WorldEvent[]): void {
   for (const b of beasts) {
     if (!w.props.includes(b)) continue;
     // Elige presa una vez por segundo: la más cercana que huele (no escondida, o muy cerca) y que no esté junto al fuego.
-    if (w.tick % 10 === b.id % 10 || !b.target) {
+    // Desde la 0.9.2, también busca camino hasta ella (antes iba en línea recta y un lago la dejaba en la orilla).
+    const rethink = w.tick % 10 === b.id % 10 || !b.target;
+    if (rethink) {
       let best: { a: ActorState; d: number } | null = null;
       for (const a of w.actors) {
         if (!a.alive) continue;
@@ -511,12 +552,15 @@ function beastsStep(w: World, ev: WorldEvent[]): void {
         if (!best || d < best.d) best = { a, d };
       }
       b.target = best?.a.id;
+      b.path = best ? beastPath(w, b, positionAt(best.a, w.t)) : undefined;
     }
     const prey = b.target ? actorById(w, b.target) : undefined;
     if (prey?.alive) {
       const q = positionAt(prey, w.t);
       const d = Math.hypot(q.x - b.x, q.y - b.y);
-      if (d > 0.9) {
+      // Lejos, por su camino; cerca (o sin camino), derecha a ella como antes.
+      const walked = d > 2 && followPath(w, b, step);
+      if (d > 0.9 && !walked) {
         const ang = Math.atan2(q.y - b.y, q.x - b.x);
         for (const k of [0, 1, -1, 2, -2]) {
           const a2 = ang + (k * Math.PI) / 4;
@@ -528,7 +572,7 @@ function beastsStep(w: World, ev: WorldEvent[]): void {
             break;
           }
         }
-      } else if (w.t >= (b.nextAt ?? 0)) {
+      } else if (d <= 0.9 && w.t >= (b.nextAt ?? 0)) {
         b.nextAt = w.t + ARENA.beastEveryMs;
         if (prey.enc == null) interrupt(prey, ev, '¡Una bestia te muerde');
         const got = hurt(w, prey, ARENA.beastDamage, 'evento', ev);
@@ -597,6 +641,31 @@ export function arenaSecond(w: World, ev: WorldEvent[]): void {
 /** Bengalas en el aire: quien esté dentro queda a la vista de todos. */
 export function inFlare(w: World, p: { x: number; y: number }): boolean {
   return w.props.some((f) => f.kind === 'bengala' && near(f, p, f.r ?? ARENA.flareRadius));
+}
+
+/**
+ * Casillas que la ruta rodea (0.9.2): las trampas y minas que no son de su alianza y que ella conoce (las ve en el
+ * mapa). Es la misma regla que `propsFor`, así que la vista previa del cliente (`hazardCells` con lo que le llega)
+ * da la misma ruta que el servidor.
+ */
+export function hazardsFor(w: World, a: ActorState): Set<number> {
+  const out = new Set<number>();
+  if (!w.props.length) return out;
+  const team = new Set([a.id, ...alliesOf(w, a)]);
+  for (const p of w.props) {
+    if (p.kind !== 'trampa' && p.kind !== 'mina') continue;
+    if (p.owner && team.has(p.owner)) continue;
+    if (!p.known?.some((id) => team.has(id))) continue;
+    out.add(Math.round(p.y) * w.map.size + Math.round(p.x));
+  }
+  return out;
+}
+
+/** Lo mismo desde el cliente: las trampas y minas que ve y que no llevan dueño (las de su alianza sí lo llevan). */
+export function hazardCells(size: number, props: readonly { kind: string; x: number; y: number; owner?: string }[]): Set<number> {
+  const out = new Set<number>();
+  for (const p of props) if ((p.kind === 'trampa' || p.kind === 'mina') && !p.owner) out.add(Math.round(p.y) * size + Math.round(p.x));
+  return out;
 }
 
 export function propsFor(w: World, viewerUserId: string | null): PropDTO[] {

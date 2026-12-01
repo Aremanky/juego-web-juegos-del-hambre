@@ -2,7 +2,7 @@
  * Vista previa de una orden de ir (GDD §7.5): la ruta y el tiempo antes de moverse. Sale de `planRoute`, la
  * misma cuenta que hace el servidor, con la velocidad y los costes que este manda solo al propio jugador.
  */
-import { planRoute, withOverlays, type Cell, type GameMap } from '@ceniza/engine';
+import { hazardCells, planRoute, withOverlays, type Cell, type GameMap } from '@ceniza/engine';
 import type { ActorView, RouteDTO } from '@ceniza/shared';
 import { useMatch } from '../../stores/match';
 
@@ -38,7 +38,9 @@ export type Preview =
 /** Lo que haría ir a `to` ahora. Sin personaje propio vivo (o sin datos de movimiento), nada. */
 export function previewFor(map: GameMap, me: ActorView | null, to: Cell, now: number): Preview | null {
   if (!me || !me.alive || !me.move) return null;
-  const plan = planRoute(withLayers(map), { x: me.x, y: me.y, route: me.route }, to, now, me.move.speed, me.move.costs);
+  // Las trampas y minas ajenas que ves se rodean, como en el servidor (0.9.2).
+  const avoid = hazardCells(map.size, useMatch.getState().props);
+  const plan = planRoute(withLayers(map), { x: me.x, y: me.y, route: me.route }, to, now, me.move.speed, me.move.costs, avoid);
   if (!plan.ok) return { x: to.x, y: to.y, route: null, eta: null, cells: null, error: plan.error };
   return { x: to.x, y: to.y, route: plan.route, eta: plan.arrival - now, cells: plan.route ? plan.route.times.length - 1 : 0, error: null };
 }

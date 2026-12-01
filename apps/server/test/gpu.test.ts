@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { PIECE_PX } from '@ceniza/shared';
-import { api, character, register, resetDatabase, startServer, type TestServer, type TestUser } from './helpers';
+import { api, character, connect, register, resetDatabase, startServer, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
 let ana: TestUser;
@@ -94,5 +94,34 @@ describe('piezas generadas (GDD §5.9)', () => {
     const t = list.body.templates.find((x: { id: string }) => x.id === mine.body.template.id);
     expect(t.data.look.decals).toEqual([]);
     expect((await fetch(`${srv.url}/api/pieces/${pieceId}.png`, { headers: { cookie: ana.cookie } })).status).toBe(404);
+  });
+});
+
+describe('piezas encargadas a quien presta su GPU en la sala (0.9.2)', () => {
+  it('quien presta recibe la descripción ya armada y lo que devuelve se guarda en las piezas de quien la pidió', async () => {
+    const r = await api(srv.url, '/api/rooms', { body: { name: 'Taller', config: { mapSize: 'pequeno' } }, cookie: ana.cookie });
+    const code = r.body.room.code as string;
+    const A = await connect(srv.url, ana.cookie);
+    const B = await connect(srv.url, beto.cookie);
+    expect((await A.emit('room:join', { code })).ok).toBe(true);
+    expect((await B.emit('room:join', { code })).ok).toBe(true);
+    // Sin nadie que preste la GPU para piezas, no se puede encargar.
+    const none = await B.emit('compute:piece', { slot: 'gafas', desc: 'gafas de aviador' });
+    expect(none.ok).toBe(false);
+    expect((await A.emit('compute:caps', { lenguaje: false, pieza: true })).ok).toBe(true);
+    const ok = await B.emit<{ ahead: number }>('compute:piece', { slot: 'gafas', desc: 'gafas de aviador' });
+    expect(ok).toMatchObject({ ok: true, data: { ahead: 0 } });
+    const job = await A.waitEvent('compute:job');
+    expect(job).toMatchObject({ kind: 'pieza', slot: 'gafas', init: null });
+    expect(job.prompt).toMatch(/^gafas de aviador, pair of glasses/);
+    // Lo que devuelve quien presta pasa el mismo control que una subida.
+    const png = (await piecePng(PIECE_PX.gafas)).toString('base64');
+    expect((await A.emit('compute:result', { id: job.id, png })).ok).toBe(true);
+    const done = await B.waitEvent('compute:pieceDone', 8000);
+    expect(done).toMatchObject({ ok: true, piece: { slot: 'gafas', label: 'gafas de aviador' } });
+    const mine = await api(srv.url, '/api/pieces', { cookie: beto.cookie });
+    expect(mine.body.pieces.some((p: { id: string }) => p.id === done.piece.id)).toBe(true);
+    A.close();
+    B.close();
   });
 });

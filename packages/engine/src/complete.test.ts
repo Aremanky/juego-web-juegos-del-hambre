@@ -442,6 +442,14 @@ describe('el catálogo completo de eventos (GDD §12)', () => {
     expect(w.night).toBe(true);
   });
 
+  it('dilema: siempre atrapa a uno de la alianza (0.9.2: antes, a veces a nadie, y la partida se caía)', () => {
+    for (let i = 0; i < 30; i++) {
+      const w = start(['a', 'b', 'c', 'd', 'e', 'f'].map((id) => human(id)), {}, `dilema-${i}`, 64);
+      w.alliances.push({ id: 9, members: ['a', 'b'], since: w.t });
+      expect(() => forceEvent(w, 'dilema')).not.toThrow();
+    }
+  });
+
   it('dilema: el aliado atrapado se libera en 4 s a su lado', () => {
     const w = start(['a', 'b', 'c'].map((id) => human(id)), {}, 'dilema', 96);
     w.alliances.push({ id: 9, members: ['a', 'b'], since: w.t });

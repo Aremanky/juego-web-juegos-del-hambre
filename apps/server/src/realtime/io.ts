@@ -25,6 +25,7 @@ import {
   type ServerToClientEvents,
   ComputeCapsPayload,
   ComputeResultPayload,
+  PieceOrderPayload,
 } from '@ceniza/shared';
 import type { AppContext } from '../context';
 import { AppError, invalidState, notFound, toApiError, zodMessage } from '../lib/errors';
@@ -163,6 +164,7 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     // 0.9.1: la GPU del anfitrión (o de quien la preste) escribe frases para los bots; el servidor las comprueba.
     on('compute:caps', ComputeCapsPayload, async (caps) => room().offerCompute(socket.data.user, socket.id, caps));
     on('compute:result', ComputeResultPayload, async (r) => room().computeResult(socket.id, r));
+    on('compute:piece', PieceOrderPayload, async (o) => room().requestPiece(socket.data.user, socket.id, o));
 
     on('chat:send', ChatSendSchema, async ({ channel, body }) => {
       if (!chatBucket.take()) throw new AppError('rate_limited', 'Vas muy rápido. Espera un segundo.');

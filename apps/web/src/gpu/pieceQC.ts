@@ -6,14 +6,24 @@
  */
 import { PIECE_PX, type PieceSlotGen } from '@ceniza/shared';
 
-/** Máscara de la ranura (0–1): óvalo suave para las marcas; círculo de bordes suaves para los emblemas. */
+/**
+ * Máscara de la ranura (0–1): óvalo suave para las marcas; círculo de bordes suaves para los emblemas; una banda
+ * ancha y baja para las gafas (0.9.2); para los tocados, la mitad de arriba (lo que va sobre la cabeza).
+ */
+const MASK: Record<PieceSlotGen, { rx: number; ry: number; cy: number }> = {
+  marca: { rx: 0.46, ry: 0.4, cy: 0.5 },
+  emblema: { rx: 0.47, ry: 0.47, cy: 0.5 },
+  gafas: { rx: 0.48, ry: 0.22, cy: 0.5 },
+  tocado: { rx: 0.48, ry: 0.36, cy: 0.42 },
+};
 export function slotMask(slot: PieceSlotGen, size = PIECE_PX[slot]): Float32Array {
   const m = new Float32Array(size * size);
   const c = (size - 1) / 2;
-  const [rx, ry] = slot === 'marca' ? [0.46, 0.4] : [0.47, 0.47];
+  const { rx, ry, cy } = MASK[slot];
+  const yc = cy * (size - 1);
   for (let y = 0; y < size; y++)
     for (let x = 0; x < size; x++) {
-      const d = Math.hypot((x - c) / (rx * size), (y - c) / (ry * size));
+      const d = Math.hypot((x - c) / (rx * size), (y - yc) / (ry * size));
       m[y * size + x] = Math.max(0, Math.min(1, (1 - d) * 8));
     }
   return m;

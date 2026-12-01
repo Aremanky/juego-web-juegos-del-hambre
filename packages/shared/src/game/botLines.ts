@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { PERSONALITIES, type PersonalityKey } from './bots.js';
+import { PIECE_SLOTS, type PieceDTO, type PieceSlotGen } from './pieces.js';
 import { MAX_PHRASE_CHARS, PHRASES, TARGETED, VOICE_OF, type SpeechSituation } from './phrases.js';
 
 /** Frases que se piden en cada trabajo. */
@@ -99,31 +100,58 @@ export function linesFrom(output: string | string[], situation: SpeechSituation)
 
 // ---------------------------------------------------------------- protocolo con el anfitrión (Socket.IO)
 
-/** Lo que el navegador anuncia que puede hacer (y si el jugador ha aceptado prestar su GPU). */
-export const ComputeCapsPayload = z.object({ lenguaje: z.boolean() });
+/**
+ * Lo que el navegador anuncia que puede hacer y el jugador ha aceptado prestar: frases de los bots (modelo de
+ * lenguaje) y, desde la 0.9.2, piezas de otros jugadores de la sala (SD-Turbo).
+ */
+export const ComputeCapsPayload = z.object({ lenguaje: z.boolean(), pieza: z.boolean().optional() });
 export type ComputeCaps = z.infer<typeof ComputeCapsPayload>;
 
-/** Trabajo para el anfitrión: escribir frases. Solo lleva el carácter y la situación, nada de la partida. */
-export interface ComputeJobDTO {
-  id: number;
-  kind: 'frases';
-  personality: PersonalityKey;
-  situation: SpeechSituation;
-  system: string;
-  user: string;
-  max: number;
-}
+/** Trabajo: escribir frases (solo el carácter y la situación, nada de la partida) o generar una pieza. */
+export type ComputeJobDTO =
+  | { id: number; kind: 'frases'; personality: PersonalityKey; situation: SpeechSituation; system: string; user: string; max: number }
+  | {
+      id: number;
+      kind: 'pieza';
+      slot: PieceSlotGen;
+      /** Ya armada por el servidor con `piecePrompt`: quien presta la GPU no la escribe. */
+      prompt: string;
+      seed: number;
+      /** La foto de partida (512 px, `data:`) si el que la pide ha elegido una; si no, nada. */
+      init: string | null;
+      strength: number;
+    };
+
+/** PNG de una pieza en base64: como mucho 48 KB (`PIECE_MAX_BYTES`), unos 64 KB en base64. */
+const PNG_B64 = z
+  .string()
+  .max(70_000)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
 
 export const ComputeResultPayload = z.object({
   id: z.number().int().min(1),
   lines: z.array(z.string().max(200)).max(20).optional(),
+  png: PNG_B64.optional(),
   error: z.string().max(300).optional(),
 });
 export type ComputeResult = z.infer<typeof ComputeResultPayload>;
 
-/** Estado que ve el anfitrión en la sala. */
+/** Estado que ve quien presta la GPU en la sala. */
 export interface ComputeStatusDTO {
   active: boolean;
   lines: number;
   pending: number;
+  /** Piezas encargadas que esperan (0.9.2). */
+  pieces?: number;
 }
+
+/** Encargar una pieza a quien presta su GPU en la sala (0.9.2): ranura, descripción y, si se quiere, una foto propia. */
+export const PieceOrderPayload = z.object({
+  slot: z.enum(PIECE_SLOTS),
+  desc: z.string().trim().min(1).max(60),
+  photoId: z.uuid().optional(),
+});
+export type PieceOrder = z.infer<typeof PieceOrderPayload>;
+
+/** Aviso a quien encargó la pieza: ya está en sus piezas, o por qué no ha salido. */
+export type PieceDoneDTO = { ok: true; piece: PieceDTO } | { ok: false; slot: PieceSlotGen; error: string };

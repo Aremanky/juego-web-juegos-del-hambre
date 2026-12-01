@@ -92,6 +92,7 @@ import {
   emptyArena,
   fireNear,
   inFlare,
+  hazardsFor,
   isFlooded,
   propsFor,
   shelterAt,
@@ -696,13 +697,13 @@ export type PlanResult = { ok: true; route: Route | null; arrival: number } | { 
  * el nuevo. La usan el servidor (`moveIntent`) y la vista previa del cliente, así que lo que se ve antes de
  * ir es lo que luego hace el servidor. `route: null` si el destino es esa misma casilla y se queda allí.
  */
-export function planRoute(map: GameMap, from: { x: number; y: number; route: Route | null }, to: Cell, t: number, speed: number, costs?: readonly number[]): PlanResult {
+export function planRoute(map: GameMap, from: { x: number; y: number; route: Route | null }, to: Cell, t: number, speed: number, costs?: readonly number[], avoid?: ReadonlySet<number>): PlanResult {
   if (!inBounds(map, to.x, to.y)) return { ok: false, error: 'Ese destino está fuera de la arena' };
   const stop = nextStop(from.route, { x: from.x, y: from.y }, t);
   const head = from.route ? truncateAfterCurrent(from.route, t) : null;
   const kept = head && head.times.length > 1 ? head : null;
   if (stop.cell.x === to.x && stop.cell.y === to.y) return { ok: true, route: kept, arrival: stop.time };
-  const path = findPath(map, stop.cell, to, undefined, costs);
+  const path = findPath(map, stop.cell, to, undefined, costs, avoid);
   if (!path) return { ok: false, error: 'No hay camino hasta ahí' };
   if (path.length > MAX_ROUTE_CELLS) return { ok: false, error: 'Demasiado lejos para una sola orden: elige un punto más cercano' };
   const route = concat(kept, buildRoute(map, stop.cell, path, stop.time, speed, costs));
@@ -715,7 +716,7 @@ export function moveIntent(w: World, actorId: string, to: Cell): void {
   if (a.enc != null) throw new IntentError('Estás en pleno combate: para irte, elige Huir');
   if ((a.fx.atrapado ?? 0) > w.t) throw new IntentError(`Estás atrapado: te sueltas en ${Math.ceil((a.fx.atrapado! - w.t) / 1000)} s (o te libera alguien)`);
   if ((a.fx.aturdido ?? 0) > w.t) throw new IntentError('Estás aturdido: espera un momento');
-  const plan = planRoute(arenaMap(w), a, to, w.t, effectiveSpeed(a), a.costs);
+  const plan = planRoute(arenaMap(w), a, to, w.t, effectiveSpeed(a), a.costs, hazardsFor(w, a));
   if (!plan.ok) throw new IntentError(plan.error);
   if (!a.route && plan.route) {
     a.x = plan.route.cells[0];

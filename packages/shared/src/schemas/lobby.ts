@@ -6,7 +6,7 @@ import { DISTRICT_COUNT } from '../game/districts.js';
 import type { Ack, ChatMessageDTO } from './api.js';
 import type { Gender } from '../game/districts.js';
 import type { Act, MatchEventDTO, MatchFrame, MatchSnapshot, MovePayload, ResumePayload, VotePayload } from './match.js';
-import type { ComputeCaps, ComputeJobDTO, ComputeResult, ComputeStatusDTO } from '../game/botLines.js';
+import type { ComputeCaps, ComputeJobDTO, ComputeResult, ComputeStatusDTO, PieceDoneDTO, PieceOrder } from '../game/botLines.js';
 
 export const BotSettingsSchema = z.object({
   difficulty: z.enum(DIFFICULTY_KEYS),
@@ -115,6 +115,7 @@ export interface ClientToServerEvents {
   // 0.9.1: cómputo en la GPU del anfitrión (frases de los bots con un modelo de lenguaje).
   'compute:caps': (p: ComputeCaps, cb: Cb) => void;
   'compute:result': (p: ComputeResult, cb: Cb) => void;
+  'compute:piece': (p: PieceOrder, cb: Cb<{ ahead: number }>) => void;
 }
 
 export interface ServerToClientEvents {
@@ -128,4 +129,5 @@ export interface ServerToClientEvents {
   'match:event': (e: MatchEventDTO) => void;
   'compute:job': (j: ComputeJobDTO) => void;
   'compute:status': (s: ComputeStatusDTO) => void;
+  'compute:pieceDone': (d: PieceDoneDTO) => void;
 }

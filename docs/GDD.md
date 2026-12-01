@@ -447,8 +447,11 @@ color y el largo del pelo y la barba de un retrato de la biblioteca y avisa de l
   calcomanías (2 como mucho) pegadas a la cabeza o al pecho, así que siguen todas las animaciones. Las ve quien vea
   al personaje; solo su dueño las pone o las borra. Los bots no las llevan.
 
-*Pendiente:* generar gafas y accesorios singulares (por ahora solo marcas y emblemas) y encargar la generación al
-anfitrión de una sala cuando el propio equipo no puede.
+*Hecho en la 0.9.2:* también se generan **gafas** (sobre los ojos; de lado, estrechas; de espaldas no se ven) y
+**tocados** (encima del pelo y del gorro, en todas las vistas), de 64 px y con su máscara. Se lleva uno de cada y hasta
+4 piezas. Si el propio equipo no puede generarlas, se **encargan a la sala**: las genera quien presta su GPU para
+piezas (§17), con la descripción y, si se elige, el retrato del que la pide; la pieza vuelve por el mismo control que
+una subida y queda en sus piezas, con un aviso.
 
 **Identidad.** Color identificativo, epíteto («la Implacable») y biografía corta para la presentación.
 Foto de victoria opcional y foto de caído (por defecto, el retrato en blanco y negro). Plantillas guardadas
@@ -615,6 +618,11 @@ están en `public/map/`.
   de un derrumbe, el sector sellado rayado y la lluvia de ceniza. La tarjeta añade pactos, trueques, robar,
   liberar y contar lo que sabes, y el historial de tratos con esa persona. En escritorio el mapa se queda a la vista
   mientras se desplaza el panel; en el móvil, un resumen de los medidores va encima del mapa.
+- *Desde la 0.9.2:* en el móvil, las acciones también van encima del mapa, en una barra abajo: en combate, lo que
+  se elige cada ronda; si no, la propuesta que te han hecho, lo que estás haciendo (con «Parar») y las acciones del
+  sitio, que se deslizan de lado. Se aparta mientras eliges ruta, apuntas o miras una tarjeta. La ruta (la prevista
+  y la que hace el servidor) rodea las trampas y minas ajenas que ves: pisarlas cuesta como 25 casillas más, así que
+  si es el único paso, se pasa.
 
 ---
 
@@ -734,6 +742,15 @@ espectadores para los caídos y quien solo mira, que los vivos no leen; el chat 
 está en la pantalla de la partida. *Hecho en la 0.9:* el historial de relaciones entre partidas, en el historial de
 cada usuario (§14).
 
+*Hecho en la 0.9.2:* los bots negocian. Proponen pactos también a sus iguales (los sociables y los prudentes, si no
+tienen las de ganar ni las de perder) y los aceptan más entre iguales. Proponen trueques sin ver la mochila de nadie:
+piden lo más corriente de lo que les falta (agua, comida, vendas), cambiando cada vez, y ofrecen lo que menos les
+sirve y más suele servir a otros (un arma solo si es mejor que la que se le ve al otro). Se acercan a negociar con un
+aliado o con quien tienen un pacto. Si les piden algo que no llevan pero llevan otra cosa de lo mismo, regatean: dicen
+que no y ofrecen eso. Con un aliado o un pacto aceptan perder un poco. En 4 partidas de 16 bots, los pactos pasan de
+4 a 23 y las propuestas de trueque, de 0 a 28 (los trueques hechos siguen siendo pocos: casi nadie lleva de sobra lo
+que otro necesita).
+
 ---
 
 ## 11. Audiencia y mecenas
@@ -794,6 +811,10 @@ dilema (un aliado atrapado frente a un suministro lejano), tregua forzada con pr
 ceniza, intercambio forzoso, espejismo (con Instinto 7 se notan las cajas falsas), marea creciente, noche eterna y
 lotería del favor (para los que van por detrás). Quien sobrevive dentro de un evento dañino gana 8 de favor. Los
 bots huyen de bestias, minas y sectores sellados, van a por su misión y al mercado, y liberan a su aliado.
+
+*Hecho en la 0.9.2:* las bestias buscan camino hasta su presa (una vez por segundo; no nadan ni suben a las cumbres):
+rodean un lago en lugar de quedarse en la orilla. De cerca, o si no hay camino, van derechas como antes. Corregido el
+dilema, que a veces no atrapaba a nadie y tiraba la partida.
 
 ---
 
@@ -881,6 +902,8 @@ las **mismas intenciones** que un humano por la misma API validada.
   con la estimación anterior) y el servidor pone a punto el combate al arrancar. Con 23 bots: 0,8 ms de
   media por tick, p95 3,5 ms y p99 6,9 ms (antes 1,8, 8,5 y 17,9), y el arranque de cada partida no pasa de
   16 ms (antes llegaba a 73).
+- *Hecho en la 0.9.2:* pactan más (también entre iguales), proponen trueques, se acercan a negociar con aliados y
+  regatean (§10); sus rutas rodean las trampas y minas ajenas que conocen, como las de un humano.
 
 | Personalidad | Agresión | Cautela | Sociab. | Lealtad | Codicia | Curiosidad | Paranoia | Azar |
 |---|---|---|---|---|---|---|---|---|
@@ -1039,7 +1062,7 @@ La VM no tiene GPU, y no se usan servicios externos. Todo lo que necesita GPU se
 |---|---|---|
 | Generación del mapa que necesite GPU (erosión, texturas, decorado) | Anfitrión de la sala | Mapa con el generador de CPU del servidor y texturas procedurales |
 | Modelo de lenguaje de los bots (frases nuevas); la IA de los bots no necesita GPU y la red Experto no va al anfitrión (§13) | Anfitrión de la sala o quien preste su GPU | Frases plantilla |
-| Crear un personaje desde una foto y generar sus piezas (§5.9) | El propio jugador, en el editor | Solo asignación a piezas existentes (encargar la generación al anfitrión de una sala está pendiente) |
+| Crear un personaje desde una foto y generar sus piezas (§5.9) | El propio jugador, en el editor | Se encarga a quien presta su GPU en la sala (0.9.2); sin nadie, solo asignación a piezas existentes |
 | Retrato estilizado para la interfaz | El propio jugador | Foto sin estilizar |
 | Dibujar el mapa ilustrado y los personajes animados | Cada jugador, su propia pantalla | Calidad baja: menos efectos y animación a menos fotogramas |
 
@@ -1081,9 +1104,14 @@ documentará la licencia de cada modelo (uso privado no comercial).
 - Para cada trabajo se elige WebGPU, WASM o nada según el equipo, y se dice por qué cuando no se puede.
 - Licencias (en `packages/shared/src/gpu/models.ts`): SD-Turbo y el modelo de partes de la cara, uso no comercial;
   AnimeGANv2 y Qwen2.5, libres (MIT y Apache 2.0).
-- El cómputo del anfitrión funciona como se describe arriba, por ahora solo para el modelo de lenguaje: el navegador
-  mide su equipo y lo dice (`compute:caps`), el servidor le encarga trabajos con plazo (`compute:job`), se hacen en un
-  worker y, si se va, pasan a otro. No hay generación del mapa en la GPU: basta el generador de CPU (§7).
+- El cómputo del anfitrión funciona como se describe arriba: el navegador mide su equipo y dice qué presta
+  (`compute:caps`), el servidor le encarga trabajos con plazo (`compute:job`), se hacen en un worker y, si se va,
+  pasan a otro. No hay generación del mapa en la GPU: basta el generador de CPU (§7).
+- *0.9.2:* también **piezas para otros jugadores** (con su propio interruptor, porque SD-Turbo baja unos 2,6 GB). Quien
+  no puede generar una pieza la encarga (`compute:piece`); el servidor arma la indicación (`piecePrompt`, así nadie
+  cuela otra cosa) y, si se elige, añade el retrato del que la pide; la pieza vuelve en PNG, pasa el mismo control que
+  una subida y se guarda en las piezas de quien la pidió (`compute:pieceDone`). Van antes que las frases; plazos de
+  20 min la primera vez y 3 después, un reintento, una por jugador y como mucho 4 esperando.
 
 ---
 

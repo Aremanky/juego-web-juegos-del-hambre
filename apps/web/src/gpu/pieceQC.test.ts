@@ -36,6 +36,17 @@ describe('control de las piezas generadas (GDD §5.9, paso 5)', () => {
     expect(full.check.problems).toContain('Llena toda la ranura y no tiene forma');
   });
 
+  it('gafas: una banda ancha y baja; tocado: la parte de arriba (0.9.2)', () => {
+    const g = slotMask('gafas', 64);
+    const row = (m: Float32Array, y: number) => Array.from(m.slice(y * 64, y * 64 + 64)).filter((v) => v > 0.5).length;
+    expect(row(g, 32)).toBeGreaterThan(55);
+    expect(row(g, 8)).toBe(0);
+    const t = slotMask('tocado', 64);
+    const upper = Array.from(t.slice(0, 32 * 64)).reduce((a, b) => a + b, 0);
+    const lower = Array.from(t.slice(32 * 64)).reduce((a, b) => a + b, 0);
+    expect(upper).toBeGreaterThan(lower);
+  });
+
   it('la máscara de la ranura es 0 en el borde y 1 en el centro; lo que se sale se detecta', () => {
     const m = slotMask('emblema');
     const s = PIECE_PX.emblema;

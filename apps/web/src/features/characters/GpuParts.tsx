@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { MAX_DECALS, PIECE_PX, PIECE_SLOTS, PIECE_SLOT_LABEL, photoUrl, type Look, type PieceDTO, type PieceSlotGen } from '@ceniza/shared';
+import { PIECE_PX, PIECE_SLOTS, PIECE_SLOT_HINT, PIECE_SLOT_LABEL, photoUrl, piecePrompt, wearDecal, type Look, type PieceDTO, type PieceSlotGen } from '@ceniza/shared';
 import { Segmented } from '../../components/ui';
 import { api, errorMessage } from '../../lib/api';
+import { SocketFailure, emitAck } from '../../lib/socket';
 import { blobToDataUri, primePieceUri } from '../../lib/media';
 import { keys, usePhotos, usePieces } from '../../lib/queries';
 import { modeFor, whyNot } from '../../gpu/caps';
@@ -146,6 +147,8 @@ function FacePointsView({ url, points }: { url: string; points: FacePoints }) {
   return <canvas ref={ref} width={168} height={168} className="face-points" role="img" aria-label="Tu foto con los puntos de la cara que se han leído: ojos, cejas, nariz, boca, barbilla y contorno" />;
 }
 
+const SLOT_SHORT: Record<PieceSlotGen, string> = { marca: 'Marca', emblema: 'Emblema', gafas: 'Gafas', tocado: 'Tocado' };
+
 /**
  * Piezas generadas (GDD §5.9, pasos 4 y 5): una marca de la cara o un emblema del pecho, creado con SD-Turbo en la GPU
  * del jugador desde una descripción (y, si quiere, una de sus fotos), controlado y guardado en el servidor.
@@ -167,7 +170,7 @@ export function PiecesPanel({ look, put }: { look: Look; put: (patch: Partial<Lo
   const decals = look.decals ?? [];
   const worn = (id: string) => decals.find((d) => d.id === id);
 
-  const wear = (p: PieceDTO) => put({ decals: worn(p.id) ? decals.filter((d) => d.id !== p.id) : [...decals, { id: p.id, slot: p.slot, x: 0, y: p.slot === 'marca' ? 3 : 0 }].slice(-MAX_DECALS) });
+  const wear = (p: PieceDTO) => put({ decals: worn(p.id) ? decals.filter((d) => d.id !== p.id) : wearDecal(decals, p) });
   const move = (id: string, patch: { x?: number; y?: number; s?: number }) => put({ decals: decals.map((d) => (d.id === id ? { ...d, ...patch } : d)) });
 
   const generate = async () => {
@@ -176,8 +179,7 @@ export function PiecesPanel({ look, put }: { look: Look; put: (patch: Partial<Lo
     setMsg(null);
     setResult(null);
     try {
-      const kind = slot === 'marca' ? 'small tattoo design' : 'round badge emblem';
-      const prompt = `${desc.trim()}, ${kind}, flat colors, bold dark outline, simple shapes, game icon, centered, plain white background`;
+      const prompt = piecePrompt(slot, desc);
       const init = fromPhoto ? (await loadSquare(photoUrl(fromPhoto.id, 'avatar', fromPhoto.v), 512)).data : null;
       const img = await generatePieceImage({ prompt, seed: Math.floor(Math.random() * 2 ** 31), init, strength: 0.55 }, mode, setProgress);
       const fin = finishPiece(img.data, 512, slot);
@@ -204,11 +206,29 @@ export function PiecesPanel({ look, put }: { look: Look; put: (patch: Partial<Lo
       const { piece } = await api.upload<{ piece: PieceDTO }>('/api/pieces', fd);
       primePieceUri(piece.id, await blobToDataUri(png));
       await qc.invalidateQueries({ queryKey: keys.pieces });
-      put({ decals: [...decals, { id: piece.id, slot: piece.slot, x: 0, y: piece.slot === 'marca' ? 3 : 0 }].slice(-MAX_DECALS) });
+      put({ decals: wearDecal(decals, piece) });
       setResult(null);
       setMsg('Guardada en tus piezas y puesta. Puedes moverla con los deslizadores.');
     } catch (e) {
       setMsg(`No se ha podido guardar: ${errorMessage(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /**
+   * Encargarla a quien presta su GPU en la sala (0.9.2), cuando este equipo no puede. Llega un aviso cuando está
+   * (`compute:pieceDone`, en useLendGpu) y queda en «Tus piezas».
+   */
+  const order = async () => {
+    if (!desc.trim()) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const { ahead } = await emitAck<{ ahead: number }>('compute:piece', { slot, desc: desc.trim(), ...(fromPhoto ? { photoId: fromPhoto.id } : {}) });
+      setMsg(ahead ? `Encargada: van ${ahead} delante. Te avisamos cuando esté en tus piezas.` : 'Encargada. Te avisamos cuando esté en tus piezas.');
+    } catch (e) {
+      setMsg(e instanceof SocketFailure ? e.message : `No se ha podido encargar: ${errorMessage(e)}`);
     } finally {
       setBusy(false);
     }
@@ -270,12 +290,15 @@ export function PiecesPanel({ look, put }: { look: Look; put: (patch: Partial<Lo
       </button>
       {creating && (
         <div className="stack-sm piece-new">
-          {caps && !mode && <p className="hint">{whyNot('pieza', caps)}. Las piezas que ya tienes sí se pueden poner.</p>}
-          <Segmented label="Ranura" value={slot} options={PIECE_SLOTS.map((s) => ({ value: s, label: PIECE_SLOT_LABEL[s] }))} onChange={setSlot} />
+          {caps && !mode && <p className="hint">{whyNot('pieza', caps)}. Las piezas que ya tienes sí se pueden poner, y en una sala puedes encargársela a quien preste su GPU.</p>}
+          <Segmented label="Ranura" value={slot} options={PIECE_SLOTS.map((s) => ({ value: s, label: SLOT_SHORT[s], title: PIECE_SLOT_LABEL[s] }))} onChange={setSlot} />
           <label className="field">
             <span>Qué es (en pocas palabras)</span>
-            <input className="input" value={desc} maxLength={60} onChange={(e) => setDesc(e.target.value)} placeholder={slot === 'marca' ? 'Una golondrina, tres rayas, una llama…' : 'Un lobo aullando, un sol negro…'} />
+            <input className="input" value={desc} maxLength={60} onChange={(e) => setDesc(e.target.value)} placeholder={PIECE_SLOT_HINT[slot]} />
           </label>
+          {caps && !mode && (
+            <p className="hint">Al encargarla, quien presta su GPU recibe tu descripción y, si eliges una, tu foto. La pieza se guarda en tus piezas.</p>
+          )}
           {!!photos?.length && (
             <div className="photo-pick" role="group" aria-label="Partir de una de tus fotos (opcional)">
               {photos.slice(0, 8).map((p) => (
@@ -286,9 +309,15 @@ export function PiecesPanel({ look, put }: { look: Look; put: (patch: Partial<Lo
             </div>
           )}
           <div className="row-wrap">
-            <button type="button" className="btn btn-sm btn-gold" disabled={!mode || busy || !desc.trim()} onClick={() => void generate()}>
-              {result ? 'Otra' : 'Generar'}
-            </button>
+            {mode || !caps ? (
+              <button type="button" className="btn btn-sm btn-gold" disabled={!mode || busy || !desc.trim()} onClick={() => void generate()}>
+                {result ? 'Otra' : 'Generar'}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-sm btn-gold" disabled={busy || !desc.trim()} onClick={() => void order()} title="La genera quien presta su GPU en tu sala">
+                Encargar a la sala
+              </button>
+            )}
             {result && (
               <button type="button" className="btn btn-sm" disabled={busy || !result.check.ok} onClick={() => void save()}>
                 Guardar y ponerla

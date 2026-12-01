@@ -56,7 +56,7 @@ se acepta desde el navegador.
 | Administración | `modules/admin` | Resumen del servidor, usuarios (rol, desactivar), salas (cerrar), partidas; nadie se quita el rol a sí mismo y siempre queda un administrador | ✅ (0.9) |
 | Modelos de la GPU | `scripts/models.ts` + `modules/models` | Descarga en la instalación a `MODELS_DIR` (sha256 e integridad de npm) y servido en `/models/` solo con sesión | ✅ (0.9.1) |
 | Piezas generadas | `modules/pieces` | PNG de su ranura con transparencia (marca 48 px, emblema 64 px), comprobado con sharp; los ve cualquiera con sesión y solo su dueño los pone o los borra | ✅ (0.9.1) |
-| Cómputo en la GPU del anfitrión | `modules/compute/broker.ts` | `ComputeBroker` por sala: frases de los bots con un modelo de lenguaje, comprobadas en el servidor (GDD §13 y §17) | ✅ (0.9.1) |
+| Cómputo en la GPU del anfitrión | `modules/compute/broker.ts` | `ComputeBroker` por sala: frases de los bots con un modelo de lenguaje, comprobadas en el servidor, y piezas encargadas por quien no puede generarlas, guardadas con `PieceService` (GDD §13 y §17) | ✅ (0.9.1; piezas, 0.9.2) |
 
 ## Salas: concurrencia y consistencia
 
@@ -95,7 +95,8 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `match:pause` / `match:vote {yes}` / `match:resume {ready}` | Pausa por votación y reanudación |
 | `match:forfeit` / `match:sync` | Abandonar la partida / pedir la instantánea completa |
 | `match:act {type, …}` | Fase 8: buscar, beber, usar, equipar, tirar, recoger, fabricar, postura, atacar, combate (elección de la ronda), aliarse, responder, abandonar, dar, cancelar. 0.9.1: `burla {target?}` |
-| `compute:caps {lenguaje}` / `compute:result {id, lines?, error?}` | 0.9.1: prestar la GPU a la sala y devolver las frases de un trabajo |
+| `compute:caps {lenguaje, pieza?}` / `compute:result {id, lines?, png?, error?}` | 0.9.1: prestar la GPU a la sala y devolver lo de un trabajo (0.9.2: también piezas, en PNG base64) |
+| `compute:piece {slot, desc, photoId?}` | 0.9.2: encargar una pieza a quien presta su GPU en la sala; devuelve cuántas van delante |
 
 | Servidor → cliente | Uso |
 |---|---|
@@ -104,7 +105,8 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `chat:message`, `notify` | Mensajes y avisos |
 | `match:snapshot` | Mapa (terreno, relieve y puntos de interés), reloj, ciclo de día y noche, personajes visibles y estado de pausa (al entrar, reconectar o cambiar de sala) |
 | `match:frame` | Fotograma incremental a 5 Hz: solo los personajes que han cambiado para ese destinatario |
-| `compute:job` / `compute:status` | 0.9.1: trabajo para quien presta su GPU (carácter, situación e indicaciones; nada de la partida) y cómo va |
+| `compute:job` / `compute:status` | 0.9.1: trabajo para quien presta su GPU (frases: carácter, situación e indicaciones, nada de la partida; 0.9.2, piezas: indicación ya armada, semilla y retrato si lo hay) y cómo va |
+| `compute:pieceDone` | 0.9.2: a quien encargó una pieza, la pieza guardada o por qué no ha salido |
 | `match:event` | Avisos de la partida (fases, caídas, pausas, conexiones, anochecer, amanecer, final). «Has llegado a…» solo se envía a quien descubre la región. Las frases de los bots (`kind: 'dice'`, con `actorId` y `say`) solo llegan a quien ve al bot y, si nombran a alguien, también le ve (`hearsLine`). Fase 8: los avisos personales (`nota`: botín, estados, lo que no se pudo hacer) solo a su dueño; emboscadas, rondas y desenlaces de combate (`ataque`, `combate`, `fincombate`) a sus protagonistas y a quien ve el sitio (`seesPoint`); alianzas, ofertas y respuestas a sus miembros; las traiciones, a todos |
 
 Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por mensaje: 256 KB.
@@ -124,7 +126,7 @@ Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por
 | `match_participants` | Personaje congelado al empezar, plaza, puesto final, causa y momento de la caída, y sus estadísticas (`stats`, desde la 0.9) |
 | `user_achievements` | Logros de cada usuario (uno de cada, con la partida en que se consiguió) |
 | `match_events` | Registro de cada evento con su tick y su hora de juego (base del historial y la cronología) |
-| `generated_pieces` | Piezas generadas en la GPU del jugador (0.9.1): ranura, nombre y tamaño; el PNG va en disco |
+| `generated_pieces` | Piezas generadas en la GPU del jugador (0.9.1) o encargadas a la sala (0.9.2): ranura (marca, emblema, gafas, tocado), nombre y tamaño; el PNG va en disco |
 
 Fotos en disco: `UPLOAD_DIR/photos/<usuario>/<foto>/original.webp`, `thumb.webp`, `avatar.vN.webp` (512 px)
 y `marker.vN.webp` (160 px). Piezas generadas: `UPLOAD_DIR/pieces/<usuario>/<pieza>.png`. El original normalizado (≤2048 px, orientación EXIF aplicada, sin metadatos) se
@@ -195,6 +197,9 @@ como artefacto. El banco de rendimiento no va en la integración continua (depen
 - **Movimiento**: el servidor calcula la ruta (A* con coste de terreno) y la convierte en casillas con hora de
   llegada. El cliente interpola esa ruta con un reloj sincronizado, así que se ve fluido a 60 fps aunque los
   fotogramas lleguen a 5 Hz. Una orden nueva a mitad de paso termina ese paso primero: nunca hay teletransportes.
+- **Peligros en la ruta (0.9.2)**: `hazardsFor(w, a)` da las casillas de las trampas y minas ajenas que conoce su
+  alianza (la misma regla que `propsFor`), y `findPath` les suma `AVOID_COST` (25). El cliente las saca de los objetos
+  que le llegan (`hazardCells`), así que la vista previa sigue siendo la misma ruta que hace el servidor.
 - **Vista por jugador**: `computeView` filtra lo que ve cada uno. Con niebla, un vivo solo ve a quien está dentro
   de su radio de visión; de los demás solo se envía el paso en curso y el siguiente, nunca su destino. Los bots
   perciben con la misma regla (`perceive`).
@@ -264,6 +269,12 @@ de la segmentación los puntos de la cara y los rasgos (puro, con pruebas); `pie
 ranura, reduce la paleta y comprueba la pieza. `llm.worker.ts` y `host.ts`: el anfitrión que presta su GPU escribe
 frases. El pegamento de los workers se ha probado en Chromium con una biblioteca falsa de la misma API (nombres, tipos y
 formas de los tensores); los modelos de verdad no se han podido ejecutar en el entorno de desarrollo (sin red).
+
+**0.9.2: dos tipos de trabajo.** El broker lleva, por cada dispositivo que presta, qué presta (`lenguaje`, `pieza`)
+y su trabajo en curso. Las piezas van antes que las frases y pueden ir a la vez en dispositivos distintos; las frases,
+una tanda cada vez en la sala. La indicación de una pieza la arma el servidor (`piecePrompt`) y, si quien la encarga
+elige una foto suya, se manda su retrato de 512 px en `data:`. El PNG que vuelve pasa por `PieceService.create` (el
+mismo control que una subida) y se avisa por `compute:pieceDone` a todas sus pestañas de la sala.
 
 **Lo que se decidió no hacer en el anfitrión:** las decisiones de los bots (la red Experto). Un anfitrión tramposo
 podría devolver jugadas legales pero a su favor (que nadie le ataque) y la partida dejaría de ser reproducible. Si se

@@ -63,6 +63,6 @@ export function createContext(config: AppConfig, log: FastifyBaseLogger): AppCon
     history: new HistoryRepository(db),
     io: null,
   } as Omit<AppContext, 'roomManager'> as AppContext;
-  ctx.roomManager = new RoomManager({ repo: rooms, matches, timings: config.matchTimings, templates, photos, chat, io: makeRoomIO(() => ctx.io), log });
+  ctx.roomManager = new RoomManager({ repo: rooms, matches, timings: config.matchTimings, templates, photos, pieces, chat, io: makeRoomIO(() => ctx.io), log });
   return ctx;
 }

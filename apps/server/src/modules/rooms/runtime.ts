@@ -25,17 +25,19 @@ import {
   pickBotName,
   withoutLockedPieces,
 } from '@ceniza/shared';
-import type { ComputeCaps, ComputeResult } from '@ceniza/shared';
+import type { ComputeCaps, ComputeResult, PieceOrder } from '@ceniza/shared';
+import { readFile } from 'node:fs/promises';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 import { SerialQueue } from '../../lib/util';
 import type { SessionUser } from '../auth/service';
 import type { TemplateService } from '../characters/service';
 import { portraitPhotoIds, withPhotoVersions } from '../characters/service';
 import type { PhotoService } from '../photos/service';
+import type { PieceService } from '../pieces/service';
 import type { ChatService } from '../chat/service';
 import type { ParticipantRow, RoomRepository, RoomRow } from './repository';
 import { MAP_SIZES, createWorld, serializeWorld, setConnected, setLinePool } from '@ceniza/engine';
-import { ComputeBroker } from '../compute/broker';
+import { BrokerError, ComputeBroker } from '../compute/broker';
 import type { MatchRepository } from '../matches/repository';
 import { MatchRuntime, type MatchDeps, type MatchHost, type MatchTimings } from '../matches/runtime';
 
@@ -50,6 +52,8 @@ export interface RuntimeDeps {
   repo: RoomRepository;
   templates: TemplateService;
   photos: PhotoService;
+  /** Piezas generadas: las que se encargan a quien presta su GPU se guardan aquí (0.9.2). */
+  pieces: PieceService;
   chat: ChatService;
   io: RoomIO;
   log: { warn(obj: unknown, msg?: string): void; error(obj: unknown, msg?: string): void };
@@ -115,7 +119,15 @@ export class RoomRuntime {
     this.config = mergeRoomConfig(room.config, undefined);
     this.createdAt = room.createdAt;
     this.compute = new ComputeBroker(
-      { emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload), setTimer: (fn, ms) => setTimeout(fn, ms).unref(), clearTimer: (t) => clearTimeout(t as NodeJS.Timeout) },
+      {
+        emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
+        notifyUser: (userId, event, payload) => {
+          for (const socketId of this.presence.get(userId) ?? []) this.deps.io.emitToSocket(socketId, event, payload);
+        },
+        savePiece: (userId, slot, label, png) => this.deps.pieces.create(userId, slot, label, png),
+        setTimer: (fn, ms) => setTimeout(fn, ms).unref(),
+        clearTimer: (t) => clearTimeout(t as NodeJS.Timeout),
+      },
       () => this.hostUserId,
     );
   }
@@ -194,6 +206,28 @@ export class RoomRuntime {
 
   computeResult(socketId: string, r: ComputeResult): void {
     this.compute.result(socketId, r);
+  }
+
+  /**
+   * Encargar una pieza a quien presta su GPU en la sala (0.9.2). La foto de partida, si la hay, es suya: se manda su
+   * retrato recortado (512 px), el mismo que verían en la sala.
+   */
+  async requestPiece(user: SessionUser, socketId: string, o: PieceOrder): Promise<{ ahead: number }> {
+    if (this.socketUsers.get(socketId) !== user.id) throw invalidState('No estás en esta sala');
+    let init: string | null = null;
+    if (o.photoId) {
+      const v = (await this.deps.photos.ownedVersions(user.id, [o.photoId])).get(o.photoId);
+      if (v === undefined) throw notFound('Esa foto no es tuya');
+      const buf = await readFile(this.deps.photos.filePath(user.id, o.photoId, 'avatar', v)).catch(() => null);
+      if (!buf) throw notFound('No se encuentra la foto');
+      init = `data:image/webp;base64,${buf.toString('base64')}`;
+    }
+    try {
+      return this.compute.requestPiece({ userId: user.id, slot: o.slot, desc: o.desc, init });
+    } catch (e) {
+      if (e instanceof BrokerError) throw invalidState(e.message);
+      throw e;
+    }
   }
 
   /** Caracteres de los bots de la sala: para ellos se piden frases. */

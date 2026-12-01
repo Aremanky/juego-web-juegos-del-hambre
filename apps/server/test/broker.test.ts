@@ -5,11 +5,19 @@ import { ComputeBroker } from '../src/modules/compute/broker';
 /** Broker con relojes y envíos de mentira: se puede probar sin servidor ni base de datos. */
 function setup(host = 'u-host', opts = {}) {
   const sent: { to: string; ev: string; p: unknown }[] = [];
+  const told: { user: string; ev: string; p: unknown }[] = [];
+  const saved: { user: string; slot: string; bytes: number }[] = [];
   const timers = new Map<number, () => void>();
   let tid = 0;
   const b = new ComputeBroker(
     {
       emit: (to, ev, p) => sent.push({ to, ev, p }),
+      notifyUser: (user, ev, p) => told.push({ user, ev, p }),
+      savePiece: async (user, slot, _label, buf) => {
+        if (buf.length < 8) throw new Error('La pieza no es una imagen válida');
+        saved.push({ user, slot, bytes: buf.length });
+        return { id: `p${saved.length}`, slot, label: _label, createdAt: 'ahora' };
+      },
       setTimer: (fn) => (timers.set(++tid, fn), tid),
       clearTimer: (t) => timers.delete(t as number),
     },
@@ -18,8 +26,13 @@ function setup(host = 'u-host', opts = {}) {
   );
   const jobs = () => sent.filter((s) => s.ev === 'compute:job').map((s) => ({ to: s.to, job: s.p as ComputeJobDTO }));
   const fire = () => [...timers.values()].forEach((f) => f());
-  return { b, sent, jobs, fire, timers };
+  return { b, sent, jobs, fire, timers, told, saved };
 }
+
+/** La situación de un trabajo de frases (los de piezas no tienen). */
+const sit = (j: ComputeJobDTO) => (j.kind === 'frases' ? j.situation : null);
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64').toString('base64');
 
 describe('cómputo en la GPU del anfitrión (GDD §13 y §17)', () => {
   it('pide frases al anfitrión de una en una, solo por carácter y situación, y guarda las que valen', () => {
@@ -49,7 +62,7 @@ describe('cómputo en la GPU del anfitrión (GDD §13 y §17)', () => {
     const a = jobs()[0].job;
     b.detach('s-host');
     b.offer('s-2', 'u-2', { lenguaje: true });
-    expect(jobs()[1].job.situation).toBe(a.situation);
+    expect(sit(jobs()[1].job)).toBe(sit(a));
     expect(jobs()[1].to).toBe('s-2');
     fire();
     expect(jobs()[2].to).toBe('s-2');
@@ -70,6 +83,48 @@ describe('cómputo en la GPU del anfitrión (GDD §13 y §17)', () => {
     b.offer('s-host', 'u-host', { lenguaje: false });
     b.offer('s-x', 'u-x', { lenguaje: true });
     expect(jobs()[1].to).toBe('s-x');
-    expect(jobs()[1].job.situation).toBe(jobs()[0].job.situation);
+    expect(sit(jobs()[1].job)).toBe(sit(jobs()[0].job));
+  });
+});
+
+describe('piezas encargadas a quien presta su GPU (0.9.2)', () => {
+  it('se encargan a quien puede generarlas, antes que las frases, y se guardan para quien las pidió', async () => {
+    const { b, jobs, told, saved } = setup();
+    expect(() => b.requestPiece({ userId: 'u-ana', slot: 'gafas', desc: 'gafas de aviador', init: null })).toThrow(/Nadie/);
+    b.setPersonalities(['agresivo']);
+    b.offer('s-host', 'u-host', { lenguaje: true, pieza: true });
+    // Ya hace frases; la pieza espera a que acabe ese trabajo y va antes que la siguiente tanda.
+    expect(b.requestPiece({ userId: 'u-ana', slot: 'gafas', desc: 'gafas de aviador', init: null }).ahead).toBe(0);
+    expect(() => b.requestPiece({ userId: 'u-ana', slot: 'marca', desc: 'otra', init: null })).toThrow(/Ya tienes/);
+    const f = jobs()[0].job;
+    b.result('s-host', { id: f.id, lines: ['Te huelo, {objetivo}.'] });
+    const p = jobs()[1].job;
+    expect(p.kind).toBe('pieza');
+    if (p.kind !== 'pieza') return;
+    expect(p.prompt).toMatch(/^gafas de aviador, pair of glasses/);
+    expect(p.init).toBeNull();
+    b.result('s-host', { id: p.id, png: PNG });
+    await flush();
+    expect(saved).toEqual([{ user: 'u-ana', slot: 'gafas', bytes: Buffer.from(PNG, 'base64').length }]);
+    expect(told.at(-1)).toMatchObject({ user: 'u-ana', ev: 'compute:pieceDone', p: { ok: true, piece: { id: 'p1', slot: 'gafas' } } });
+    // Y vuelve a las frases.
+    expect(jobs()[2].job.kind).toBe('frases');
+  });
+
+  it('una pieza que no vale o que no llega se reintenta una vez; si tampoco, se avisa del fallo', async () => {
+    const { b, jobs, told, fire } = setup('u-host', { pieceDeadlineMs: 1000 });
+    b.offer('s-host', 'u-host', { lenguaje: false, pieza: true });
+    b.requestPiece({ userId: 'u-ana', slot: 'tocado', desc: 'corona de astas', init: 'data:image/webp;base64,AAAA' });
+    const first = jobs()[0].job;
+    b.result('s-host', { id: first.id, png: 'AAAA' }); // demasiado pequeña: no es una imagen
+    await flush();
+    const second = jobs()[1].job;
+    expect(second.kind === 'pieza' && second.init).toBe('data:image/webp;base64,AAAA');
+    fire(); // vence el plazo
+    await flush();
+    expect(told.at(-1)).toMatchObject({ user: 'u-ana', ev: 'compute:pieceDone', p: { ok: false, slot: 'tocado' } });
+    // Quien no puede generar piezas no recibe encargos.
+    b.offer('s-host', 'u-host', { lenguaje: true, pieza: false });
+    expect(() => b.requestPiece({ userId: 'u-beto', slot: 'marca', desc: 'una llama', init: null })).toThrow(/Nadie/);
   });
 });
