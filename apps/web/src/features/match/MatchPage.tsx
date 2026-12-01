@@ -17,6 +17,7 @@ import { CardActions, CombatPanel, InventoryPanel, Offers, SurvivalHud, doAct } 
 import { FavorPanel } from './Favor';
 import { MatchChat } from './MatchChat';
 import { MobileDock } from './MobileDock';
+import { Predictions } from './Predictions';
 import { MobileHud } from './MobileHud';
 import { ArenaStatus } from './ArenaStatus';
 import { formatEta, previewFor, type Preview } from './plan';
@@ -280,15 +281,22 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
                   )}
                 </div>
               ) : (
-                <p className="muted small">{m.phase === 'terminada' && me.place === 1 ? 'Has ganado.' : 'Estás fuera de la arena, pero puedes seguir mirando.'}</p>
+                <>
+                  <p className="muted small">{m.phase === 'terminada' && me.place === 1 ? 'Has ganado.' : 'Estás fuera de la arena, pero puedes seguir mirando.'}</p>
+                  {m.phase === 'en_curso' && <FollowAction />}
+                </>
               )}
             </>
           ) : (
-            <p className="muted">Estás mirando esta partida.</p>
+            <>
+              <p className="muted">Estás mirando esta partida.</p>
+              {m.phase === 'en_curso' && <FollowAction />}
+            </>
           )}
         </section>
 
         {me?.alive && me.self && m.phase === 'en_curso' && <FavorPanel self={me.self} canAct={canAct} />}
+        {!me?.alive && m.phase === 'en_curso' && <Predictions actors={actors} myUserId={myUser} />}
         {me?.alive && me.self && m.phase !== 'presentacion' && <InventoryPanel self={me.self} canAct={canAct} near={nearDrops} onAim={setAim} />}
         <section className="panel">
           <h2>Participantes</h2>
@@ -305,6 +313,11 @@ export function MatchPage({ lobby }: { lobby: LobbyState }) {
                     </span>
                     <span className="display small faint">{districtById(a.district)?.roman}</span>
                   </button>
+                  {!me?.alive && a.alive && m.phase === 'en_curso' && (
+                    <button type="button" className="btn btn-sm btn-ghost roster-follow" aria-pressed={m.follow === a.id} onClick={() => useMatch.setState({ follow: m.follow === a.id ? null : a.id })}>
+                      {m.follow === a.id ? 'Siguiendo' : 'Seguir'}
+                    </button>
+                  )}
                 </li>
               ))}
           </ul>
@@ -525,5 +538,16 @@ function Results({ matchId, me, actors, winnerId, onClose }: { matchId: string |
         <div className="row-actions">{actions}</div>
       </div>
     </div>
+  );
+}
+
+/** Quien mira puede dejar que la cámara busque la acción sola (combates y encuentros). */
+function FollowAction() {
+  const follow = useMatch((s) => s.follow);
+  const on = follow === 'accion';
+  return (
+    <button type="button" className="btn btn-sm follow-action" aria-pressed={on} onClick={() => useMatch.setState({ follow: on ? null : 'accion' })}>
+      {on ? 'Cámara automática: sí' : 'Seguir la acción'}
+    </button>
   );
 }

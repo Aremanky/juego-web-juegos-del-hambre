@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ActorView, DayCycleDTO, DropDTO, EventDTO, MarkDTO, MatchEventDTO, MatchFrame, MatchSnapshot, MatchStage, PoiDTO, PropDTO, ZoneDTO } from '@ceniza/shared';
+import type { ActorView, DayCycleDTO, DropDTO, EventDTO, MarkDTO, MatchEventDTO, MatchFrame, MatchSnapshot, MatchStage, PoiDTO, PredictionStateDTO, PropDTO, ZoneDTO } from '@ceniza/shared';
 import { decodeTiles, heightsFromTiles, routePosition } from '@ceniza/engine';
 import { getSocket } from '../lib/socket';
 import { trackFalls, trackSight, type LastSeen } from './sight';
@@ -21,7 +21,7 @@ interface MatchStore {
   roads: number[][];
   day: DayCycleDTO | null;
   center: { x: number; y: number };
-  visibility: 'visible' | 'niebla';
+  visibility: 'visible' | 'parcial' | 'niebla';
   phase: MatchSnapshot['phase'] | null;
   phaseEndsAt: number | null;
   paused: MatchSnapshot['paused'];
@@ -47,6 +47,9 @@ interface MatchStore {
   stage: MatchStage | null;
   zone: ZoneDTO | null;
   events: EventDTO[];
+  predictions: PredictionStateDTO | null;
+  follow: string | null;
+  myUserId: string | null;
   marks: MarkDTO[];
   fire: number[];
   ash: number[];
@@ -95,6 +98,11 @@ const empty = {
   stage: null as MatchStage | null,
   zone: null as ZoneDTO | null,
   events: [] as EventDTO[],
+  /** Pronósticos de quien mira (0.9.3) y de quién es este navegador (para saber cuáles son suyos). */
+  predictions: null as PredictionStateDTO | null,
+  /** Cámara de quien mira (0.9.3): a quién sigue, «accion» (lo más movido) o nadie. */
+  follow: null as string | null,
+  myUserId: null as string | null,
   marks: [] as MarkDTO[],
   fire: [] as number[],
   ash: [] as number[],
@@ -153,6 +161,7 @@ export const useMatch = create<MatchStore>((set, get) => ({
         stage: snap.stage ?? null,
         zone: snap.zone ?? null,
         events: snap.events ?? [],
+        predictions: snap.predictions ?? null,
         marks: snap.marks ?? [],
         fire: snap.fire ?? [],
         ash: snap.ash ?? [],
@@ -197,6 +206,11 @@ export const useMatch = create<MatchStore>((set, get) => ({
       });
     });
     s.on('match:event', (e: MatchEventDTO) => {
+      // Un pronóstico mío que se resuelve: se suma a mis aciertos (0.9.3).
+      if (e.kind === 'pronostico' && e.pred?.result && e.pred.userId === get().myUserId) {
+        const p = get().predictions ?? { ganador: null, siguiente: null, hits: 0, tries: 0 };
+        set({ predictions: { ...p, hits: p.hits + (e.pred.result === 'acierto' ? 1 : 0), tries: p.tries + 1, ...(e.pred.kind === 'siguiente' ? { siguiente: null } : { ganador: null }) } });
+      }
       if (e.kind === 'dice' && e.actorId && e.say) {
         // Solo llega si ves al bot. Sin aviso emergente: va en su bocadillo y en el registro.
         const now = Date.now();
@@ -221,8 +235,9 @@ export const useMatch = create<MatchStore>((set, get) => ({
       if (found) set({ pois: get().pois.map((p) => (p.id === found.id ? { ...p, name: found.name } : p)) });
       if (e.kind === 'fin' && e.pois) set({ pois: e.pois });
       if (e.kind === 'fin') toast.success(e.text);
-      else if (e.kind === 'traicion' || (e.kind === 'pacto' && /rompe/.test(e.text))) toast.error(e.text);
+      else if (e.kind === 'traicion' || e.kind === 'final' || (e.kind === 'pacto' && /rompe/.test(e.text))) toast.error(e.text);
       else if (e.kind === 'pacto' || e.kind === 'explosion') toast.info(e.text);
+      else if (e.kind === 'pronostico' && e.pred?.result && e.pred.userId === get().myUserId) toast.info(e.text);
       else if (e.kind === 'zona' || e.kind === 'etapa' || (e.kind === 'evento' && !/termina\.$/.test(e.text))) toast.info(e.text);
       else if (e.kind === 'eliminado' || e.kind === 'pausa' || e.kind === 'votacion' || e.kind === 'descubre' || e.kind === 'nota' || e.kind === 'oferta' || e.kind === 'respuesta' || e.kind === 'alianza') toast.info(e.text);
       else if (e.kind === 'ataque' && (e.text.startsWith('¡') || get().actors[get().me ?? '']?.self?.combat)) toast.info(e.text);

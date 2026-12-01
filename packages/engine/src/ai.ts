@@ -46,7 +46,7 @@ import {
 import { createFighter, fight, startCombat } from './combat.js';
 import { reachOf } from './encounter.js';
 import { inBounds, regionAt, tileAt, type Cell } from './map.js';
-import { allianceOf, alliesOf, pactBetween } from './social.js';
+import { allianceOf, alliesOf, bondOf, pactBetween } from './social.js';
 import { frozen, raining, sheltered, zoneCircle, zoneGoal } from './director.js';
 import { fireNear, torchLit, trapMax } from './arena.js';
 import { costFor, marketNear } from './favor.js';
@@ -100,6 +100,8 @@ export interface BotMind {
   proposed?: Record<string, number>;
   /** Trueques propuestos (0.9.2): cambia lo que pide para no insistir siempre con lo mismo. */
   tradeTries?: number;
+  /** Quién le ha atacado y cuándo (0.9.3, memoria social). */
+  attackedBy?: Record<string, number>;
 }
 
 interface Option {
@@ -520,7 +522,9 @@ function assess(w: World, a: ActorState, seen: Seen[], diff: DifficultyDef, visi
     // ventaja ya es una presa clara (un 55 % aún no basta), y un 30 % de desventaja, una amenaza clara.
     const t = clamp01((0.55 - p) / 0.3) * near;
     if (!threat || t > threat.v) threat = { s, v: t };
-    const pr = clamp01((p - p0) / 0.25) * near;
+    // 0.9.3: a quien le hizo daño (le robó, le traicionó, le atacó) lo busca con más ganas.
+    const grudge = Math.max(0, -bondOf(w, a, s.o.id)) * 0.25;
+    const pr = clamp01((p - p0) / 0.25 + grudge) * near;
     if (!prey || pr > prey.v) prey = { s, v: pr, p };
   }
   return { threat, prey, danger: threat ? threat.v : 0 };
@@ -560,7 +564,13 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
     const early = clamp01(1 - (w.t - startAt) / EARLY_MS);
     if (w.cache > 0 && (early > 0 || pers.greed > 0.6)) {
       const goal = nearestWalkable(w, w.map.center.x + w.rng.int(-2, 2), w.map.center.y + w.rng.int(-2, 2));
-      const greed = combine([pers.aggression * 0.55 + pers.greed * 0.55, 1 - pers.caution * 0.75, Math.max(early, 0.35)]) * 0.95;
+      // 0.9.3: quien no es de pelear (potencia + reflejos + aguante bajos: diplomáticos, ingenieros…) sabe que en la
+      // explanada del principio hay un baño de sangre, y se lo piensa más (las partidas simuladas lo mostraban cayendo
+      // allí en los primeros minutos casi siempre).
+      const at = a.build?.attributes;
+      const martial = at ? at.potencia + at.reflejos + at.aguante : 15;
+      const fighter = clamp01((martial - 11) / 7);
+      const greed = combine([pers.aggression * 0.55 + pers.greed * 0.55, 1 - pers.caution * 0.75, Math.max(early, 0.35), 0.35 + fighter * 0.65]) * 0.95;
       if (goal && Math.hypot(goal.x - me.x, goal.y - me.y) > 3) opts.push({ action: 'obelisco', score: greed, goal, targetId: null });
     }
     // Buscar aquí (alijo, lugar o terreno) o ir a una zona sin rebuscar.
@@ -626,6 +636,18 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
       const goal = last ? nearestWalkable(w, last.x, last.y, 3) : nearestWalkable(w, w.map.center.x, w.map.center.y, 4);
       if (goal && Math.hypot(goal.x - me.x, goal.y - me.y) > 3) opts.push({ action: 'acechar', score: combine([0.35 + pers.aggression * 0.5, 1 - need.hurt, 1 - danger]) * 0.75, goal, targetId: null });
     }
+    // Información parcial (0.9.3): un ruido reciente (una pelea, una explosión, alguien rebuscando) atrae a los que buscan
+    // pelea; los demás siguen a lo suyo. Es la misma marca que ve un humano.
+    if (!prey && pers.aggression >= 0.5 && danger < 0.25 && need.hurt < 0.5) {
+      let heard: { x: number; y: number; d: number } | null = null;
+      for (const m of w.marks) {
+        if (m.kind !== 'ruido' || w.t - (m.at ?? w.t) > 15_000) continue;
+        const d = Math.hypot(m.x - me.x, m.y - me.y);
+        if (d > 3 && d <= 30 && (!heard || d < heard.d)) heard = { x: m.x, y: m.y, d };
+      }
+      const goal = heard ? nearestWalkable(w, heard.x, heard.y, 3) : null;
+      if (goal) opts.push({ action: 'acechar', score: combine([0.25 + pers.aggression * 0.5, 0.4 + pers.curiosity * 0.4, 1 - danger]) * 0.6, goal, targetId: null });
+    }
     // Ayudar a un aliado que pelea cerca: atacar a su rival.
     for (const id of alliesOf(w, a)) {
       const ally = actorById(w, id)!;
@@ -657,7 +679,9 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
           if (w.betrayals.some((b) => b.by === s.o.id && b.victim === a.id)) continue;
           const odds = mind.odds[s.o.id]?.p ?? 0.5;
           if (odds < 0.3 || odds > 0.8) continue;
-          const v = s.o.rep / 100 - s.dist / 40 - (w.betrayals.some((b) => b.by === s.o.id) ? 0.3 : 0);
+          const bond = bondOf(w, a, s.o.id);
+          if (bond < -0.3) continue;
+          const v = s.o.rep / 100 - s.dist / 40 - (w.betrayals.some((b) => b.by === s.o.id) ? 0.3 : 0) + bond * 0.5;
           if (!cand || v > cand.v) cand = { s, v };
         }
         if (cand) opts.push({ action: 'aliarse', score: combine([0.1 + pers.sociability * 0.75, cand.v + 0.35, 1 - danger]) * 0.6, goal: null, targetId: cand.s.o.id, act: { type: 'aliarse', target: cand.s.o.id } });
@@ -669,7 +693,8 @@ function scoreOptions(w: World, a: ActorState, mind: BotMind, pers: PersonalityW
         const d = Math.hypot(p.x - me.x, p.y - me.y);
         if (d > ATTACK_RANGE || ally.enc != null) continue;
         const odds = estimateOdds(w, a, ally, diff);
-        const s = combine([clamp01((odds - 0.55) / 0.3), 1 - pers.loyalty, lateness, 0.3 + pers.aggression * 0.7]) * 0.85;
+        // 0.9.3: cuesta más traicionar a quien le salvó o le dio cosas.
+        const s = combine([clamp01((odds - 0.55) / 0.3), 1 - pers.loyalty, lateness, 0.3 + pers.aggression * 0.7, clamp01(1 - bondOf(w, a, id) * 0.8)]) * 0.85;
         if (s > 0.05) opts.push({ action: 'traicionar', score: s, goal: null, targetId: id, act: { type: 'atacar', target: id } });
       }
       // Pacto de no agresión con quien le da miedo (los sociables; desde la 0.9.2, con menos miedo basta).
@@ -879,6 +904,7 @@ export function acceptsPact(w: World, a: ActorState, from: ActorState): boolean 
   // Desde la 0.9.2, entre iguales también le conviene (antes solo aceptaba quien tenía las de perder).
   let score = 0.35 + pers.sociability * 0.35 + (from.rep - 50) / 120 + (odds < 0.45 ? 0.25 : odds < 0.6 ? 0.1 : -0.1) - pers.aggression * 0.25;
   if (w.betrayals.some((b) => b.by === from.id)) score -= 0.35;
+  score += bondOf(w, a, from.id) * 0.4; // 0.9.3: memoria social
   if (w.actors.filter((x) => x.alive).length <= 3) score -= 0.4;
   score += (w.rng.next() - 0.5) * 0.25;
   return score >= 0.5;

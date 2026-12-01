@@ -51,6 +51,10 @@
 .roster-btn { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; width: 100%; margin: 0; padding: 0.3rem 0.4rem; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .roster-btn:hover { background: rgba(239, 231, 218, 0.05); }
 .roster-row.out { opacity: 0.6; }
+.roster-row:has(.roster-follow) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.roster-follow { margin-right: 0.3rem; }
+.roster-follow[aria-pressed='true'], .follow-action[aria-pressed='true'] { border-color: var(--ascua); color: var(--hueso); }
+.follow-action { margin-top: 0.4rem; }
 .roster-text { display: grid; line-height: 1.25; min-width: 0; }
 .roster-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .match-log { margin: 0 0 0.8rem; padding-left: 1.1rem; display: grid; gap: 0.3rem; font-size: var(--fs-1); color: var(--ceniza); }
@@ -267,4 +271,15 @@
   .has-dock .map-tools, .has-dock .map-hint { bottom: calc(var(--dock-h, 3.6rem) + 1rem + env(safe-area-inset-bottom, 0px)); }
   /* Ya están en la barra: en el panel de debajo se quitan para no repetirlas. */
   .me-box .place-actions { display: none; }
+}
+
+/* 0.9.3: lo más urgente y ayudas del inventario. */
+.urgent { display: flex; align-items: center; gap: 0.5rem; padding: 0.4rem 0.55rem; border-left: 3px solid var(--ascua); background: rgba(242, 106, 46, 0.09); font-size: var(--fs-0); color: var(--hueso); }
+.urgent span { flex: 1; min-width: 0; }
+.inv-hint { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.5rem; margin-bottom: 0.4rem; border: 1px solid var(--line-soft); background: rgba(239, 231, 218, 0.03); }
+.inv-hint span { flex: 1; min-width: 0; }
+.recipes-later { margin-top: 0.5rem; }
+.recipes-later summary { cursor: pointer; color: var(--ceniza); padding: 0.3rem 0; min-height: var(--tap); display: flex; align-items: center; }
+@media (max-width: 960px) {
+  .mhud-urgent { margin-top: 3px; font-size: 0.7rem; line-height: 1.25; color: var(--ascua); }
 }

@@ -368,3 +368,13 @@
 @media (max-width: 560px) { .piece-pos { grid-template-columns: 1fr; } .piece-list li { grid-template-columns: 48px 1fr; } }
 .stylized-preview { width: min(100%, 256px); aspect-ratio: 1; border: 1px solid var(--line); border-radius: var(--radius); }
 .lend-gpu { display: grid; gap: 0.45rem; }
+
+/* 0.9.3: administración, pestaña «Diversión». */
+.fun-admin { display: grid; gap: 1rem; }
+.fun-admin .h3 { margin: 0.5rem 0 0; font-size: var(--fs-2); }
+.fun-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem 1.5rem; }
+.fun-grid h3 { margin: 0 0 0.4rem; color: var(--ceniza); }
+.fun-wide { grid-column: 1 / -1; }
+.fun-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.2rem; }
+.fun-list li { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--line-soft); padding: 0.15rem 0; }
+.fun-quotes { margin: 0; padding-left: 1.1rem; display: grid; gap: 0.3rem; }

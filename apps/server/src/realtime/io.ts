@@ -26,6 +26,7 @@ import {
   ComputeCapsPayload,
   ComputeResultPayload,
   PieceOrderPayload,
+  PredictPayload,
 } from '@ceniza/shared';
 import type { AppContext } from '../context';
 import { AppError, invalidState, notFound, toApiError, zodMessage } from '../lib/errors';
@@ -158,6 +159,7 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     on('match:vote', VotePayload, async ({ yes }) => room().requireMatch().vote(socket.data.user.id, yes));
     on('match:resume', ResumePayload, async ({ ready }) => room().requireMatch().resume(socket.data.user.id, ready));
     on('match:forfeit', z.object({}), async () => room().requireMatch().forfeit(socket.data.user.id));
+    on('match:predict', PredictPayload, async (p) => room().requireMatch().predict(socket.data.user.id, socket.data.user.displayName, p.kind, p.target));
     // Fase 8: buscar, beber, usar, equipar, fabricar, atacar, combatir, aliarse… (una sola carga con `type`).
     on('match:act', ActPayload, async (act) => room().requireMatch().act(socket.data.user.id, act));
     on('match:sync', z.object({}), async () => room().requireMatch().snapshot(socket.data.user.id));

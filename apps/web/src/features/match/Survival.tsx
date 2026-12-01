@@ -17,6 +17,11 @@ import {
   type ItemKey,
   type SelfDTO,
   type Stack,
+  bestGear,
+  spareItem,
+  urgentAdvice,
+  usesOf,
+  type UrgentAdvice,
 } from '@ceniza/shared';
 import { Portrait } from '../../components/ui';
 import { gameNow } from '../../stores/match';
@@ -91,6 +96,7 @@ export function SurvivalHud({ self, canAct }: { self: SelfDTO; canAct: boolean }
           ))}
         </ul>
       )}
+      <UrgentLine self={self} canAct={canAct} />
       {busy && (
         <div className="busy" aria-live="polite">
           <span>{busy.label}…</span>
@@ -111,6 +117,34 @@ export function SurvivalHud({ self, canAct }: { self: SelfDTO; canAct: boolean }
       <PlaceActions self={self} canAct={canAct} now={now} />
       {(self.fire_here || self.torch) && (
         <p className="small faint warm-note">{self.fire_here ? 'Junto al fuego: das calor y puedes cocinar o hervir.' : 'Llevas la antorcha encendida: ves de noche y das calor, pero se te ve.'}</p>
+      )}
+    </div>
+  );
+}
+
+/** Botón de la acción que arregla lo más urgente. */
+function adviceLabel(act: NonNullable<UrgentAdvice['act']>): string {
+  if (act.type === 'beber') return 'Beber';
+  if (act.type === 'postura') return 'Descansar';
+  const k = act.item;
+  const kind = isItemKey(k) ? ITEMS[k].kind : null;
+  return kind === 'comida' ? 'Comer' : kind === 'agua' ? 'Beber' : 'Usar';
+}
+
+/**
+ * Lo más urgente (0.9.3): con varios estados a la vez, una frase con lo que te puede matar antes y la acción que lo
+ * arregla, en lugar de varios avisos rojos sin más.
+ */
+export function UrgentLine({ self, canAct }: { self: SelfDTO; canAct: boolean }) {
+  const a = urgentAdvice(self);
+  if (!a) return null;
+  return (
+    <div className="urgent" role="status">
+      <span>{a.text}</span>
+      {a.act && (
+        <button className="btn btn-sm btn-gold" disabled={!canAct || (!!self.combat && a.act.type !== 'usar')} onClick={() => void doAct(a.act!)}>
+          {adviceLabel(a.act)}
+        </button>
       )}
     </div>
   );
@@ -201,6 +235,35 @@ export function InventoryPanel({ self, canAct, near, onAim }: { self: SelfDTO; c
   const stack = sel ? self.inv.find((s) => s.k === sel) : undefined;
   const def = stack && isItemKey(stack.k) ? ITEMS[stack.k] : null;
   const inv = self.inv as Stack[];
+  // 0.9.3: menos papeleo. Recetas posibles primero, lo mejor para ponerse de un toque y qué sobra si vas lleno.
+  const recipes = RECIPE_KEYS.map((k) => ({ k, problem: recipeProblem(RECIPES[k], inv, self.ingenio, self.maxKg, !!self.fire_here) }));
+  const ready = recipes.filter((r) => !r.problem);
+  const later = recipes.filter((r) => r.problem);
+  const best = bestGear(self.inv, self.eq);
+  const full = self.inv.length >= self.slots || self.kg > self.maxKg;
+  const spare = full ? spareItem(self.inv, self.eq) : null;
+  const recipeRow = (k: (typeof RECIPE_KEYS)[number], problem: string | null) => {
+    const r = RECIPES[k];
+    return (
+      <li key={k} className={problem ? 'locked' : ''}>
+        <div>
+          <strong className="small">{r.name}</strong>
+          <span className="small faint">
+            {' '}
+            · {Object.entries(r.inputs)
+              .map(([i, n]) => `${itemName(i).toLowerCase()}${(n ?? 0) > 1 ? ` ×${n}` : ''}`)
+              .join(', ')}
+            {r.tool ? ` · con ${r.tool.map((t) => itemName(t).toLowerCase()).join(' o ')}` : ''}
+            {r.station === 'fuego' ? ' · junto a un fuego' : ''}
+          </span>
+          {problem && <div className="small faint">{problem}</div>}
+        </div>
+        <button className="btn btn-sm" disabled={!free || !!problem || !!self.busy} onClick={() => void doAct({ type: 'fabricar', recipe: k })}>
+          {r.secs} s
+        </button>
+      </li>
+    );
+  };
   return (
     <section className="panel inv-panel" aria-label="Inventario">
       <div className="inv-tabs" role="tablist">
@@ -208,7 +271,7 @@ export function InventoryPanel({ self, canAct, near, onAim }: { self: SelfDTO; c
           Inventario <span className="num faint">{self.inv.length}/{self.slots}</span>
         </button>
         <button role="tab" aria-selected={tab === 'fabricar'} className="tab" onClick={() => setTab('fabricar')}>
-          Fabricar
+          Fabricar {ready.length > 0 && <span className="num faint">({ready.length})</span>}
         </button>
         <span className={`num small inv-kg${self.kg > self.maxKg ? ' over' : ''}`} title={self.kg > self.maxKg ? 'Sobrecarga: vas más lento y te cansas' : 'Peso que llevas'}>
           {self.kg.toFixed(1)}/{self.maxKg} kg
@@ -216,6 +279,31 @@ export function InventoryPanel({ self, canAct, near, onAim }: { self: SelfDTO; c
       </div>
       {tab === 'mochila' ? (
         <>
+          {(best.weapon || best.armor) && (
+            <div className="inv-hint">
+              <span className="small">Llevas algo mejor de lo que tienes puesto: {[best.weapon, best.armor].filter(Boolean).map((k) => itemName(k!).toLowerCase()).join(' y ')}.</span>
+              <button
+                className="btn btn-sm btn-gold"
+                disabled={!free}
+                onClick={() => {
+                  void (async () => {
+                    if (best.weapon) await doAct({ type: 'equipar', item: best.weapon });
+                    if (best.armor) await doAct({ type: 'equipar', item: best.armor });
+                  })();
+                }}
+              >
+                Ponerte lo mejor
+              </button>
+            </div>
+          )}
+          {spare && (
+            <div className="inv-hint">
+              <span className="small">{self.kg > self.maxKg ? 'Vas sobrecargado' : 'Vas lleno'}: te sobra {itemName(spare).toLowerCase()}.</span>
+              <button className="btn btn-sm" disabled={!canAct} onClick={() => void doAct({ type: 'tirar', item: spare, n: self.inv.find((s) => s.k === spare)?.n ?? 1 })}>
+                Tirarlo
+              </button>
+            </div>
+          )}
           {self.inv.length === 0 ? (
             <p className="small faint">Vacío. Busca recursos, investiga los lugares o corre al alijo del Obelisco.</p>
           ) : (
@@ -240,6 +328,7 @@ export function InventoryPanel({ self, canAct, near, onAim }: { self: SelfDTO; c
                 <strong>{def.name}</strong> <span className="faint">· {KIND_LABEL[def.kind]} · {def.kg} kg</span>
               </p>
               <p className="small faint">{def.desc}</p>
+              {def.kind === 'material' && usesOf(def.key).length > 0 && <p className="small faint">Sirve para: {usesOf(def.key).join(', ').toLowerCase()}.</p>}
               <div className="row-actions">
                 {(def.kind === 'comida' || def.kind === 'agua' || def.kind === 'medicina' || def.key === 'veneno') && (
                   <button className="btn btn-sm btn-gold" disabled={!free} onClick={() => void doAct({ type: 'usar', item: stack.k })}>
@@ -311,31 +400,16 @@ export function InventoryPanel({ self, canAct, near, onAim }: { self: SelfDTO; c
           )}
         </>
       ) : (
-        <ul className="recipes">
-          {RECIPE_KEYS.map((k) => {
-            const r = RECIPES[k];
-            const problem = recipeProblem(r, inv, self.ingenio, self.maxKg, !!self.fire_here);
-            return (
-              <li key={k} className={problem ? 'locked' : ''}>
-                <div>
-                  <strong className="small">{r.name}</strong>
-                  <span className="small faint">
-                    {' '}
-                    · {Object.entries(r.inputs)
-                      .map(([i, n]) => `${itemName(i).toLowerCase()}${(n ?? 0) > 1 ? ` ×${n}` : ''}`)
-                      .join(', ')}
-                    {r.tool ? ` · con ${r.tool.map((t) => itemName(t).toLowerCase()).join(' o ')}` : ''}
-                    {r.station === 'fuego' ? ' · junto a un fuego' : ''}
-                  </span>
-                  {problem && <div className="small faint">{problem}</div>}
-                </div>
-                <button className="btn btn-sm" disabled={!free || !!problem || !!self.busy} onClick={() => void doAct({ type: 'fabricar', recipe: k })}>
-                  {r.secs} s
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="recipes-wrap">
+          {ready.length === 0 && <p className="small faint">Ahora no puedes fabricar nada: abajo, lo que le falta a cada receta.</p>}
+          <ul className="recipes">{ready.map((r) => recipeRow(r.k, null))}</ul>
+          {later.length > 0 && (
+            <details className="recipes-later">
+              <summary className="small">Te falta algo ({later.length})</summary>
+              <ul className="recipes">{later.map((r) => recipeRow(r.k, r.problem))}</ul>
+            </details>
+          )}
+        </div>
       )}
     </section>
   );

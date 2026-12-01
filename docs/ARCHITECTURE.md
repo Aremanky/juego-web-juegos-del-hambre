@@ -54,6 +54,7 @@ se acepta desde el navegador.
 | IA de bots | `packages/engine/src/ai.ts` | Utility AI de bots y piloto automático, con las mismas intenciones que un humano | ✅ |
 | Resultados, historial y logros | `packages/engine/src/{stats,summary}.ts` + `modules/history` + `matches/repository.ts` | Estadísticas en el motor, resumen al terminar (`matches.summary`), estadísticas por participante, logros, historial con relaciones entre partidas | ✅ (0.9) |
 | Administración | `modules/admin` | Resumen del servidor, usuarios (rol, desactivar), salas (cerrar), partidas; nadie se quita el rol a sí mismo y siempre queda un administrador | ✅ (0.9) |
+| Encuesta y métricas de diversión | `modules/feedback` + `packages/engine/src/stats.ts` | 0.9.3: `POST/GET /api/matches/:id/feedback` (solo quien jugó, con la partida terminada), `GET /api/admin/feedback` (agregado de respuestas y de las métricas de los resúmenes, con `aggregateFeedback` de `shared`) | ✅ (0.9.3) |
 | Modelos de la GPU | `scripts/models.ts` + `modules/models` | Descarga en la instalación a `MODELS_DIR` (sha256 e integridad de npm) y servido en `/models/` solo con sesión | ✅ (0.9.1) |
 | Piezas generadas | `modules/pieces` | PNG de su ranura con transparencia (marca 48 px, emblema 64 px), comprobado con sharp; los ve cualquiera con sesión y solo su dueño los pone o los borra | ✅ (0.9.1) |
 | Cómputo en la GPU del anfitrión | `modules/compute/broker.ts` | `ComputeBroker` por sala: frases de los bots con un modelo de lenguaje, comprobadas en el servidor, y piezas encargadas por quien no puede generarlas, guardadas con `PieceService` (GDD §13 y §17) | ✅ (0.9.1; piezas, 0.9.2) |
@@ -94,6 +95,7 @@ Todos los eventos cliente → servidor usan confirmación: `Ack<T> = { ok: true,
 | `match:move {x, y}` / `match:stop` | Ir a una casilla / parar al acabar el paso en curso |
 | `match:pause` / `match:vote {yes}` / `match:resume {ready}` | Pausa por votación y reanudación |
 | `match:forfeit` / `match:sync` | Abandonar la partida / pedir la instantánea completa |
+| `match:predict {kind, target}` | 0.9.3: pronóstico de quien mira (caído o espectador): `ganador` o `siguiente`; devuelve su estado (pendientes y aciertos). Los vivos no pueden |
 | `match:act {type, …}` | Fase 8: buscar, beber, usar, equipar, tirar, recoger, fabricar, postura, atacar, combate (elección de la ronda), aliarse, responder, abandonar, dar, cancelar. 0.9.1: `burla {target?}` |
 | `compute:caps {lenguaje, pieza?}` / `compute:result {id, lines?, png?, error?}` | 0.9.1: prestar la GPU a la sala y devolver lo de un trabajo (0.9.2: también piezas, en PNG base64) |
 | `compute:piece {slot, desc, photoId?}` | 0.9.2: encargar una pieza a quien presta su GPU en la sala; devuelve cuántas van delante |
@@ -125,6 +127,7 @@ Límite por socket: cubo de 25 fichas (10/s) y chat 5 (1,2/s). Carga máxima por
 | `matches` | Una por partida: semilla, configuración, estado, instantánea completa del mundo (PRNG incluido), ganador y, al terminar, su resumen (`summary`, desde la 0.9) |
 | `match_participants` | Personaje congelado al empezar, plaza, puesto final, causa y momento de la caída, y sus estadísticas (`stats`, desde la 0.9) |
 | `user_achievements` | Logros de cada usuario (uno de cada, con la partida en que se consiguió) |
+| `match_feedback` | 0.9.3: encuesta al terminar (momento favorito, cuándo aburre, si entendió su caída, decisiones 1–5, si repetiría), una por partida y usuario; la administración ve el agregado sin nombres |
 | `match_events` | Registro de cada evento con su tick y su hora de juego (base del historial y la cronología) |
 | `generated_pieces` | Piezas generadas en la GPU del jugador (0.9.1) o encargadas a la sala (0.9.2): ranura (marca, emblema, gafas, tocado), nombre y tamaño; el PNG va en disco |
 
@@ -157,6 +160,7 @@ Migraciones: Drizzle Kit genera SQL en `apps/server/drizzle/`; el servidor las a
 | Motor (determinismo, rutas, pausa, niebla, instantáneas, combate, equilibrio, estadísticas en partida, generador, día y noche, exploración, IA, frases de los bots, estilos de juego, presupuesto de simulaciones; 0.8.1: fuego y cocina, frío, refugio, trampas visibles solo para su alianza, humo y huida, bengala, explosivo, antorcha, pactos, trueques, información, robo como traición, duelos de dos contra dos y de tres contra uno, primera sangre y mecenas, objetivos, victoria de distrito, los 17 eventos nuevos, derrumbe que corta rutas, bestias, tregua forzada, noche eterna, dilema y determinismo con todo; fase 9: zona anidada y determinista, centro oculto hasta el aviso, tope del 35 % por minuto, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y partida de 16 bots que termina; fase 8: medidores, botín, inventario, recetas, beber, suelo, combate en la partida, huida y tregua, persecución, alianzas y traición, escondidos, partida de bots completa y partidas guardadas antes de la 0.7) | `packages/engine/src/*.test.ts` | `npm test -w @ceniza/engine` |
 | Cliente (colocación de los bocadillos, reparto de líneas, figura, fotogramas y tarjeta) | `apps/web/src/**/*.test.ts` | `npm test -w @ceniza/web` |
 | Informe de equilibrio | `docs/BALANCE.md` | `npm run balance` (400 enfrentamientos por pareja y escenario) |
+| Partidas completas de bots (0.9.3) | `docs/PARTIDAS.md` | `npm run simular` (16 bots por partida en los tres modos de visibilidad; `--partidas`, `--bots`, `--mapa`, `--modos`, `--write`) |
 | Carga (24 humanos, mapa grande, niebla) | `apps/server/test/load.test.ts` → `docs/LOAD.md` | `npm run load` (30 s; con `npm test` dura 10 s) |
 | Integración (BD real + varios sockets) | `apps/server/test` | `npm test -w @ceniza/server` (usa `ceniza_test`) |
 | Extremo a extremo (Chrome, 2 usuarios, escritorio + móvil, fps de cada uno) | `e2e/` | `npm run build -w @ceniza/web && npm run test:e2e` |
@@ -532,3 +536,30 @@ los bots siguen con su memoria.
 - **Coste.** Seis partidas de 16 bots en el mapa grande con niebla: de 0,09 a 0,26 ms de media por tick. Carga de
   24 humanos: tick p95 4,22 ms y 10,65 KB/s por jugador (la vista propia trae el catálogo, el objetivo y el
   historial). El banco del mapa con todos los objetos nuevos va a 59–60 fps.
+
+## Auditoría de diversión (0.9.3)
+
+- **Visibilidad en tres modos.** `WorldRules.visibility`: `visible` (Arena abierta), `parcial` (por defecto) y
+  `niebla`. `hearsay.ts`: `visibilityMode` (un evento de niebla fuerza `niebla`), `partialRadius` (18 de día, 12 de
+  noche; `PARTIAL` en `shared/game/visibility.ts`), `noise` (marca `ruido` 20 s en combates, explosiones, trampas y
+  búsquedas en el alijo o un lugar; sin el azar del mundo), `rumorStep` (cada 2 min, el vivo no escondido del que hace
+  más que no se habla: evento `rumor` con su sector `sectorOf`) y `scoutIntel` (al descubrir una región: trampas
+  ajenas, alguien a lo lejos o un lugar sin explorar). `seenBy` usa el mayor de la vista y el radio parcial.
+- **Memoria social.** `social.ts`: `bondOf(w, me, other)` suma lo que `other` le hizo a `me` según `w.relations`
+  (rescate, regalo, información, trueque, pacto cumplido y alianza suman; robo, pacto roto, abandono y traición
+  restan) y si le atacó (`mind.attackedBy`). La usan `acceptsOffer`, `offersStep` y la IA (presa, alianza, traición).
+- **Pronósticos.** `predictions.ts`: `predict` (solo quien no está vivo en la partida), `resolveNext` en
+  `eliminate()`, `resolveWinner` al terminar, `predictionState` (va en la instantánea de quien mira) y
+  `predictionsSummary` (en `summary.predictions`). Evento `pronostico`, que el servidor solo manda a quien no juega.
+- **Solo puede quedar uno.** `finale.ts`: `finaleCheck` tras cada caída (si todos los vivos son de una alianza,
+  `w.finale` con plazo de 60 s y evento `final` de aviso), `finaleStep` cada segundo (disuelve la alianza, los
+  pactos y las propuestas) y `finaleGuard` en proponer o aceptar alianzas y pactos.
+- **Métricas por humano.** `stats.ts`: `metricsStep` cada segundo (primer encuentro a 10 casillas, tiempo parado
+  conectado, tiempo mirando tras caer) y `noteMet` en combates y ofertas; las búsquedas en `startSearch`. Van en
+  `participants[].metrics` del resumen (solo humanos).
+- **Simulador.** `matchSim.ts` (`simulateMatch`, `runSimulation`, `formatSimulationMarkdown`) y `scripts/simular.ts`: partidas
+  enteras sin red ni base de datos, deterministas por semilla.
+- **Cliente.** «Lo más urgente» (`urgentAdvice` de `shared/game/advice.ts`) en los medidores y en la barra del
+  móvil; inventario con `bestGear`, `spareItem` y `usesOf`; ondas de ruido y niebla suave en la parcial; panel
+  «Pronósticos» y cámara de quien mira (`follow.ts`: a alguien o «la acción»); encuesta en los resultados
+  (`Survey.tsx`) y pestaña «Diversión» en la administración.

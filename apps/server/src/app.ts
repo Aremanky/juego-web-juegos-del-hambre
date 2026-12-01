@@ -17,6 +17,7 @@ import { registerPhotoRoutes } from './modules/photos/routes';
 import { registerCharacterRoutes } from './modules/characters/routes';
 import { registerRoomRoutes } from './modules/rooms/routes';
 import { registerHistoryRoutes } from './modules/history/routes';
+import { registerFeedbackRoutes } from './modules/feedback/routes';
 import { registerAdminRoutes } from './modules/admin/routes';
 import { registerModelRoutes } from './modules/models/routes';
 import { registerPieceRoutes } from './modules/pieces/routes';
@@ -90,6 +91,7 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerCharacterRoutes(app, ctx);
   registerRoomRoutes(app, ctx);
   registerHistoryRoutes(app, ctx);
+  registerFeedbackRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
   registerPieceRoutes(app, ctx);
   await registerModelRoutes(app, ctx);

@@ -1,7 +1,7 @@
 {
   "name": "juegos-ceniza",
   "private": true,
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "Los Juegos de la Ceniza — videojuego web multijugador de supervivencia en tiempo real",
   "type": "module",
   "workspaces": [
@@ -21,6 +21,7 @@
     "db:generate": "npm run db:generate -w @ceniza/server",
     "db:migrate": "npm run db:migrate -w @ceniza/server",
     "balance": "npm run balance -w @ceniza/engine",
+    "simular": "npm run simular -w @ceniza/engine",
     "load": "npm run load -w @ceniza/server",
     "models": "tsx scripts/models.ts"
   },

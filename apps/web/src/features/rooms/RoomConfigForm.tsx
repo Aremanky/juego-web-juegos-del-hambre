@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import { DIFFICULTIES, DIFFICULTY_KEYS, EVENTS_LABEL, MAPSIZE_LABEL, PACE_LABEL, ZONE_LABEL, type RoomConfig, type RoomConfigPatch } from '@ceniza/shared';
+import { DIFFICULTIES, DIFFICULTY_KEYS, EVENTS_LABEL, MAPSIZE_LABEL, PACE_LABEL, VISIBILITY_HINT, VISIBILITY_LABEL, ZONE_LABEL, type RoomConfig, type RoomConfigPatch } from '@ceniza/shared';
 import { Segmented, Switch } from '../../components/ui';
 
 function Stepper({ value, min, max, onChange, disabled, label }: { value: number; min: number; max: number; onChange: (v: number) => void; disabled?: boolean; label: string }) {
@@ -48,17 +48,8 @@ export function RoomConfigForm({ value: c, onChange, readOnly, minParticipants =
         <Row label="Tamaño del mapa">
           <Segmented label="Mapa" value={c.mapSize} options={opts(MAPSIZE_LABEL)} onChange={(v) => onChange({ mapSize: v })} disabled={d} />
         </Row>
-        <Row label="Visibilidad" hint={c.visibility === 'visible' ? 'Todos ven a quien no esté escondido.' : 'Cada uno ve solo lo que percibe y lo de sus aliados.'}>
-          <Segmented
-            label="Visibilidad"
-            value={c.visibility}
-            options={[
-              { value: 'visible', label: 'Visible' },
-              { value: 'niebla', label: 'Niebla de guerra' },
-            ]}
-            onChange={(v) => onChange({ visibility: v })}
-            disabled={d}
-          />
+        <Row label="Visibilidad" hint={VISIBILITY_HINT[c.visibility]}>
+          <Segmented label="Visibilidad" value={c.visibility} options={opts(VISIBILITY_LABEL)} onChange={(v) => onChange({ visibility: v })} disabled={d} />
         </Row>
         <Row label="Intensidad de eventos">
           <Segmented label="Eventos" value={c.eventIntensity} options={opts(EVENTS_LABEL)} onChange={(v) => onChange({ eventIntensity: v })} disabled={d} />
@@ -92,7 +83,7 @@ export function RoomConfigForm({ value: c, onChange, readOnly, minParticipants =
             disabled={d}
           />
         </Row>
-        <Row label="Tamaño máximo de alianza">
+        <Row label="Tamaño máximo de alianza" hint={c.allianceMaxSize > 4 ? 'Con alianzas tan grandes, quien juega solo o en pareja lo tiene muy difícil.' : undefined}>
           <Stepper label="miembros por alianza" value={c.allianceMaxSize} min={2} max={6} onChange={(v) => onChange({ allianceMaxSize: v })} disabled={d} />
         </Row>
         <Row label="Chat durante la partida" hint="Los bots hablan en bocadillos sobre el mapa. Con «Desactivado» también se callan ellos.">

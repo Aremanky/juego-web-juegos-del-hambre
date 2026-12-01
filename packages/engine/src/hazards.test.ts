@@ -118,7 +118,8 @@ describe('bots que negocian (0.9.2)', () => {
       bot: { difficulty: 'normal' as const, personality: (['cooperativo', 'pacifico', 'estratega', 'cauteloso'] as const)[i % 4], playstyle: (['diplomatico', 'equilibrado', 'superviviente'] as const)[i % 3] },
     }));
     const w = createWorld({ seed: 'negocian', mapSize: 64, actors, rules: { ...RULES, pace: 'estandar', zone: 'normal', events: 'media' } });
-    for (let i = 0; i < 40 * 60 * 10 && w.phase !== 'terminada'; i++) tick(w, 0, []);
+    // Con todos de carácter pacífico, la partida se alarga (hasta 41 min en esta semilla), dentro de los 30–50 de Estándar.
+    for (let i = 0; i < 50 * 60 * 10 && w.phase !== 'terminada'; i++) tick(w, 0, []);
     expect(w.phase).toBe('terminada');
     expect(w.relations.filter((r) => r.kind === 'pacto').length).toBeGreaterThanOrEqual(2);
   }, 60_000);

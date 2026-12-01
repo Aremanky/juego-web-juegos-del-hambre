@@ -1,6 +1,6 @@
 {
   "name": "@ceniza/engine",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "private": true,
   "type": "module",
   "main": "./src/index.ts",
@@ -11,7 +11,8 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "balance": "tsx scripts/balance.ts --write"
+    "balance": "tsx scripts/balance.ts --write",
+    "simular": "tsx scripts/simular.ts --write"
   },
   "dependencies": {
     "@ceniza/shared": "*"

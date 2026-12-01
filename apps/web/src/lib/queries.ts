@@ -1,5 +1,5 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AchievementOwnedDTO, AdminMatchDTO, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, PieceDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
+import type { AchievementOwnedDTO, AdminFeedbackDTO, AdminMatchDTO, MatchFeedback, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, PieceDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
 import { api, ApiFailure } from './api';
 
 export const queryClient = new QueryClient({
@@ -16,6 +16,7 @@ export const keys = {
   myRooms: ['rooms', 'mine'] as const,
   room: (code: string) => ['rooms', code] as const,
   summary: (id: string) => ['match-summary', id] as const,
+  feedback: (id: string) => ['match-feedback', id] as const,
   history: ['history'] as const,
   achievements: ['achievements'] as const,
   pieces: ['pieces'] as const,
@@ -132,4 +133,30 @@ export function useAdminRooms() {
 
 export function useAdminMatches() {
   return useQuery({ queryKey: keys.admin('matches'), queryFn: async () => (await api.get<{ matches: AdminMatchDTO[] }>('/api/admin/matches')).matches, staleTime: 5_000 });
+}
+
+// ------------------------------------------------------------------ 0.9.3: encuesta al terminar
+export function useMatchFeedback(matchId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.feedback(matchId),
+    queryFn: async () => (await api.get<{ feedback: MatchFeedback | null }>(`/api/matches/${matchId}/feedback`)).feedback,
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+  });
+}
+
+export function useSendFeedback(matchId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (f: MatchFeedback) => {
+      await api.post(`/api/matches/${matchId}/feedback`, f);
+      return f;
+    },
+    onSuccess: (f) => qc.setQueryData(keys.feedback(matchId), f),
+  });
+}
+
+export function useAdminFeedback() {
+  return useQuery({ queryKey: keys.admin('feedback'), queryFn: async () => (await api.get<{ feedback: AdminFeedbackDTO }>('/api/admin/feedback')).feedback, staleTime: 5_000 });
 }

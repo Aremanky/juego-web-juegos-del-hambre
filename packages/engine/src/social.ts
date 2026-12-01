@@ -27,7 +27,8 @@ import { gainFavor, onObjective } from './favor.js';
 import { forceEncounter } from './encounter.js';
 import { IntentError, actorById, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
 import { acceptsPact, acceptsTrade, personalityOf } from './ai.js';
-import { noteAllianceEnd, statsFor } from './stats.js';
+import { noteAllianceEnd, noteMet, statsFor } from './stats.js';
+import { finaleGuard } from './finale.js';
 
 export interface Alliance {
   id: number;
@@ -113,10 +114,13 @@ export function proposeAlliance(w: World, a: ActorState, targetId: string): Worl
   if (allianceOf(w, b)) throw new IntentError(`${b.name} ya está en una alianza`);
   const max = w.rules.allianceMax ?? MAX_ALLIANCE;
   if (mine && mine.members.length >= max) throw new IntentError(`Una alianza tiene como mucho ${max} miembros`);
+  finaleGuard(w, 'alianza', [...(mine?.members ?? [a.id]), b.id]);
   if (w.offers.some((o) => o.from === a.id)) throw new IntentError('Ya tienes una propuesta pendiente');
   if (w.offers.some((o) => o.from === b.id && o.to === a.id)) throw new IntentError(`${b.name} ya te ha propuesto una alianza: respóndele`);
   const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'alianza', at: w.t, expiresAt: w.t + OFFER_MS };
   w.offers.push(offer);
+  noteMet(w, a);
+  noteMet(w, b);
   if (a.kind === 'bot') want(w, a, 'propuesta', b.id, 1);
   return [{ type: 'oferta', offer: { ...offer } }];
 }
@@ -130,11 +134,15 @@ export function respondOffer(w: World, a: ActorState, offerId: number, yes: bool
   const ev: WorldEvent[] = [{ type: 'respuesta', from: offer.from, to: a.id, yes, kind: offer.kind }];
   if (a.kind === 'bot') want(w, a, yes ? 'acepta' : 'rechaza', from.id, 1);
   if (!yes) return ev;
-  if (offer.kind === 'pacto') return [...ev, ...signPact(w, from, a, offer.min ?? 5)];
+  if (offer.kind === 'pacto') {
+    finaleGuard(w, 'pacto');
+    return [...ev, ...signPact(w, from, a, offer.min ?? 5)];
+  }
   if (offer.kind === 'trueque') return [...ev, ...doTrade(w, from, a, offer.give!, offer.get!)];
   if (allianceOf(w, a)) throw new IntentError('Ya estás en una alianza');
   let al = allianceOf(w, from);
   if (al && al.members.length >= (w.rules.allianceMax ?? MAX_ALLIANCE)) throw new IntentError('Su alianza ya está completa');
+  finaleGuard(w, 'alianza', [...(al?.members ?? [from.id]), a.id]);
   if (al) {
     al.ever = [...new Set([...(al.ever ?? al.members), a.id])];
     al.members.push(a.id);
@@ -184,6 +192,35 @@ export function forgetActor(w: World, a: ActorState): WorldEvent[] {
 }
 
 /**
+ * Memoria social (0.9.3): lo que `other` le ha hecho a `me` en esta partida, de −1,5 (le traicionó) a 1 (le salvó y
+ * le dio cosas). Solo lo que le hicieron a él (lo que vivió), más quién le atacó. Pesa en los bots al aceptar o proponer
+ * alianzas, pactos y trueques, al elegir a quién atacar y al pensar en traicionar.
+ */
+const BOND: Partial<Record<RelationKind, { toMe: number; mutual?: boolean }>> = {
+  rescate: { toMe: 0.4 },
+  regalo: { toMe: 0.25 },
+  informacion: { toMe: 0.15 },
+  trueque: { toMe: 0.1, mutual: true },
+  pactoCumplido: { toMe: 0.15, mutual: true },
+  alianza: { toMe: 0.1, mutual: true },
+  robo: { toMe: -0.5 },
+  pactoRoto: { toMe: -0.45 },
+  traicion: { toMe: -1 },
+  abandono: { toMe: -0.2 },
+};
+
+export function bondOf(w: World, me: ActorState, other: string): number {
+  let b = 0;
+  for (const r of w.relations) {
+    const k = BOND[r.kind];
+    if (!k) continue;
+    if ((r.a === other && r.b === me.id) || (k.mutual && r.a === me.id && r.b === other)) b += k.toMe;
+  }
+  if (me.mind?.attackedBy?.[other] !== undefined) b -= 0.3;
+  return Math.max(-1.5, Math.min(1, b));
+}
+
+/**
  * Si un bot (o el piloto de un humano) acepta una alianza. Pesa su sociabilidad y lealtad, la reputación de
  * quien propone, si ha traicionado antes (las traiciones son públicas), si le teme y cuántos quedan: al final
  * ya no conviene.
@@ -203,6 +240,7 @@ export function acceptsOffer(w: World, a: ActorState, from: ActorState): boolean
   if (alive <= 3) score -= 0.6;
   else if (alive <= 5) score -= 0.2;
   if (a.mind?.odds[from.id] && a.mind.odds[from.id].p < 0.4) score += 0.15; // mejor de mi lado
+  score += bondOf(w, a, from.id) * 0.5; // 0.9.3: lo que le ha hecho
   score += (w.rng.next() - 0.5) * 0.3 * (0.5 + pers.randomness);
   return score >= 0.5;
 }
@@ -226,7 +264,7 @@ export function offersStep(w: World, ev: WorldEvent[]): void {
     const auto = to.kind === 'bot' || to.control !== 'jugador';
     // Regateo (0.9.2): a un bot le piden algo que no lleva, pero lleva otra cosa de lo mismo que daría por lo que le
     // ofrecen. Dice que no y propone eso a cambio.
-    const friend = areAllies(w, to.id, from.id) || !!pactBetween(w, to.id, from.id);
+    const friend = areAllies(w, to.id, from.id) || !!pactBetween(w, to.id, from.id) || bondOf(w, to, from.id) > 0.3;
     const counter = auto && w.t - o.at >= 1500 && o.kind === 'trueque' ? counterOffer(to, o, friend) : null;
     if (counter) {
       try {
@@ -282,12 +320,15 @@ function guardOffer(w: World, a: ActorState, b: ActorState | undefined, what: st
 
 export function proposePact(w: World, a: ActorState, targetId: string, min: number): WorldEvent[] {
   const b = actorById(w, targetId);
+  finaleGuard(w, 'pacto');
   guardOffer(w, a, b, 'un pacto');
   if (areAllies(w, a.id, b.id)) throw new IntentError('Sois aliados: ya no os atacáis');
   if (pactBetween(w, a.id, b.id)) throw new IntentError('Ya tenéis un pacto');
   if (![5, 10, 15].includes(min)) throw new IntentError('Un pacto dura 5, 10 o 15 min');
   const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'pacto', at: w.t, expiresAt: w.t + OFFER_MS, min };
   w.offers.push(offer);
+  noteMet(w, a);
+  noteMet(w, b);
   if (a.kind === 'bot') want(w, a, 'propuesta', b.id, 1);
   return [{ type: 'oferta', offer: { ...offer } }];
 }
@@ -338,6 +379,8 @@ export function proposeTrade(w: World, a: ActorState, targetId: string, giveKey:
   if (a.enc != null || b.enc != null) throw new IntentError('En pleno combate no se negocia');
   const offer: Offer = { id: w.offerSeq++, from: a.id, to: b.id, kind: 'trueque', at: w.t, expiresAt: w.t + OFFER_MS, give: giveKey, get: getKey };
   w.offers.push(offer);
+  noteMet(w, a);
+  noteMet(w, b);
   if (a.kind === 'bot') want(w, a, 'propuesta', b.id, 1);
   return [{ type: 'oferta', offer: { ...offer } }];
 }

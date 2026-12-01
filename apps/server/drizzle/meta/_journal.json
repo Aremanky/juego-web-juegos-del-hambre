@@ -29,6 +29,13 @@
       "when": 1796112000000,
       "tag": "0003_piezas",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796284800000,
+      "tag": "0004_encuesta",
+      "breakpoints": true
     }
   ]
 }

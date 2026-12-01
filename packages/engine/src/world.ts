@@ -68,7 +68,6 @@ import { slotsOf, weightOf, type EventKey, type MatchStage } from '@ceniza/share
 import {
   directorStep,
   emptyPhase9,
-  eventFog,
   eventVision,
   eventsView,
   fireView,
@@ -109,9 +108,12 @@ import { assignObjectives, buyMarket, costFor, gainFavor, marketNear, missionVie
 import { emptySocial, pactsStep, proposePact, proposeTrade, relationsFor, shareInfo, startFree, startSteal, type Pact, type Relation } from './social.js';
 import { SPONSOR_CATALOG, TAUNT_MS, type MissionDTO } from '@ceniza/shared';
 import { taunt } from './gesture.js';
+import { partialRadius, rumorStep, scoutIntel, visibilityMode } from './hearsay.js';
+import { predictionState, resolveNext, resolveWinner, type Prediction, type PredictionKind } from './predictions.js';
+import { finaleCheck, finaleStep, type Finale } from './finale.js';
 import { generateMap, heightsFromTiles, inBounds, regionAt, spawnRing, tileAt, type Cell, type GameMap, type Poi } from './map.js';
 import { findPath } from './path.js';
-import { noteFirstBlood, trackMove, type ActorStats, type MatchMoments } from './stats.js';
+import { metricsStep, noteFirstBlood, trackMove, type ActorStats, type MatchMoments } from './stats.js';
 import { buildRoute, nextStop, routeEnd, routeEndTime, routeGlimpse, routePosition, truncateAfterCurrent, type Route } from './route.js';
 import { decodeTiles, encodeTiles, TERRAIN } from './terrain.js';
 
@@ -236,7 +238,7 @@ export interface ActorState {
 }
 
 export interface WorldRules {
-  visibility: 'visible' | 'niebla';
+  visibility: 'visible' | 'parcial' | 'niebla';
   pauseVote: 'mayoria' | 'unanimidad';
   disconnectPolicy: 'proteger' | 'piloto' | 'eliminar';
   disconnectGraceMs: number;
@@ -328,6 +330,12 @@ export interface World {
   /** El Ojo de los Arquitectos (todos ven a todos) y el Silencio, hasta cuándo. */
   revealUntil: number;
   silentUntil: number;
+  /** Información parcial (0.9.3): cuándo toca el siguiente rumor y de quién se habló por última vez. */
+  rumor?: { nextAt: number; last: Record<string, number> };
+  /** Pronósticos de los que miran (0.9.3). */
+  predictions?: Prediction[];
+  /** «Solo puede quedar uno» (0.9.3): la alianza de los últimos se disuelve al cumplirse el plazo. */
+  finale?: Finale;
   /** Fase 8 y 9 completas: lo que hay sobre la arena, capas de terreno, pactos, historial y favor. */
   props: Prop[];
   propSeq: number;
@@ -376,7 +384,10 @@ export type WorldEvent =
   | { type: 'alianza'; members: string[]; actorId: string; result: 'formada' | 'entra' | 'abandona' | 'deshecha'; x?: number; y?: number }
   | { type: 'oferta'; offer: Offer }
   | { type: 'respuesta'; from: string; to: string; yes: boolean; kind?: Offer['kind'] }
-  | { type: 'burla'; actorId: string; to: string | null };
+  | { type: 'burla'; actorId: string; to: string | null }
+  | { type: 'rumor'; actorId: string; sector: string; x: number; y: number }
+  | { type: 'pronostico'; userId: string; name: string; kind: PredictionKind; target: string; result?: 'acierto' | 'fallo' }
+  | { type: 'final'; phase: 'aviso' | 'disuelta'; members: string[]; at: number };
 
 export class IntentError extends Error {}
 
@@ -551,7 +562,11 @@ export function seenBy(w: World, a: ActorState): Set<string> {
       out.add(o.id);
     }
   }
-  const fog = (w.rules.visibility === 'niebla' || eventFog(w)) && w.phase === 'en_curso';
+  // Arena abierta: sin límite. Información parcial (0.9.3): la vista, pero al menos `partialRadius` (se nota a quien
+  // anda cerca aunque el terreno lo tape). Niebla de guerra (o niebla espesa y eclipse): solo la vista.
+  const mode = visibilityMode(w);
+  const fog = mode !== 'visible' && w.phase === 'en_curso';
+  const near = mode === 'parcial' ? partialRadius(w) : 0;
   const pos = observers.map((o) => positionAt(o, w.t));
   const radius = observers.map((o, i) => visionAt(w, o, pos[i]));
   // Humo: tapa a quien está dentro (y quien está dentro solo ve de muy cerca). Bengala: lo de dentro lo ve todo el mundo.
@@ -570,7 +585,7 @@ export function seenBy(w: World, a: ActorState): Set<string> {
     // Una antorcha de noche se ve desde mucho más lejos.
     const lit = fog && !!w.night && torchLit(o);
     for (let i = 0; i < observers.length; i++) {
-      let r = fog ? radius[i] * (lit ? 1.8 : 1) : Infinity;
+      let r = fog ? Math.max(near, radius[i] * (lit ? 1.8 : 1)) : Infinity;
       if (smoky && (tSmoke || obsSmoke[i]) && tSmoke !== obsSmoke[i]) r = Math.min(r, 1.6);
       else if (smoky && tSmoke && obsSmoke[i]) r = Math.min(r, 2.5);
       if (hidden) r = Math.max(1.5, Math.min(r, radius[i]) * spotFactor(w, observers[i], o, p));
@@ -630,6 +645,9 @@ export function tick(w: World, now: number, eligible: string[]): WorldEvent[] {
     if (w.phase === 'en_curso') encountersStep(w, ev);
     if (w.phase === 'en_curso' && w.tick % 10 === 0) survivalStep(w, ev);
     if (w.phase === 'en_curso' && w.tick % 10 === 0) directorStep(w, ev);
+    if (w.phase === 'en_curso' && w.tick % 10 === 0) rumorStep(w, ev);
+    if (w.phase === 'en_curso' && w.tick % 10 === 0) metricsStep(w);
+    if (w.phase === 'en_curso' && w.tick % 10 === 0) ev.push(...finaleStep(w));
     if (w.phase === 'en_curso' && w.tick % 10 === 0) {
       arenaSecond(w, ev);
       pactsStep(w, ev);
@@ -664,6 +682,7 @@ function actorsStep(w: World, ev: WorldEvent[]): void {
         a.explored |= 1 << region;
         ev.push({ type: 'descubre', actorId: a.id, region });
         gainFavor(w, a, 'region', ev, 0, true);
+        scoutIntel(w, a, region, ev);
       }
     }
     if (a.kind === 'human' && !a.connected && w.rules.disconnectPolicy === 'eliminar' && a.offlineSince != null && w.t - a.offlineSince >= w.rules.disconnectGraceMs) {
@@ -764,10 +783,14 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
   leaveEncounter(w, a, ev);
   ev.push(...forgetActor(w, a));
   for (const o of w.actors) if (o.pursuit === a.id) o.pursuit = null;
+  ev.push(...resolveNext(w, actorId));
   const remaining = w.actors.filter((x) => x.alive);
   // Victoria de distrito (opción de sala, GDD §2): si los dos últimos son del mismo distrito, ganan juntos.
   const together = !!w.rules.districtVictory && remaining.length === 2 && remaining[0].district === remaining[1].district;
-  if (remaining.length > 1 && !together) onElimination(w, actorId);
+  if (remaining.length > 1 && !together) {
+    onElimination(w, actorId);
+    ev.push(...finaleCheck(w));
+  }
   if (remaining.length <= 1 || together) {
     // Gana quien tiene más salud (y después, más eliminaciones y más favor); su compañero de distrito, con él.
     const sorted = [...remaining].sort((x, y) => y.hp - x.hp || y.kills - x.kills || (y.favor ?? 0) - (x.favor ?? 0));
@@ -788,6 +811,7 @@ export function eliminate(w: World, actorId: string, cause: EliminationCause, ki
     ev.push({ type: 'fase', phase: 'terminada' }, { type: 'fin', winnerId: w.winnerId, ...(w.coWinnerId ? { coWinnerId: w.coWinnerId } : {}), ...(winner ? { x: winner.x, y: winner.y } : {}) });
     const cheer = winner ? victoryLine(w, winner) : null;
     if (cheer) ev.push(cheer);
+    ev.push(...resolveWinner(w));
   }
   return ev;
 }
@@ -1161,7 +1185,9 @@ export function poisFor(w: World, viewerUserId: string | null): Poi[] {
 
 export function snapshotFor(w: World, matchId: string, viewerUserId: string | null, now: number, eligible: string[]): MatchSnapshot {
   const view = computeView(w, viewerUserId);
+  const watching = !!viewerUserId && !actorOfUser(w, viewerUserId)?.alive;
   return {
+    ...(watching ? { predictions: predictionState(w, viewerUserId!) } : {}),
     matchId,
     seed: w.seed,
     map: { size: w.map.size, tiles: encodeTiles(w.map.tiles), heights: encodeTiles(w.map.heights), center: w.map.center, pois: poisFor(w, viewerUserId), rivers: flatPaths(w.map.rivers), roads: flatPaths(w.map.roads) },

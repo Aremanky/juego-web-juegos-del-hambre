@@ -2,7 +2,7 @@
  * Capa de la arena de la fase 9: zona segura, fuego y ceniza, marcas de los Arquitectos (cajas, desafíos,
  * rayos a punto de caer y posiciones reveladas) y el tinte de los eventos que cambian la luz.
  */
-import { zoneCircleAt, type EventDTO, type MarkDTO, type ZoneDTO } from '@ceniza/shared';
+import { PARTIAL, zoneCircleAt, type EventDTO, type MarkDTO, type ZoneDTO } from '@ceniza/shared';
 
 export interface View {
   ox: number;
@@ -172,6 +172,29 @@ export function drawMarks(g: CanvasRenderingContext2D, v: View, s: number, marks
     const y = v.oy + (m.y + 0.5) * s;
     if (x < -60 || y < -60 || x > v.w + 60 || y > v.h + 60) continue;
     const pulse = reduced ? 0.5 : (Math.sin(now / 220) + 1) / 2;
+    if (m.kind === 'ruido') {
+      // Rastro de ruido (información parcial, 0.9.3): ondas que se abren desde algo que ha sonado, cada vez más
+      // tenues. Sin nombre: se sabe que ahí pasa algo, no quién.
+      const age = Math.min(1, Math.max(0, (t - (m.at ?? t)) / PARTIAL.noiseMs));
+      const fade = 1 - age;
+      const phase = reduced ? 0.5 : (now / 900) % 1;
+      g.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        const f = (phase + k / 3) % 1;
+        g.strokeStyle = `rgba(255,214,160,${(fade * (1 - f) * 0.85).toFixed(3)})`;
+        g.beginPath();
+        g.arc(x, y, s * (0.5 + f * 1.8), -Math.PI * 0.85, -Math.PI * 0.15);
+        g.stroke();
+        g.beginPath();
+        g.arc(x, y, s * (0.5 + f * 1.8), Math.PI * 0.15, Math.PI * 0.85);
+        g.stroke();
+      }
+      g.fillStyle = `rgba(255,214,160,${(0.5 + 0.4 * fade).toFixed(3)})`;
+      g.beginPath();
+      g.arc(x, y, Math.max(2, s * 0.18), 0, Math.PI * 2);
+      g.fill();
+      continue;
+    }
     if (m.kind === 'rayo') {
       const left = (m.at ?? t) - t;
       if (left > 0) {

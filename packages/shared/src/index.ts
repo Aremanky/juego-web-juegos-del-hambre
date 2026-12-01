@@ -31,9 +31,12 @@ export * from './schemas/api.js';
 export * from './schemas/lobby.js';
 export * from './schemas/match.js';
 export * from './schemas/results.js';
+export * from './schemas/feedback.js';
 export * from './schemas/admin.js';
 
-export const APP_VERSION = '0.9.2';
+export const APP_VERSION = '0.9.3';
 export * from './gpu/models.js';
 export * from './game/pieces.js';
+export * from './game/visibility.js';
 export * from './game/botLines.js';
+export * from './game/advice.js';

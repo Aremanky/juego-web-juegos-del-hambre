@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { bigserial, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { BotSettings, Character, Crop, MatchSummaryDTO, ResultStatsDTO, RoomConfig } from '@ceniza/shared';
+import type { AgainKey, BoredKey, BotSettings, Character, Crop, MatchSummaryDTO, ResultStatsDTO, RoomConfig, UnderstoodKey } from '@ceniza/shared';
 import type { WorldJSON } from '@ceniza/engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -230,4 +230,25 @@ export const generatedPieces = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [index('pieces_user_idx').on(t.userId)],
+);
+
+/** 0.9.3: encuesta de cinco preguntas al terminar una partida (una respuesta por partida y usuario). */
+export const matchFeedback = pgTable(
+  'match_feedback',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    matchId: uuid('match_id')
+      .notNull()
+      .references(() => matches.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    favorite: text('favorite').notNull().default(''),
+    bored: text('bored').$type<BoredKey>().notNull(),
+    understood: text('understood').$type<UnderstoodKey>().notNull(),
+    decisions: smallint('decisions').notNull(),
+    again: text('again').$type<AgainKey>().notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('feedback_match_user_uq').on(t.matchId, t.userId)],
 );

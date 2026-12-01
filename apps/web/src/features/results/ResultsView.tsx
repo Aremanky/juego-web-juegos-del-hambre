@@ -4,6 +4,7 @@ import { Portrait } from '../../components/ui';
 import { MapPin } from 'lucide-react';
 import { TIMELINE_FILTERS, clockText, dateText, durationText, filterTimeline, pct, type TimelineFilter } from './format';
 import { TimelineMap } from './TimelineMap';
+import { Survey } from './Survey';
 import { entryKey, isLocated, placeOf, summaryMap } from './mapMarks';
 
 type Tab = 'clasificacion' | 'cronologia';
@@ -18,6 +19,7 @@ export function ResultsView({ summary, me, actions }: { summary: MatchSummaryDTO
   const byId = useMemo(() => new Map(summary.participants.map((p) => [p.id, p])), [summary]);
   const winners = summary.participants.filter((p) => p.place === 1);
   const mine = (me && summary.achievements?.[me]?.filter(isAchievementKey)) || [];
+  const meP = me ? byId.get(me) : undefined;
 
   const pick = (id: string | null) => {
     setSelected(id);
@@ -91,6 +93,10 @@ export function ResultsView({ summary, me, actions }: { summary: MatchSummaryDTO
           ))}
         </ul>
       )}
+
+      {summary.predictions && summary.predictions.length > 0 && <PredictionsResult summary={summary} byId={byId} me={me} />}
+
+      {meP?.kind === 'human' && <Survey matchId={summary.matchId} fell={meP.place !== 1} />}
 
       <div className="tabs rv-tabs" role="tablist" aria-label="Detalle de la partida">
         <button role="tab" aria-selected={tab === 'clasificacion'} onClick={() => setTab('clasificacion')}>
@@ -264,6 +270,30 @@ function Timeline({ summary, byId, onPick }: { summary: MatchSummaryDTO; byId: M
       ) : (
         <p className="muted">No hay nada de eso en esta partida.</p>
       )}
+    </div>
+  );
+}
+
+/** Pronósticos de la grada (0.9.3): quién acertó más y quién vio venir al ganador. */
+function PredictionsResult({ summary, byId, me }: { summary: MatchSummaryDTO; byId: Map<string, ResultParticipantDTO>; me: string | null }) {
+  const myUser = (me && byId.get(me)?.userId) || null;
+  const rows = [...(summary.predictions ?? [])].sort((a, b) => Number(b.winnerHit) - Number(a.winnerHit) || b.hits - a.hits || a.tries - b.tries);
+  return (
+    <div className="rv-predictions">
+      <h3>Pronósticos de la grada</h3>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.userId} className={r.userId === myUser ? 'me' : undefined}>
+            <strong>{r.name}</strong>
+            {r.userId === myUser && <span className="small faint"> (tú)</span>}
+            <span className="small muted">
+              {' '}
+              · {r.hits} de {r.tries} aciertos
+              {r.winner && ` · dijo que ganaría ${byId.get(r.winner)?.name ?? 'alguien'}${r.winnerHit ? ' y acertó' : ''}`}
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

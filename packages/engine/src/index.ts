@@ -16,3 +16,6 @@ export * from './favor.js';
 export * from './stats.js';
 export * from './summary.js';
 export * from './gesture.js';
+export * from './hearsay.js';
+export * from './predictions.js';
+export * from './finale.js';

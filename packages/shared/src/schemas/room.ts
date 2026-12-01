@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { DIFFICULTY_KEYS } from '../game/bots.js';
+import { VISIBILITY_MODES } from '../game/visibility.js';
 import { cleanText } from './character.js';
 
 /** Configuración de sala (GDD §15). Base sin valores por defecto para poder parchear. */
@@ -7,7 +8,7 @@ export const RoomConfigBaseSchema = z.object({
   maxParticipants: z.number().int().min(2).max(24),
   pace: z.enum(['rapida', 'estandar', 'larga', 'ilimitada']),
   zone: z.enum(['desactivada', 'lenta', 'normal', 'rapida']),
-  visibility: z.enum(['visible', 'niebla']),
+  visibility: z.enum(VISIBILITY_MODES),
   eventIntensity: z.enum(['baja', 'media', 'alta', 'caos']),
   mapSize: z.enum(['pequeno', 'mediano', 'grande']),
   attributePoints: z.union([z.literal(24), z.literal(28), z.literal(32)]),
@@ -32,7 +33,8 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   maxParticipants: 12,
   pace: 'estandar',
   zone: 'normal',
-  visibility: 'visible',
+  // 0.9.3: información parcial por defecto (antes, todo visible).
+  visibility: 'parcial',
   eventIntensity: 'media',
   mapSize: 'mediano',
   attributePoints: 28,

@@ -4,7 +4,8 @@
  * escalar, con cuatro rectángulos lisos alrededor. Sin GPU, el degradado radial a pantalla completa costaba casi
  * 2 ms por fotograma (medido en la fase 7); así se ve igual y cuesta una copia pequeña.
  */
-const FOG = 'rgba(8,10,11,0.62)';
+const FOG_HARD = 'rgba(8,10,11,0.62)';
+const FOG_SOFT = 'rgba(8,10,11,0.3)';
 
 /**
  * Rectángulos [x, y, ancho, alto] que cubren una vez la pantalla W×H salvo el cuadrado de lado 2R centrado en
@@ -28,10 +29,14 @@ export class FogLayer {
   private sprite: HTMLCanvasElement | null = null;
   private key = '';
 
-  /** Niebla alrededor de (x, y) con radio de visión `rr`, en píxeles CSS; `g` lleva la densidad `dpr`. */
-  draw(g: CanvasRenderingContext2D, x: number, y: number, rr: number, w: number, h: number, dpr: number) {
+  /**
+   * Niebla alrededor de (x, y) con radio de visión `rr`, en píxeles CSS; `g` lleva la densidad `dpr`. `soft`: la de
+   * la información parcial (0.9.3), más clara: el terreno se ve; a quien anda por ahí, no.
+   */
+  draw(g: CanvasRenderingContext2D, x: number, y: number, rr: number, w: number, h: number, dpr: number, soft = false) {
+    const FOG = soft ? FOG_SOFT : FOG_HARD;
     const R = Math.ceil(rr * 1.05 * dpr) + 1;
-    const key = `${R}|${rr}|${dpr}`;
+    const key = `${R}|${rr}|${dpr}|${soft}`;
     if (!this.sprite || this.key !== key) {
       const c = this.sprite ?? document.createElement('canvas');
       c.width = c.height = R * 2;

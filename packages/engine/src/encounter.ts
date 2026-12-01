@@ -25,11 +25,12 @@ import { afterFightTaunt } from './gesture.js';
 import { allianceOf, areAllies, breakPact, changeRep, leaveAlliance, logRelation, pactBetween } from './social.js';
 import { armorOf, cellOf, effectiveSpeed, interrupt, maxHpOf, medkitsOf, noteFor, spendAmmo, spendMedkit, statsOf, inflictStatus, weaponOf } from './survival.js';
 import { arenaMap, hazardsFor, throwSmoke } from './arena.js';
+import { noise } from './hearsay.js';
 import { creditKill, gainFavor, onObjective } from './favor.js';
 import { T } from './terrain.js';
 import { routeEnd, routeEndTime, truncateAfterCurrent } from './route.js';
 import { IntentError, actorById, eliminate, planRoute, positionAt, seenBy, type ActorState, type World, type WorldEvent } from './world.js';
-import { addDamage, noteEscape, statsFor } from './stats.js';
+import { addDamage, noteEscape, noteMet, statsFor } from './stats.js';
 
 /** Un duelo dentro del encuentro: `a` es del bando 0 y `b` del bando 1. */
 export interface Duel {
@@ -304,6 +305,8 @@ function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[
   e.duels.push(main);
   statsFor(att).fights++;
   statsFor(def).fights++;
+  noteMet(w, att);
+  noteMet(w, def);
   main.combat = startCombat(fa, fd, { distance, surprise: surprise ? 0 : null, support: [supportOf(w, flankers(e, 0, 0)), supportOf(w, flankers(e, 0, 1))] }, w.rng);
   fa.weapon = realWeapon;
   w.encounters.push(e);
@@ -314,6 +317,10 @@ function startEncounter(w: World, att: ActorState, def: ActorState): WorldEvent[
   }
   pairUp(w, e, ev);
   ev.push({ type: 'ataque', by: att.id, to: def.id, surprise, x: e.x, y: e.y });
+  // Memoria social (0.9.3): el atacado se acuerda.
+  if (def.mind) (def.mind.attackedBy ??= {})[att.id] = w.t;
+  // Una pelea se oye (información parcial): un rastro sin nombre que atrae a otros.
+  noise(w, e.x, e.y);
   digest(w, e, main, main.combat.log.slice(), [0, 0], ev);
   settle(w, e, ev);
   return ev;
@@ -335,6 +342,8 @@ function pairUp(w: World, e: Encounter, ev: WorldEvent[]): void {
     e.duels.push({ a: a.id, b: b.id, combat });
     statsFor(a).fights++;
     statsFor(b).fights++;
+    noteMet(w, a);
+    noteMet(w, b);
     lines.push(`${a.name} y ${b.name} se enfrentan.`);
   }
   pushLines(e, lines, ev);

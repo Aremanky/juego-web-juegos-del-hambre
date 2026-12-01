@@ -1,19 +1,20 @@
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import type { AdminUserDTO, AdminUsersPageDTO } from '@ceniza/shared';
+import { AGAIN_LABEL, BORED_LABEL, FEEDBACK_QUESTIONS, UNDERSTOOD_LABEL, type AdminUserDTO, type AdminUsersPageDTO } from '@ceniza/shared';
 import { api, errorMessage } from '../../lib/api';
-import { useAdminMatches, useAdminOverview, useAdminRooms, useAdminUsers, useMe } from '../../lib/queries';
+import { useAdminFeedback, useAdminMatches, useAdminOverview, useAdminRooms, useAdminUsers, useMe } from '../../lib/queries';
 import { toast } from '../../stores/toast';
 import { ConfirmButton, Empty, Spinner } from '../../components/ui';
 import { dateText, durationText } from '../results/format';
 
-type Tab = 'resumen' | 'usuarios' | 'salas' | 'partidas';
+type Tab = 'resumen' | 'usuarios' | 'salas' | 'partidas' | 'diversion';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'resumen', label: 'Resumen' },
   { key: 'usuarios', label: 'Usuarios' },
   { key: 'salas', label: 'Salas' },
   { key: 'partidas', label: 'Partidas' },
+  { key: 'diversion', label: 'Diversión' },
 ];
 
 const STATUS_LABEL: Record<string, string> = { lobby: 'En el lobby', starting: 'Empezando', in_game: 'En partida', paused: 'En pausa', finished: 'Terminada', closed: 'Cerrada', terminada: 'Terminada', presentacion: 'Presentación', cuenta_atras: 'Cuenta atrás', en_curso: 'En curso' };
@@ -51,6 +52,7 @@ export function AdminPage() {
         {tab === 'usuarios' && <Users meId={me.id} />}
         {tab === 'salas' && <Rooms />}
         {tab === 'partidas' && <Matches />}
+        {tab === 'diversion' && <Fun />}
       </div>
     </main>
   );
@@ -207,6 +209,84 @@ function Matches() {
         </tr>
       ))}
     </Table>
+  );
+}
+
+/** 0.9.3: encuesta al terminar y métricas de diversión de las últimas 100 partidas. */
+function Fun() {
+  const { data: f, isLoading } = useAdminFeedback();
+  if (isLoading || !f) return <Spinner label="Cargando la encuesta" />;
+  const m = f.metrics;
+  const v = (x: number | null, unit = '') => (x === null ? '—' : `${x.toLocaleString('es-ES')}${unit}`);
+  const share = <K extends string>(labels: Record<K, string>, counts: Record<K, number>) => {
+    const total = Object.values<number>(counts).reduce((a, b) => a + b, 0);
+    return (Object.keys(labels) as K[]).map((k) => (
+      <li key={k}>
+        <span>{labels[k]}</span>
+        <span className="num">
+          {counts[k]} {total > 0 && <small className="faint">({Math.round((100 * counts[k]) / total)} %)</small>}
+        </span>
+      </li>
+    ));
+  };
+  return (
+    <div className="fun-admin">
+      <h2 className="h3">Métricas de las últimas {m.matches} partidas</h2>
+      <dl className="hist-tiles">
+        <Tile label="Duración media" value={v(m.durationMin, ' min')} />
+        <Tile label="Hasta el primer encuentro" value={v(m.firstMeetMin, ' min')} sub="media por jugador" />
+        <Tile label="Tiempo parado" value={v(m.idlePct, ' %')} sub="del tiempo vivo" />
+        <Tile label="Búsquedas" value={v(m.searches)} sub="por jugador" />
+        <Tile label="Combates" value={v(m.fights)} sub="por jugador" />
+        <Tile label="Alianzas" value={v(m.alliances)} sub="por partida" />
+        <Tile label="Traiciones" value={v(m.betrayals)} sub="por partida" />
+        <Tile label="Se quedan mirando" value={v(m.watchedPct, ' %')} sub="del tiempo tras caer" />
+        <Tile label="Repiten" value={f.players ? `${f.repeaters} de ${f.players}` : '—'} sub="jugadores con más de una partida" />
+      </dl>
+      <h2 className="h3">Encuesta al terminar ({f.responses} respuestas)</h2>
+      {f.responses === 0 ? (
+        <p className="muted">Aún no ha respondido nadie.</p>
+      ) : (
+        <div className="fun-grid">
+          <section>
+            <h3 className="small">{FEEDBACK_QUESTIONS.bored}</h3>
+            <ul className="fun-list">{share(BORED_LABEL, f.bored)}</ul>
+          </section>
+          <section>
+            <h3 className="small">{FEEDBACK_QUESTIONS.understood}</h3>
+            <ul className="fun-list">{share(UNDERSTOOD_LABEL, f.understood)}</ul>
+          </section>
+          <section>
+            <h3 className="small">¿Decisiones interesantes? (1 a 5)</h3>
+            <ul className="fun-list">
+              {share({ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, { 1: f.decisions[0]!, 2: f.decisions[1]!, 3: f.decisions[2]!, 4: f.decisions[3]!, 5: f.decisions[4]! })}
+              <li>
+                <strong>Media</strong>
+                <strong className="num">{v(f.decisionsAvg)}</strong>
+              </li>
+            </ul>
+          </section>
+          <section>
+            <h3 className="small">{FEEDBACK_QUESTIONS.again}</h3>
+            <ul className="fun-list">{share(AGAIN_LABEL, f.again)}</ul>
+          </section>
+          <section className="fun-wide">
+            <h3 className="small">{FEEDBACK_QUESTIONS.favorite}</h3>
+            {f.favorites.length ? (
+              <ul className="fun-quotes">
+                {f.favorites.map((q, i) => (
+                  <li key={i}>
+                    «{q.text}» <small className="faint">{dateText(q.at)}</small>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="muted small">Nadie ha escrito su momento favorito todavía.</p>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
   );
 }
 

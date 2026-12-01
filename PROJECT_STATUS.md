@@ -1,6 +1,6 @@
 # PROJECT_STATUS — Los Juegos de la Ceniza
 
-**Versión:** 0.9.2 · **Última actualización:** 01/12/2026 (sesión 8: cierre de las fases 6 y 10 y mejoras de juego) · **Avance global: ~97 %**
+**Versión:** 0.9.3 · **Última actualización:** 01/12/2026 (sesión 8: cierre de las fases 6 y 10, mejoras de juego y auditoría de diversión) · **Avance global: ~97 %**
 
 El proyecto es ejecutable: se puede registrar, guardar fotos y personajes, crear salas, invitar por código o
 enlace, preparar la partida con amigos y bots y **jugarla en tiempo real**.
@@ -150,6 +150,20 @@ Desde la 0.9.2 (mejoras de juego):
   la sala.
 - **Corregido:** el evento Dilema a veces no atrapaba a nadie y tiraba la partida.
 
+Desde la 0.9.3 (auditoría de diversión):
+- **Tres modos de visibilidad:** Arena abierta, Información parcial (por defecto: aliados y cercanos, más rumores de
+  dónde anda cada uno y ruidos de combates y búsquedas) y Niebla de guerra. Explorar un sitio cuenta lo que se ve
+  desde allí.
+- **Lo más urgente:** los medidores dicen qué problema corre más prisa y qué hacer. El inventario aconseja (equipar
+  lo mejor, qué tirar, primero las recetas que ya puedes hacer).
+- **Bots con memoria:** recuerdan quién les salvó, les robó o les traicionó, y lo tienen en cuenta.
+- **Solo puede quedar uno:** si los últimos son una alianza, se disuelve al minuto.
+- **Los caídos siguen jugando:** pronósticos (quién gana, quién cae el siguiente) con aciertos en los resultados, y
+  una cámara que sigue a alguien o busca la acción.
+- **Medir la diversión:** encuesta de cinco preguntas al terminar, métricas por jugador (primer encuentro, tiempo
+  parado, búsquedas, tiempo mirando) y pestaña «Diversión» en la administración; `npm run simular` juega partidas
+  enteras de bots y escribe `docs/PARTIDAS.md`. El GDD vuelve a cuadrar con el código (ritmos, sed, hambre, ronda).
+
 Código: [github.com/Aremanky/juego-web-juegos-del-hambre](https://github.com/Aremanky/juego-web-juegos-del-hambre).
 
 ## Avance por fase
@@ -209,6 +223,21 @@ Notas de reparto:
   capas son de la 9.
 
 ## Funcionalidades completadas (probadas)
+
+**Auditoría de diversión (0.9.3)**
+- Visibilidad `visible` · `parcial` · `niebla` (parcial por defecto); rumores cada 2 min por sector, ruidos de 20 s,
+  información al descubrir una región y bestias solo de cerca en la parcial (`hearsay.ts`).
+- «Lo más urgente» (`urgentAdvice`) en los medidores y en la barra del móvil; inventario con «Ponerte lo mejor»,
+  «Tirarlo», recetas listas primero y «Sirve para».
+- Memoria social de los bots (`bondOf`): pesa en alianzas, pactos, trueques, presa y traición; apertura del
+  Obelisco según lo que valen para pelear.
+- Pronósticos de quien mira (`predictions.ts`, `match:predict`), «Pronósticos de la grada» en los resultados y
+  cámara de quien mira (seguir a alguien o «la acción»).
+- «Solo puede quedar uno» (`finale.ts`): aviso, disolución al minuto, sin alianzas ni pactos nuevos.
+- Métricas por humano en el resumen, encuesta (`match_feedback`, migración 0004, `/api/matches/:id/feedback`) y
+  pestaña «Diversión» (`/api/admin/feedback`, últimas 100 partidas, cuántos repiten).
+- Simulador de partidas completas (`npm run simular` → `docs/PARTIDAS.md`), con eventos y finales contados.
+- GDD 1.4: ritmos, sed, hambre y ventana de ronda como en el código; los tres modos; lo medido.
 
 **Mejoras de juego y GPU (0.9.2)**
 - Rutas con peligros: `hazardsFor` (servidor) y `hazardCells` (cliente) con la misma regla que lo que se ve; el A*
@@ -365,10 +394,10 @@ Notas de reparto:
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| Unitarias (`packages/shared`) | **55/55 ✔** (0.9.2) | 0.9.2: ranuras de piezas, indicación para el modelo y una de gafas y de tocado. 0.9.1: catálogo de modelos (versiones, tamaños y grupos), comprobación de las frases del modelo, piel y pelo continuos. 0.9.0: los 12 logros y sus umbrales (también con victoria de distrito), piezas bloqueadas y bots sin ellas, Look v2 con sus límites, relaciones entre partidas. Antes: reglas de personaje, efectos según la situación, desglose idéntico al motor; apariencia elegida y camafeo; catálogo de frases y su reparto |
-| Motor (`packages/engine`) | **133/133 ✔** (0.9.2) | 0.9.2: A* que rodea casillas (y pasa si es el único camino), peligros iguales en servidor y cliente, una orden que no pisa una trampa conocida, bestia que rodea un lago, regateo entre bots, bots que pactan y terminan la partida, y el Dilema que ya no se cae. 0.9.1: gesto de burla (espera, escondido, a quién llega, bots tras un combate sin cambiar la partida), repertorio de frases del modelo sin cambiar la partida y sitios de la cronología. 0.9.0: daño de cada golpe y combates de un duelo, encontrar, fabricar y la distancia andada, la traición con lo que duraba la alianza y la fidelidad, una partida entera de bots resumida (puestos, tiempos, cronología ordenada, primera sangre y bajas que cuadran con el registro) y una partida de la 0.8 que se resume sin estadísticas ni momentos inventados. 0.8.1: fuego, cocina y lluvia, frío, refugio, trampas que solo ve su alianza y se descubren al buscar, humo para escapar, bengala, explosivo con su baja, antorcha, pactos rotos y cumplidos, trueque atómico, información, robo a un aliado como traición, dos contra dos y tres contra uno con relevo, primera sangre y mecenas, objetivos, victoria de distrito, los 17 eventos nuevos (16 lanzados en la prueba), derrumbe que corta rutas, bestias, tregua forzada, noche eterna, dilema y una partida de bots con todo, determinista. Fase 9: zona anidada, determinista y según la sala, centro oculto hasta el aviso, tope del 35 % por minuto con zona y rayos a la vez, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y 16 bots que terminan la partida antes de 50 min. Fase 8: medidores y muerte por sed, vendas y descanso, recetas alcanzables con lo que da la arena, huecos y peso, buscar y agotar, alijo, fabricar atómico e interrumpible, beber, suelo, combate con caída y botín, huida y tregua, persecución, alianza con visión compartida y traición, respuesta de los bots, escondidos, partida de bots completa y determinista, partidas guardadas antes de la 0.7. Antes: generador, día y noche, exploración (en la 0.6.4, también que el nombre de un lugar solo viaja a quien lo ha descubierto), IA y su presupuesto por partida, frases, ruta prevista igual a la del servidor, combate y equilibrio |
-| Cliente (`apps/web`) | **103/103 ✔** (0.9.2) | 0.9.2: la ruta prevista rodea las trampas ajenas y no las de tu alianza; máscaras de gafas y tocado. 0.9.1: puntos y rasgos de la cara desde una segmentación sintética, planificador de SD-Turbo y medio flotante, control de piezas, modo por equipo, marcas del mapa de resultados, figura por defecto idéntica y poses de burla. 0.9.0: formato de tiempos y filtro de la cronología; personaje desde una foto (piel, pelo largo o corto, rapado y barba en retratos sintéticos). Antes: rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
-| Integración (`apps/server`, PostgreSQL real) | **52/52 ✔** (0.8.1) + 8 de la 0.9.0, 5 de la 0.9.1 y 1 de la 0.9.2 sin ejecutar aquí; el broker, **5/5 ✔** (sin base de datos) | 0.9.2: encargar una pieza por el socket, que quien presta la genere y se guarde para quien la pidió; el broker, piezas antes que frases, reintento y aviso. 0.9.1 (`test/gpu.test.ts` y `match.test.ts`, las ejecuta la CI): modelos solo con sesión, piezas (tamaño, transparencia, límite, dueño y bots sin ellas), burla por el socket; el broker: reparto, plazos y frases comprobadas. 0.9.0 (`test/history.test.ts`, las ejecuta la CI): resumen y logros al terminar, quién puede ver los resultados, historial con la relación con el rival, pieza de logro rechazada, administración (permisos, rol, desactivar y reactivar, cerrar una sala). 0.8.1: pacto por el socket, trampa que solo ve su dueño, mecenas y chat de espectadores que no llega a los vivos. Fase 9: zona y etapa en la instantánea, eventos repartidos a todos, Silencio que bloquea el chat de sala. Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
+| Unitarias (`packages/shared`) | **66/66 ✔** (0.9.3) | 0.9.3: modos de visibilidad y sectores, lo más urgente, mejor equipo y lo que sobra, encuesta (validación y agregado). 0.9.2: ranuras de piezas, indicación para el modelo y una de gafas y de tocado. 0.9.1: catálogo de modelos (versiones, tamaños y grupos), comprobación de las frases del modelo, piel y pelo continuos. 0.9.0: los 12 logros y sus umbrales (también con victoria de distrito), piezas bloqueadas y bots sin ellas, Look v2 con sus límites, relaciones entre partidas. Antes: reglas de personaje, efectos según la situación, desglose idéntico al motor; apariencia elegida y camafeo; catálogo de frases y su reparto |
+| Motor (`packages/engine`) | **144/144 ✔** (0.9.3) | 0.9.3: tres modos de visibilidad (radios de día y de noche, rumores, ruidos), memoria social de los bots, pronósticos (quién puede, resolución y resumen), métricas por humano y «Solo puede quedar uno». 0.9.2: A* que rodea casillas (y pasa si es el único camino), peligros iguales en servidor y cliente, una orden que no pisa una trampa conocida, bestia que rodea un lago, regateo entre bots, bots que pactan y terminan la partida, y el Dilema que ya no se cae. 0.9.1: gesto de burla (espera, escondido, a quién llega, bots tras un combate sin cambiar la partida), repertorio de frases del modelo sin cambiar la partida y sitios de la cronología. 0.9.0: daño de cada golpe y combates de un duelo, encontrar, fabricar y la distancia andada, la traición con lo que duraba la alianza y la fidelidad, una partida entera de bots resumida (puestos, tiempos, cronología ordenada, primera sangre y bajas que cuadran con el registro) y una partida de la 0.8 que se resume sin estadísticas ni momentos inventados. 0.8.1: fuego, cocina y lluvia, frío, refugio, trampas que solo ve su alianza y se descubren al buscar, humo para escapar, bengala, explosivo con su baja, antorcha, pactos rotos y cumplidos, trueque atómico, información, robo a un aliado como traición, dos contra dos y tres contra uno con relevo, primera sangre y mecenas, objetivos, victoria de distrito, los 17 eventos nuevos (16 lanzados en la prueba), derrumbe que corta rutas, bestias, tregua forzada, noche eterna, dilema y una partida de bots con todo, determinista. Fase 9: zona anidada, determinista y según la sala, centro oculto hasta el aviso, tope del 35 % por minuto con zona y rayos a la vez, etapas, suministros, avisos de 10 s, el Ojo y la niebla, incendio y lluvia, rayos y Distrito V, Silencio, kit y tamaño de alianza, bots que vuelven a la zona y 16 bots que terminan la partida antes de 50 min. Fase 8: medidores y muerte por sed, vendas y descanso, recetas alcanzables con lo que da la arena, huecos y peso, buscar y agotar, alijo, fabricar atómico e interrumpible, beber, suelo, combate con caída y botín, huida y tregua, persecución, alianza con visión compartida y traición, respuesta de los bots, escondidos, partida de bots completa y determinista, partidas guardadas antes de la 0.7. Antes: generador, día y noche, exploración (en la 0.6.4, también que el nombre de un lugar solo viaja a quien lo ha descubierto), IA y su presupuesto por partida, frases, ruta prevista igual a la del servidor, combate y equilibrio |
+| Cliente (`apps/web`) | **106/106 ✔** (0.9.3) | 0.9.3: cámara de quien mira (a quién sigue y la acción). 0.9.2: la ruta prevista rodea las trampas ajenas y no las de tu alianza; máscaras de gafas y tocado. 0.9.1: puntos y rasgos de la cara desde una segmentación sintética, planificador de SD-Turbo y medio flotante, control de piezas, modo por equipo, marcas del mapa de resultados, figura por defecto idéntica y poses de burla. 0.9.0: formato de tiempos y filtro de la cronología; personaje desde una foto (piel, pelo largo o corto, rapado y barba en retratos sintéticos). Antes: rumbos, vistas de 3/4 y espejo, caídas, selección bajo el dedo, «visto por última vez», tarjeta, ruta prevista, niebla, bocadillos y densidad adaptativa (en la 0.6.4, que baje por debajo de ~50 fps y llegue a 0,75 en pantallas de densidad 1) |
+| Integración (`apps/server`, PostgreSQL real) | **52/52 ✔** (0.8.1) + 8 de la 0.9.0, 5 de la 0.9.1, 1 de la 0.9.2 y 1 de la 0.9.3 sin ejecutar aquí; el broker, **5/5 ✔** (sin base de datos) | 0.9.3: encuesta (quién responde, validación, cambiar la respuesta y agregado de la administración) y pronósticos por el socket (el vivo no puede, el caído sí); la migración 0004 se ha aplicado a mano en PostgreSQL 16. 0.9.2: encargar una pieza por el socket, que quien presta la genere y se guarde para quien la pidió; el broker, piezas antes que frases, reintento y aviso. 0.9.1 (`test/gpu.test.ts` y `match.test.ts`, las ejecuta la CI): modelos solo con sesión, piezas (tamaño, transparencia, límite, dueño y bots sin ellas), burla por el socket; el broker: reparto, plazos y frases comprobadas. 0.9.0 (`test/history.test.ts`, las ejecuta la CI): resumen y logros al terminar, quién puede ver los resultados, historial con la relación con el rival, pieza de logro rechazada, administración (permisos, rol, desactivar y reactivar, cerrar una sala). 0.8.1: pacto por el socket, trampa que solo ve su dueño, mecenas y chat de espectadores que no llega a los vivos. Fase 9: zona y etapa en la instantánea, eventos repartidos a todos, Silencio que bloquea el chat de sala. Fase 8 por el socket: buscar en el alijo (aviso solo para su dueño), equipar, atacar, combate visible para el otro, moverse bloqueado en combate, tregua, alianza y chat de alianza. Antes: salas, partida, niebla, pausa, reconexión, arena con bots, frases repartidas solo a quien ve al bot y movimiento solo para su dueño |
 | Carga (`npm run load`, 30 s) | **✔** (0.8.1) | 24 humanos, mapa grande con niebla: tick p95 4,22 ms, respuesta p95 7 ms, 10,65 KB/s por jugador (la vista propia trae medidores, inventario, catálogo de mecenas, objetivo e historial) |
 | Extremo a extremo (Chrome real) | **1/1 ✔** (0.8.1) | Del registro a la partida en escritorio y móvil, con el mapa, la apariencia, el reloj de día, el holograma, la noche, la etapa de la partida, los medidores, descansar, las 20 recetas, el panel de favor con el objetivo secreto, el chat, los medidores sobre el mapa en el móvil y el chat de espectadores al abandonar (con los bots en pacífico para que nadie caiga antes de tiempo), y los fps de cada jugador con la página del otro congelada (en la última ejecución, 48,1 en escritorio y 47,2 en móvil; 39–60 según la ejecución: la máquina de pruebas tiene 2 núcleos y también ejecuta el servidor y los bots; con un solo jugador en la máquina, 54–60) |
 | Compilación y tipos | ✔ (0.8.1) | `tsc` en los 4 paquetes con `noUnusedLocals` y `noUnusedParameters`, build de servidor y web |
@@ -432,8 +461,17 @@ Notas de reparto:
 - Crear desde una foto sin GPU acierta con retratos de frente y luz pareja; con sombras fuertes, gorros o fondos
   del color del pelo puede equivocarse con el pelo o la barba. Siempre se puede retocar.
 - Las relaciones entre partidas miran las 200 últimas; los bots van todos en una línea.
-- Las partidas de bots solos casi siempre caen en la horquilla de Estándar (30–50 min): en 6 simulaciones de 16
-  bots con todos los eventos, cinco acabaron entre 29 y 41 min y una a los 15.
+- Las partidas de bots solos duran menos que la horquilla de Estándar (30–50 min): de media 24–30 min según el modo
+  de visibilidad, de 16 a 43 (48 partidas de 16 bots, `docs/PARTIDAS.md`). El primer combate llega en el primer
+  minuto. Con humanos tienden a durar más; las métricas y la encuesta lo dirán.
+- 0.9.3, equilibrio medido y sin tocar: Titán y Cazador ganan unas 2× lo que les toca y el Explorador 1,7×;
+  Diplomático y Superviviente no ganan ninguna de 48 y Equilibrado se queda en 0,5× (el GDD §16 pide entre 0,5× y
+  1,5×). Quien va primero en favor a los 10 min gana el 17 % frente a un 7 % sin ventaja.
+- 0.9.3: la encuesta, su API y la pestaña «Diversión» no se han ejecutado contra el servidor real aquí (sin red para
+  instalar paquetes): el agregado tiene pruebas, la migración se ha aplicado en PostgreSQL 16 y las pantallas se han
+  visto en Chromium con datos de ejemplo. La prueba de integración la ejecuta la CI.
+- 0.9.3: las métricas de diversión son solo de humanos y empiezan en esta versión; las partidas anteriores no las
+  tienen y la pestaña «Diversión» solo cuenta las que sí.
 - Un humano que no hace nada puede caer: los bots buscan presas. La prueba E2E pone sus bots en pacífico.
 - Los objetos del mapa se dibujan en vectorial hasta que estén las hojas de SpriteCook en `public/map/`.
 - Sin GPU y en un equipo lento, el mapa baja su densidad para mantener los fps: en pantallas de densidad 1
@@ -453,18 +491,20 @@ Notas de reparto:
 
 ## Próximos pasos (sesión 9)
 
-1. Aplicar los parches de la 0.9.1 y la 0.9.2, subirlos y dejar que la CI ejecute las pruebas de integración nuevas
-   (`gpu.test.ts`, `match.test.ts`, `history.test.ts`) y la E2E (la de la 0.9.0 no llegó a ejecutarse), y corregir lo
-   que salga.
-2. En la VM: `npm run models` y probar con un navegador con WebGPU la cara, el retrato, una pieza y las frases de los
+1. Aplicar los parches de la 0.9.1, la 0.9.2 y la 0.9.3 (en ese orden), subirlos y dejar que la CI ejecute las pruebas
+   de integración nuevas (`gpu.test.ts`, `match.test.ts`, `history.test.ts`) y la E2E (la de la 0.9.0 no llegó a
+   ejecutarse), y corregir lo que salga.
+2. Jugar unas partidas con amigos en Información parcial y mirar la pestaña «Diversión»: duración, tiempo parado,
+   cuándo se aburren y si entienden por qué caen. Con eso, decidir el equilibrio de arquetipos y del favor.
+3. En la VM: `npm run models` y probar con un navegador con WebGPU la cara, el retrato, una pieza y las frases de los
    bots; ajustar umbrales y pasos si hace falta.
-3. Fase 11: pruebas completas y optimización (la pantalla final con 24 participantes en móviles lentos, la barra de
+4. Fase 11: pruebas completas y optimización (la pantalla final con 24 participantes en móviles lentos, la barra de
    acciones del móvil en un teléfono de verdad).
-4. Fase 12: validar el despliegue en la VM real (systemd, ufw, túnel o Caddy).
+5. Fase 12: validar el despliegue en la VM real (systemd, ufw, túnel o Caddy).
 
 ## Cómo continuar en la próxima sesión
 
-El código está en GitHub: `main` lo tiene todo hasta la 0.9.0; la 0.9.1 y la 0.9.2 van en dos parches (o en las ramas
-`fase-10-cierre` y `mejoras-0.9.2`, si se suben). La integración continua ejecuta las pruebas en cada subida y en cada PR. Al empezar la
+El código está en GitHub: `main` lo tiene todo hasta la 0.9.0; la 0.9.1, la 0.9.2 y la 0.9.3 van en tres parches (o en
+las ramas `fase-10-cierre`, `mejoras-0.9.2` y `diversion-0.9.3`, si se suben). La integración continua ejecuta las pruebas en cada subida y en cada PR. Al empezar la
 próxima sesión basta con decir que siga desde el repositorio: lo siguiente es comprobar los modelos de la GPU de
 verdad y la fase 11.

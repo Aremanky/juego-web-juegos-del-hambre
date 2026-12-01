@@ -66,6 +66,18 @@ export interface ResultParticipantDTO {
   objective: { key: ObjectiveKey; done: boolean } | null;
   /** Cayó o ganó dentro de su alianza sin haber abandonado ni traicionado nunca. */
   loyal: boolean;
+  /** 0.9.3, solo humanos: métricas de diversión (primer encuentro, tiempo parado, búsquedas, tiempo mirando). */
+  metrics?: ResultMetricsDTO;
+}
+
+export interface ResultMetricsDTO {
+  /** Desde el inicio hasta ver a alguien a 10 casillas, pelear o recibir o hacer una oferta; null si nunca. */
+  metMs: number | null;
+  /** Vivo y conectado sin andar, sin acción y sin combate. */
+  idleMs: number;
+  searches: number;
+  /** Caído y conectado mientras seguía la partida. */
+  watchedMs: number;
 }
 
 export type HighlightKey = 'primeraSangre' | 'traicion' | 'alianza' | 'huida' | 'dano' | 'bajas';
@@ -127,6 +139,8 @@ export interface MatchSummaryDTO {
   roomName?: string;
   /** Logros conseguidos en esta partida, por id de participante (los rellena el servidor). */
   achievements?: Record<string, string[]>;
+  /** 0.9.3: pronósticos de los que miraban (aciertos y si acertaron el ganador). */
+  predictions?: { userId: string; name: string; hits: number; tries: number; winner: string | null; winnerHit: boolean }[];
 }
 
 export interface HistoryTotalsDTO {

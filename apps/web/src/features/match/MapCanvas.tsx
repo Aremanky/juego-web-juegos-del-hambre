@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { T, routePosition, type GameMap } from '@ceniza/engine';
-import { ITEMS, TAUNT_MS, appearanceOf, dayPhase, type ActorView, type Appearance, type PoiDTO } from '@ceniza/shared';
+import { ITEMS, PARTIAL, TAUNT_MS, appearanceOf, dayPhase, type ActorView, type Appearance, type PoiDTO } from '@ceniza/shared';
 import { gameNow, presentationProgress, useMatch } from '../../stores/match';
 import { FogLayer } from './art/fog';
 import { drawBusyMark, drawCache, drawClash, drawDrop, drawHpBar } from './art/marks';
@@ -13,6 +13,7 @@ import { TILE, TerrainArt, type MapMode } from './art/terrain';
 import { TerrainView, loadAtlas } from './art/view';
 import { probe } from './art/probe';
 import { snapScale } from './camera';
+import { followTarget } from './follow';
 import { facingOf } from './facing';
 import type { Facing, Pose } from './figure';
 import { pickActor, type HitBox } from './pick';
@@ -245,6 +246,15 @@ export function MapCanvas({
       cinematic = false;
       flying = false;
     };
+    // Cámara de quien mira: se desliza hacia quien sigue (sin saltos al cambiar de objetivo).
+    let followCur: string | null = null;
+    let followAt = 0;
+    const glideTo = (cx: number, cy: number) => {
+      const tx = view.w / 2 - (cx + 0.5) * TILE * view.scale;
+      const ty = view.h / 2 - (cy + 0.5) * TILE * view.scale;
+      view.ox += (tx - view.ox) * 0.12;
+      view.oy += (ty - view.oy) * 0.12;
+    };
 
     if (apiRef) {
       apiRef.current = {
@@ -319,6 +329,8 @@ export function MapCanvas({
       view.ox += p.x - prev.x;
       view.oy += p.y - prev.y;
       moved += Math.abs(p.x - prev.x) + Math.abs(p.y - prev.y);
+      // Arrastrar el mapa devuelve el control a quien mira.
+      if (moved > 6 && useMatch.getState().follow) useMatch.setState({ follow: null });
     };
     const up = (e: PointerEvent) => {
       const p = pointers.get(e.pointerId);
@@ -393,6 +405,15 @@ export function MapCanvas({
         view.scale = playScale();
         const p = myPos();
         centerOn(p.x, p.y);
+      } else if (st.follow && !(st.me && st.actors[st.me]?.alive)) {
+        const pick = followTarget(st.actors, st.follow, followCur, performance.now(), followAt);
+        followCur = pick.id;
+        followAt = pick.pickedAt;
+        const who = pick.id ? st.actors[pick.id] : null;
+        if (who) {
+          const p = posOf(who, gameNow());
+          glideTo(p.x, p.y);
+        }
       }
       // Si los fotogramas van lentos de forma sostenida, menos densidad (fuera del sobrevuelo, que carga bloques).
       const tick = performance.now();
@@ -661,11 +682,15 @@ export function MapCanvas({
       lap('noche');
 
       // Niebla de guerra: lo que queda fuera de tu radio de visión se oscurece (también con niebla espesa o eclipse).
-      if (!off('niebla') && (st.visibility === 'niebla' || eventFog(st.events)) && me?.alive && me.vision && st.phase === 'en_curso') {
+      // Información parcial (0.9.3): una más clara, hasta donde notas a alguien (al menos 18 casillas de día, 12 de noche).
+      const fogMode = eventFog(st.events) ? 'niebla' : st.visibility;
+      if (!off('niebla') && fogMode !== 'visible' && me?.alive && me.vision && st.phase === 'en_curso') {
         const p = posOf(me, now);
         const x = view.ox + (p.x + 0.5) * s;
         const y = view.oy + (p.y + 0.5) * s;
-        fog.draw(g, x, y, me.vision * s, view.w, view.h, view.dpr);
+        const night = (!!st.day && dayPhase(now, st.day).night) || eternalNight(st.events);
+        const r = fogMode === 'parcial' ? Math.max(me.vision, night ? PARTIAL.nightRadius : PARTIAL.dayRadius) : me.vision;
+        fog.draw(g, x, y, r * s, view.w, view.h, view.dpr, fogMode === 'parcial');
       }
 
       lap('niebla');

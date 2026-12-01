@@ -25,7 +25,8 @@ import { T, TERRAIN } from './terrain.js';
 import { findPath } from './path.js';
 import { truncateAfterCurrent, routeEndTime, routeEnd } from './route.js';
 import { cellOf, dropAt, give, inflictStatus, interrupt, maxHpOf, noteFor, statsOf, weaponOf } from './survival.js';
-import { eventFog, hurt, raining } from './director.js';
+import { hurt, raining } from './director.js';
+import { noise, partialRadius, visibilityMode } from './hearsay.js';
 import { alliesOf, areAllies } from './social.js';
 import { onObjective, gainFavor } from './favor.js';
 import { IntentError, actorById, actorOfUser, eliminate, isHidden, positionAt, visionAt, type ActorState, type World, type WorldEvent } from './world.js';
@@ -358,6 +359,7 @@ export function throwItem(w: World, a: ActorState, item: string, x: number, y: n
 function explode(w: World, p: Prop, ev: WorldEvent[]): void {
   const owner = p.owner ? actorById(w, p.owner) : undefined;
   ev.push({ type: 'explosion', x: p.x, y: p.y, by: p.owner ?? null });
+  noise(w, p.x, p.y);
   for (const a of w.actors) {
     if (!a.alive) continue;
     const q = positionAt(a, w.t);
@@ -385,6 +387,8 @@ function explode(w: World, p: Prop, ev: WorldEvent[]): void {
 // ------------------------------------------------------------------ trampas y minas que se pisan
 function trigger(w: World, p: Prop, a: ActorState, ev: WorldEvent[]): void {
   removeProp(w, p);
+  // Quien cae en una trampa grita (o la mina estalla): se oye (información parcial).
+  noise(w, p.x, p.y);
   if (a.enc == null) interrupt(a, ev, '¡Una trampa');
   // Se queda donde estaba: la ruta se corta en seco.
   if (a.route) {
@@ -674,8 +678,10 @@ export function propsFor(w: World, viewerUserId: string | null): PropDTO[] {
   const all = !me || !me.alive || w.phase !== 'en_curso';
   const team = new Set(me ? [me.id, ...alliesOf(w, me)] : []);
   const eyes = all ? [] : [...team].map((id) => actorById(w, id)!).filter((o) => o?.alive).map((o) => ({ p: positionAt(o, w.t), r: visionAt(w, o, positionAt(o, w.t)) }));
-  const fog = w.rules.visibility === 'niebla' || eventFog(w);
-  const sees = (p: { x: number; y: number }) => eyes.some((e) => near(e.p, p, e.r));
+  const mode = visibilityMode(w);
+  const fog = mode !== 'visible';
+  // Con información parcial, las bestias se notan como las personas: a `partialRadius` (0.9.3).
+  const sees = (p: { x: number; y: number }) => (mode === 'parcial' ? eyes.some((e) => near(e.p, p, Math.max(e.r, partialRadius(w)))) : eyes.some((e) => near(e.p, p, e.r)));
   const within = (p: { x: number; y: number }, r: number) => eyes.some((e) => near(e.p, p, r));
   const instinct = me?.build?.attributes.instinto ?? 5;
   const out: PropDTO[] = [];

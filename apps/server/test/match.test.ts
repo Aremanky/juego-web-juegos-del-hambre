@@ -67,7 +67,7 @@ function mirror(c: Client): Mirror {
 }
 
 async function createRoom(user: TestUser, name: string, config: Record<string, unknown> = {}) {
-  const r = await api(srv.url, '/api/rooms', { body: { name, config: { mapSize: 'pequeno', ...config } }, cookie: user.cookie });
+  const r = await api(srv.url, '/api/rooms', { body: { name, config: { mapSize: 'pequeno', visibility: 'visible', ...config } }, cookie: user.cookie });
   expect(r.status).toBe(201);
   return r.body.room.code as string;
 }
@@ -323,6 +323,11 @@ describe('partida en tiempo real', () => {
     await MG.wait(() => heardG.some((x) => x.body === 'Desde la grada' && x.spectators === true));
     await sleep(200);
     expect(heardH.some((x) => x.body === 'Desde la grada')).toBe(false);
+    // Pronósticos (0.9.3): quien mira pronostica; quien juega, no.
+    const hostActor = [...MH.actors.values()].find((a) => a.userId === host.id)!;
+    expect((await H.emit('match:predict', { kind: 'ganador', target: hostActor.id })).ok).toBe(false);
+    expect(await G.emit('match:predict', { kind: 'ganador', target: hostActor.id })).toMatchObject({ ok: true, data: { ganador: hostActor.id, hits: 0 } });
+    w.predictions = [];
     rival.alive = true;
     w.pacts = [];
     w.props = w.props.filter((p) => p.kind !== 'trampa' && p.kind !== 'dron');

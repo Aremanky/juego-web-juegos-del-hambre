@@ -15,6 +15,7 @@ import {
 } from '@ceniza/shared';
 import { momentsOf, statsFor } from './stats.js';
 import { actorById, type ActorState, type World, type WorldEvent } from './world.js';
+import { predictionsSummary } from './predictions.js';
 
 export interface LoggedEvent {
   /** Reloj de juego (`w.t`) cuando ocurrió. */
@@ -84,6 +85,7 @@ function participant(w: World, a: ActorState, end: number, regions: number): Res
     },
     objective: a.obj ? { key: a.obj.key, done: a.obj.done } : null,
     loyal: st.allied > 0 && !st.left,
+    ...(a.kind === 'human' ? { metrics: { metMs: st.met === undefined ? null : Math.max(0, st.met - start), idleMs: st.idle ?? 0, searches: st.searches ?? 0, watchedMs: st.watched ?? 0 } } : {}),
   };
 }
 
@@ -201,6 +203,11 @@ export function summarizeMatch(w: World, log: LoggedEvent[], opts: { matchId: st
         }
         break;
       }
+      case 'final': {
+        const who = joinNames(e.members.map(name));
+        timeline.push({ t: at, kind: 'alianza', text: e.phase === 'aviso' ? `Solo puede quedar uno: ${who} tienen un minuto antes de que se disuelva su alianza.` : `Se disuelve la alianza de ${who}: todos contra todos.`, actors: [...e.members] });
+        break;
+      }
       case 'traicion':
         timeline.push({ t: at, kind: 'traicion', text: `${name(e.by)} traiciona a ${name(e.victim)}.`, actors: [e.by, e.victim], ...where(e) });
         pair(e.by, e.victim).betrayed = (pair(e.by, e.victim).betrayed ?? 0) + 1;
@@ -242,5 +249,6 @@ export function summarizeMatch(w: World, log: LoggedEvent[], opts: { matchId: st
     highlights,
     timeline,
     pairs: [...pairs.values()],
+    ...(w.predictions?.length ? { predictions: predictionsSummary(w) } : {}),
   };
 }

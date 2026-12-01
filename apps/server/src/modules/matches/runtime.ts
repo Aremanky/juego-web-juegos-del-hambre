@@ -1,4 +1,4 @@
-import { EVENT_INFO, ITEMS, STAGE_LABEL, districtById, isItemKey, type Act, type ActorView, type MatchEventDTO, type MatchSnapshot } from '@ceniza/shared';
+import { EVENT_INFO, ITEMS, STAGE_LABEL, districtById, isItemKey, type Act, type ActorView, type MatchEventDTO, type MatchSnapshot, type PredictionStateDTO } from '@ceniza/shared';
 import {
   IntentError,
   TICK_MS,
@@ -30,6 +30,9 @@ import {
   stopIntent,
   tick,
   voteDTO,
+  predict,
+  predictionState,
+  type PredictionKind,
   type World,
   type WorldEvent,
 } from '@ceniza/engine';
@@ -304,6 +307,22 @@ export class MatchRuntime {
       case 'burla':
         // Va aparte, con su texto para cada uno (`taunted`).
         return null;
+      case 'final': {
+        const n = e.members.map((id) => this.name(id));
+        const who = n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : (n[0] ?? '');
+        return e.phase === 'aviso'
+          ? `Solo puede quedar uno. Los Arquitectos disolverán la alianza de ${who} en un minuto: quien quiera golpear primero, que lo piense.`
+          : `La alianza de ${who} se disuelve: todos contra todos.`;
+      }
+      case 'pronostico': {
+        const t = this.name(e.target);
+        if (!e.result) return e.kind === 'ganador' ? `${e.name} pronostica que ganará ${t}.` : `${e.name} pronostica que ${t} será el siguiente en caer.`;
+        const said = e.kind === 'ganador' ? `que ganaría ${t}` : `que caería ${t}`;
+        return e.result === 'acierto' ? `${e.name} acierta: había dicho ${said}.` : `${e.name} falla: había dicho ${said}.`;
+      }
+      case 'rumor':
+        // Información parcial (0.9.3): la Audiencia comenta por dónde anda alguien (el sector, no la casilla).
+        return `Se rumorea que ${this.name(e.actorId)} anda por el sector ${e.sector}.`;
       case 'fase':
         if (e.phase === 'cuenta_atras') return 'Cuenta atrás: todos en el anillo del Obelisco.';
         if (e.phase === 'en_curso') return '¡Que empiecen los Juegos!';
@@ -476,6 +495,9 @@ export class MatchRuntime {
       return (u: string) => set.has(u);
     };
     switch (e.type) {
+      case 'pronostico':
+        // Solo a los que miran: los vivos juegan sin saber qué apuestan los demás.
+        return (u: string) => !(actorOfUser(w, u)?.alive && w.phase !== 'terminada');
       case 'descubre':
       case 'nota':
         return users([e.actorId]);
@@ -599,6 +621,7 @@ export class MatchRuntime {
         if (e.type === 'ataque') dto.actorId = e.by;
         if (e.type === 'oferta') dto.offer = { id: e.offer.id, from: e.offer.from, to: e.offer.to, kind: e.offer.kind, expiresAt: e.offer.expiresAt, ...(e.offer.min ? { min: e.offer.min } : {}), ...(e.offer.give ? { give: e.offer.give, get: e.offer.get } : {}) };
         if (e.type === 'explosion') Object.assign(dto, { x: e.x, y: e.y });
+        if (e.type === 'pronostico') dto.pred = { userId: e.userId, kind: e.kind, ...(e.result ? { result: e.result } : {}) };
         // Descubrir una región o encontrar algo es privado (contarlo revelaría dónde está con niebla); los
         // combates los ven quienes están cerca, y las alianzas, sus miembros.
         const who = this.audience(e);
@@ -750,6 +773,13 @@ export class MatchRuntime {
   resume(userId: string, ready: boolean): void {
     this.guard(() => setResumeReady(this.world, userId, ready, this.eligible(), Date.now()));
     this.after();
+  }
+
+  /** Pronóstico de quien mira (0.9.3): no toca la partida; lo ven los demás que miran. */
+  predict(userId: string, name: string, kind: PredictionKind, target: string): PredictionStateDTO {
+    const ev = this.guard(() => predict(this.world, userId, name, kind, target));
+    this.after(ev);
+    return predictionState(this.world, userId);
   }
 
   forfeit(userId: string): void {

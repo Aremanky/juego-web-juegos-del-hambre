@@ -53,6 +53,7 @@ import { onObjective } from './favor.js';
 import { areAllies, finishFree, finishSteal, logRelation } from './social.js';
 import { IntentError, actorById, eliminate, positionAt, type ActorState, type World, type WorldEvent } from './world.js';
 import { addDamage, addFound, statsFor } from './stats.js';
+import { noise } from './hearsay.js';
 
 export type BusyKind = 'buscar' | 'investigar' | 'alijo' | 'beber' | 'fabricar' | 'curarse' | 'esconderse' | 'fuego' | 'trampa' | 'montar' | 'robar' | 'liberar';
 
@@ -384,6 +385,9 @@ export function startSearch(w: World, a: ActorState): WorldEvent[] {
   const kind = searchKind(w, c.x, c.y);
   if (!kind) throw new IntentError('Aquí no hay nada que buscar');
   const st = statsOf(a);
+  if (a.kind === 'human') statsFor(a).searches = (statsFor(a).searches ?? 0) + 1;
+  // Rebuscar en el alijo o en un lugar hace ruido: delata (información parcial).
+  if (kind === 'alijo' || kind === 'lugar') noise(w, c.x, c.y);
   if (kind === 'alijo') {
     a.busy = { kind: 'alijo', from, until: from + ACTION_TIMES.alijo };
   } else if (kind === 'lugar') {

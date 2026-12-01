@@ -292,7 +292,19 @@ export interface MatchClock {
   running: boolean;
 }
 
+/** Pronósticos de quien mira (0.9.3): lo que tiene pendiente y sus aciertos. */
+export interface PredictionStateDTO {
+  ganador: string | null;
+  siguiente: string | null;
+  hits: number;
+  tries: number;
+}
+
+export const PredictPayload = z.object({ kind: z.enum(['ganador', 'siguiente']), target: z.string().min(1).max(40) });
+
 export interface MatchSnapshot {
+  /** 0.9.3: los pronósticos de quien mira (si no está vivo en la partida). */
+  predictions?: PredictionStateDTO;
   matchId: string;
   seed: string;
   map: MatchMapDTO;
@@ -306,7 +318,7 @@ export interface MatchSnapshot {
   /** Id del personaje propio, o null si solo se mira. */
   me: string | null;
   winnerId: string | null;
-  visibility: 'visible' | 'niebla';
+  visibility: 'visible' | 'parcial' | 'niebla';
   day?: DayCycleDTO;
   /** Objetos en el suelo a la vista. */
   drops?: DropDTO[];
@@ -379,7 +391,12 @@ export interface MatchEventDTO {
     | 'etapa'
     | 'pacto'
     | 'explosion'
-    | 'burla';
+    | 'burla'
+    | 'rumor'
+    | 'pronostico'
+    | 'final';
+  /** «pronostico» (solo a quien mira): de quién es y, al resolverse, si acertó. */
+  pred?: { userId: string; kind: 'ganador' | 'siguiente'; result?: 'acierto' | 'fallo' };
   /** Texto para el registro de la partida («Nombre: «frase»» en las frases de los bots). */
   text: string;
   at: number;

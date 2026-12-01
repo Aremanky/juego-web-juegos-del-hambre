@@ -5,6 +5,7 @@
  */
 import type { Alliance } from './social.js';
 import type { ActorState, World } from './world.js';
+import { cellOf, isMoving } from './survival.js';
 
 export interface ActorStats {
   dealt: number;
@@ -22,6 +23,12 @@ export interface ActorStats {
   /** Última posición medida, para la distancia. */
   px?: number;
   py?: number;
+  // ---- Métricas de diversión (0.9.3), solo humanos: cuándo vio a alguien por primera vez (t de juego), cuánto
+  // tiempo pasó parado sin hacer nada, cuántas veces buscó y cuánto miró tras caer (conectado).
+  met?: number;
+  idle?: number;
+  searches?: number;
+  watched?: number;
 }
 
 export interface MatchMoments {
@@ -82,4 +89,33 @@ export function noteAllianceEnd(w: World, al: Alliance): void {
   const members = al.ever ?? al.members;
   if (members.length < 2) return;
   if (!m.alliance || w.t - al.since > m.alliance.to - m.alliance.from) m.alliance = { members: [...members], from: al.since, to: w.t };
+}
+
+/** Primer encuentro: alguien a 10 casillas o menos, un combate o una oferta. */
+export const MEET_RADIUS = 10;
+
+export function noteMet(w: World, a: ActorState | null | undefined): void {
+  if (a && a.kind === 'human') statsFor(a).met ??= w.t;
+}
+
+/**
+ * Una vez por segundo, solo humanos conectados: «parado» es vivo, sin andar, sin acción y sin combate (el piloto
+ * automático de un desconectado no cuenta); «mirando» es caído y conectado mientras sigue la partida.
+ */
+export function metricsStep(w: World): void {
+  if (w.phase !== 'en_curso') return;
+  const live = w.actors.filter((x) => x.alive).map((x) => ({ a: x, p: cellOf(w, x) }));
+  for (const a of w.actors) {
+    if (a.kind !== 'human' || !a.connected) continue;
+    const s = statsFor(a);
+    if (!a.alive) {
+      s.watched = (s.watched ?? 0) + 1000;
+      continue;
+    }
+    if (s.met === undefined) {
+      const me = cellOf(w, a);
+      if (live.some((o) => o.a !== a && Math.hypot(o.p.x - me.x, o.p.y - me.y) <= MEET_RADIUS)) s.met = w.t;
+    }
+    if (!isMoving(w, a) && !a.busy && a.enc == null) s.idle = (s.idle ?? 0) + 1000;
+  }
 }

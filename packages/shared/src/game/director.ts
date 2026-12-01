@@ -178,7 +178,8 @@ export interface EventDTO {
 
 /** Marcas públicas del mapa: cajas anunciadas, desafíos, rayos a punto de caer y posiciones reveladas. */
 export interface MarkDTO {
-  kind: 'caja' | 'desafio' | 'rayo' | 'posicion' | 'mercado' | 'jaula';
+  /** 0.9.3: «ruido», un rastro sin nombre (una pelea, una explosión, alguien rebuscando en un lugar). */
+  kind: 'caja' | 'desafio' | 'rayo' | 'posicion' | 'mercado' | 'jaula' | 'ruido';
   x: number;
   y: number;
   /** Rayo: cuándo cae. Posición: cuándo se tomó. */

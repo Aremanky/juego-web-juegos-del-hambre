@@ -71,6 +71,22 @@ describe('resultados, historial y logros (fase 10)', () => {
     expect((await api(srv.url, `/api/matches/${matchId}/summary`, { cookie: outsider.cookie })).status).toBe(403);
   });
 
+  it('encuesta al terminar (0.9.3): responde quien jugó, se puede cambiar y la administración ve el agregado', async () => {
+    const answer = { favorite: 'Cuando Nara se rindió', bored: 'nunca', understood: 'nocai', decisions: 4, again: 'si' };
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { body: answer, cookie: outsider.cookie })).status).toBe(403);
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { body: { ...answer, decisions: 9 }, cookie: host.cookie })).status).toBe(400);
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { cookie: host.cookie })).body).toEqual({ feedback: null });
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { body: answer, cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { body: { ...answer, decisions: 5 }, cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { body: { ...answer, understood: 'si', again: 'quiza' }, cookie: guest.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/matches/${matchId}/feedback`, { cookie: host.cookie })).body.feedback).toMatchObject({ decisions: 5, again: 'si' });
+    const agg = await api(srv.url, '/api/admin/feedback', { cookie: host.cookie });
+    expect(agg.status).toBe(200);
+    expect(agg.body.feedback).toMatchObject({ responses: 2, decisionsAvg: 4.5, again: { si: 1, quiza: 1, no: 0 }, players: 2, repeaters: 0 });
+    expect(agg.body.feedback.metrics.matches).toBe(1);
+    expect((await api(srv.url, '/api/admin/feedback', { cookie: guest.cookie })).status).toBe(403);
+  });
+
   it('el historial suma la partida, la relación con el rival y los logros', async () => {
     const h = await api<HistoryDTO>(srv.url, '/api/history', { cookie: host.cookie });
     expect(h.status).toBe(200);

@@ -1,6 +1,6 @@
 # LOS JUEGOS DE LA CENIZA — Documento de Diseño (GDD)
 
-> Versión 1.3 (0.6.2: los bots hablan, su estilo de juego modula la IA y no ven las builds secretas) ·
+> Versión 1.4 (0.9.3: auditoría de diversión; cifras de ritmo puestas al día con el código) ·
 > Fuente de verdad del diseño. Las cifras exactas viven en
 > `packages/shared/src/game/` (atributos, habilidades, rasgos, distritos…) y este documento
 > explica el *porqué*. Si una cifra cambia en el código tras pruebas de equilibrio, se anota aquí.
@@ -121,7 +121,7 @@ distrito, ganan juntos.
 - **Acciones temporizadas:** buscar (6–10 s), fabricar (8–25 s), colocar trampa (6 s), curarse (6 s)…
   con barra de progreso, cancelables y con riesgo (te pueden sorprender en mitad).
 - **Combate por rondas simultáneas:** cuando hay un ataque se abre un *encuentro*. Cada ronda dura una
-  ventana (5–10 s según ritmo) en la que cada implicado elige acción a la vez. Si todos eligen antes, la
+  ventana (2,5 s en todos los ritmos) en la que cada implicado elige acción a la vez. Si todos eligen antes, la
   ronda se resuelve al momento. Quien no elige usa su **estrategia preconfigurada** (§5.8).
 
 **Por qué:**
@@ -138,10 +138,18 @@ con suavidad y sin saltos, con correcciones periódicas.
 
 | Ritmo | Día + noche | Duración objetivo | Ventana de ronda | Sed 100→0 | Hambre 100→0 |
 |---|---|---|---|---|---|
-| Rápida | 4 + 2 min | 15–25 min | 5 s | 9 min | 18 min |
-| Estándar | 8 + 4 min | 30–50 min | 6 s | 18 min | 36 min |
-| Larga | 16 + 8 min | 1–2 h | 8 s | 36 min | 72 min |
-| **Ilimitada** | 20 + 10 min | Sin límite | 10 s | 45 min | 90 min |
+| Rápida | 4 + 2 min | 15–25 min | 2,5 s | 15 min quieto, 12 andando | 27 min quieto, 23,5 andando |
+| Estándar | 8 + 4 min | 30–50 min | 2,5 s | 15 / 12 min | 27 / 23,5 min |
+| Larga | 16 + 8 min | 1–2 h | 2,5 s | 15 / 12 min | 27 / 23,5 min |
+| **Ilimitada** | 20 + 10 min | Sin límite | 2,5 s | 15 / 12 min | 27 / 23,5 min |
+
+*Al día en la 0.9.3:* la tabla decía 5–10 s de ventana y una sed y un hambre que dependían del ritmo; el código usa
+2,5 s en todos (la ronda se resuelve antes si todos eligen) y la misma sed y hambre en todos los ritmos (el ritmo
+cambia el día, la noche y la zona, que cierra hacia el 90 % de la duración objetivo: 18, 36 y 81 min). Las
+cifras exactas: `ROUND_MS` en `packages/engine/src/encounter.ts` y `SURVIVAL` en `packages/shared/src/game/survival.ts`.
+Medido con el simulador (16 bots, ritmo estándar, `docs/PARTIDAS.md`): las partidas duran de media 24–30 min según
+el modo de visibilidad (de 16 a 43), por debajo de la horquilla porque los bots pelean desde el primer minuto; con
+humanos, que dudan más, tienden a durar más. La encuesta y las métricas de cada partida (§14) dirán si hace falta alargarlas.
 
 En **Ilimitada** la zona va desactivada por defecto. La partida termina cuando queda uno, y el Director
 de eventos va subiendo la presión poco a poco para que no se eternice.
@@ -187,6 +195,11 @@ la lluvia lo apaga salvo bajo un refugio. Estados nuevos: Quemado (0,5 PV/s; lo 
 botiquín), Aturdido fuera del combate (no se puede actuar unos segundos), Fractura (−20 % de velocidad hasta un
 botiquín), Frío (de noche en montaña o con helada, sin fuego, refugio, antorcha ni chaqueta: gasta energía y, sin
 ella, salud), Pánico (no deja empezar ataques; Sangre fría es inmune) y Atrapado (lazo y dilema).
+
+*Hecho en la 0.9.3:* **lo más urgente**. Con varias penalizaciones a la vez costaba saber qué hacer primero; ahora
+los medidores (y la barra del móvil) dicen en una frase el problema que más prisa corre y la acción que lo arregla,
+por este orden: huir si pierdes un combate con poca salud, cortar el sangrado, el veneno, beber (de la mochila, aquí
+o buscando agua), el quemado, el frío, comer, curarse, descansar y la fractura.
 
 ---
 
@@ -572,8 +585,10 @@ y el mercado negro. El servidor planifica las rutas con esas capas y la vista pr
 
 ### 7.4 Visibilidad
 
-- **Visible (por defecto):** todos ven a todos los que **no están ocultos**. Un oculto desaparece del mapa
+- **Arena abierta:** todos ven a todos los que **no están ocultos**. Un oculto desaparece del mapa
   ajeno (queda un "visto por última vez"), salvo para aliados y para quien lo detecte.
+- **Información parcial (por defecto desde la 0.9.3):** ves a tus aliados y a quien está cerca (18 casillas de día,
+  12 de noche, o tu vista si llega más lejos); del resto sabes por **rumores** y **ruidos**.
 - **Niebla de guerra:** cada uno ve solo lo que percibe (visión, ruido, humo) más lo de sus aliados.
 - **Regla de oro para bots:** su percepción es **exactamente** la vista filtrada que recibiría un humano en
   su asiento con ese modo (misma función `computeView`), más su memoria. Nunca información privilegiada.
@@ -581,6 +596,15 @@ y el mercado negro. El servidor planifica las rutas con esas capas y la vista pr
 *Hecho en la 0.6.3:* cuando alguien sale de tu vista (niebla, distancia o noche), en el sitio donde lo viste
 queda una marca: un anillo discontinuo de su color con su nombre y «hace …». Se apaga en dos minutos y
 desaparece al volver a verlo o si cae. Es memoria de tu cliente: el servidor no manda nada que no vieras.
+
+*Hecho en la 0.9.3:* **tres modos** (Arena abierta, Información parcial y Niebla de guerra) y la parcial por defecto
+en las salas nuevas. En la parcial, a los 90 s y después cada 2 min corre un rumor público: «Se rumorea que X anda
+por el sector F7» (una cuadrícula de 12 × 12 sobre el mapa), con una marca en el centro del sector durante 25 s; le
+toca a quien hace más tiempo que no sale. Los combates, las explosiones, las trampas que saltan y rebuscar en el
+alijo o en un lugar hacen **ruido**: unas ondas en el mapa durante 20 s que todos ven, aunque no vean a nadie. Los
+bots agresivos van a mirar. **Explorar informa:** al descubrir una región (salvo el Obelisco y el primer medio
+minuto) se ven las trampas y minas ajenas a 12 casillas o menos, o a quien se divisa a lo lejos (4–25 casillas, con
+la dirección), o un lugar sin explorar cerca. Las bestias, en la parcial, solo se ven de cerca.
 
 ### 7.5 Interacción
 
@@ -665,6 +689,11 @@ suelo para quien llegue.
 chatarra salen en las tablas de botín, y la bengala y la bomba de humo, en ruinas y en el alijo. Asar y hervir
 piden un fuego al lado en vez de un encendedor.
 
+*Hecho en la 0.9.3:* el inventario aconseja. Si llevas un arma o una armadura mejor que la puesta, «Ponerte lo
+mejor» la equipa; si algo no sirve para nada de lo que llevas (ni receta ni uso), sugiere tirarlo para aligerar.
+Primero salen las recetas que puedes fabricar ya (con el número de veces) y las demás, plegadas, en «Te falta
+algo»; cada objeto dice para qué recetas sirve.
+
 ---
 
 ## 9. Combate
@@ -705,6 +734,11 @@ cada uno se bate con alguien del otro bando y los que sobran flanquean un duelo 
 por cada uno y su daño). Si alguien cae o huye, los demás se vuelven a emparejar (el relevo). El panel enseña a
 todos los que pelean, su salud y contra quién. Los críticos contundentes pueden fracturar, y los bots que van
 perdiendo usan la bomba de humo para escapar.
+
+*Medido en la 0.9.3 (sin cambios de reglas):* en 48 partidas de 16 bots, 1 de 1.470 combates acaba en tablas por
+llegar a las 40 rondas, así que el tope no sirve para salvarse. Uno contra varios no es una sentencia: el que está
+solo cae en el 43 % de los duelos, huye en el 38 % y gana el 19 %. Lo que sí sale es que los atributos pesan mucho:
+Titán y Cazador ganan el doble de lo que les toca, y Diplomático y Superviviente no ganan ninguna (ver §16).
 
 ---
 
@@ -750,6 +784,15 @@ aliado o con quien tienen un pacto. Si les piden algo que no llevan pero llevan 
 que no y ofrecen eso. Con un aliado o un pacto aceptan perder un poco. En 4 partidas de 16 bots, los pactos pasan de
 4 a 23 y las propuestas de trueque, de 0 a 28 (los trueques hechos siguen siendo pocos: casi nadie lleva de sobra lo
 que otro necesita).
+
+*Hecho en la 0.9.3:* **memoria social de los bots**. Cada bot recuerda lo que le han hecho en la partida: un
+rescate, un regalo, información o un trueque suman confianza; un robo, un pacto roto, abandonarle o atacarle la
+restan, y una traición mucho más. Pesa al aceptar y proponer alianzas, pactos y trueques, al elegir presa (a quien
+le hizo daño lo busca con más ganas) y al pensar en traicionar (cuesta más traicionar a quien le salvó). Así sus
+decisiones tienen historia y una traición tiene consecuencias. **Solo puede quedar uno:** si todos los que quedan
+son de la misma alianza, los Arquitectos lo anuncian y la disuelven al minuto (se puede golpear primero, con la
+sorpresa de la traición); desde el aviso no hay alianzas ni pactos nuevos, y nunca puede aliarse todo el que queda
+en pie. La victoria de distrito, si la sala la tiene, sigue igual.
 
 ---
 
@@ -815,6 +858,11 @@ bots huyen de bestias, minas y sectores sellados, van a por su misión y al merc
 *Hecho en la 0.9.2:* las bestias buscan camino hasta su presa (una vez por segundo; no nadan ni suben a las cumbres):
 rodean un lago en lugar de quedarse en la orilla. De cerca, o si no hay camino, van derechas como antes. Corregido el
 dilema, que a veces no atrapaba a nadie y tiraba la partida.
+
+*Medido en la 0.9.3:* el simulador cuenta los eventos que llegan a empezar: con intensidad media sale uno cada 3,5–4
+min (6–8 por partida). Los que tocan relaciones ya existían (el rumor airea una alianza o un objetivo, el dilema
+pone a prueba a una alianza, la tregua y el intercambio forzosos); ahora, liberar a un aliado del dilema cuenta como
+un rescate en la memoria de los bots (§10). Si la encuesta dice que agobian, se baja la intensidad por defecto.
 
 ---
 
@@ -939,6 +987,10 @@ Cualquiera puede editarlos.
 
 Ninguno ve ni sabe más de lo que su personaje percibe.
 
+*Hecho en la 0.9.3:* cuanto menos vale un bot para pelear (Diplomático, Ingeniero, Equilibrado…), menos corre al
+Obelisco en el estallido (hasta un tercio de las ganas de antes); con información parcial, los agresivos van a mirar
+de dónde viene un ruido. La memoria social está en §10.
+
 ---
 
 ## 14. Resultados, historial y logros
@@ -985,6 +1037,18 @@ tienen mapa.
 | Veterano | 10 partidas | Medalla |
 | Leyenda | 5 victorias | Yelmo |
 
+*Hecho en la 0.9.3:* **los que miran siguen jugando**. Quien cae (o entra solo a mirar) tiene un panel de
+**pronósticos**: quién ganará (se puede cambiar mientras queden más de tres) y quién cae el siguiente (se resuelve
+en la próxima caída y se puede volver a pronosticar). Los vivos no los ven; los que miran, sí, en su registro. Los
+aciertos salen en los resultados («Pronósticos de la grada»). Quien mira también puede **seguir** a alguien con la
+cámara o dejar que busque **la acción** sola (un combate mientras dure; si no hay, la pareja más cercana), y al
+arrastrar el mapa recupera el control. Al ver los resultados, cada jugador humano tiene una **encuesta de cinco
+preguntas** (momento favorito, cuándo se aburrió, si entendió por qué cayó, si tomó decisiones interesantes y si
+volvería a jugar). Cada partida guarda además, de cada humano, el **primer encuentro** (alguien a 10 casillas, un
+combate o una oferta), el **tiempo parado** (vivo y conectado sin andar, actuar ni pelear), las **búsquedas** y el
+**tiempo mirando** tras caer. La administración tiene una pestaña «Diversión» con el agregado de la encuesta y
+estas métricas en las últimas 100 partidas, y cuántos jugadores repiten.
+
 ---
 
 ## 15. Configuración de sala
@@ -994,7 +1058,7 @@ tienen mapa.
 | Nombre, máx. participantes | 2–24 | 12 |
 | Ritmo | Rápida · Estándar · Larga · Ilimitada | Estándar |
 | Zona segura | Desactivada · Lenta · Normal · Rápida | Normal |
-| Visibilidad | Visible · Niebla de guerra | Visible |
+| Visibilidad | Arena abierta · Información parcial · Niebla de guerra | Información parcial |
 | Intensidad de eventos | Baja · Media · Alta · Caos | Media |
 | Tamaño de mapa | Pequeño · Mediano · Grande | Mediano |
 | Puntos de atributo | 24 · 28 · 32 | 28 |
@@ -1042,7 +1106,13 @@ expulsa y puede forzar el inicio. Si se desconecta más de 90 s, el rol pasa a o
   en un worker para no trabar la página.
 - Partidas *headless* completas en las pruebas, cuando haya bots con IA (fase 6): N simulaciones con bots
   de dificultad fija usando cada arquetipo. Objetivo: ningún arquetipo con una tasa de victoria por encima
-  de 1,5× la media, ni por debajo de 0,5×.
+  de 1,5× la media, ni por debajo de 0,5×. *Hecho en la 0.9.3:* `npm run simular` juega partidas enteras de 16
+  bots (dos de cada arquetipo, en normal, con el carácter y el estilo rotando) en los tres modos de visibilidad y
+  escribe `docs/PARTIDAS.md`: duración, primer combate y primera caída, calma más larga, eventos, tratos y
+  traiciones, quién gana por arquetipo, la bola de nieve del favor y cómo acaban los combates. **Hoy no se cumple
+  el objetivo** (48 partidas): Titán y Cazador ganan unas 2× lo esperado y el Explorador 1,7×; Equilibrado se queda
+  en 0,5× y Diplomático y Superviviente no ganan ninguna. Y quien va primero en favor a los 10 min gana el 17 % de
+  las partidas, frente a un 7 % si el favor no diera ventaja.
 - Métricas: duración media por ritmo, tiempo hasta la primera sangre, % de muertes por evento frente a
   combate (objetivo: eventos <25%), uso de cada habilidad y tasa de traición.
 - Los ajustes se reflejan en las tablas de `packages/shared/src/game/` y en este documento.

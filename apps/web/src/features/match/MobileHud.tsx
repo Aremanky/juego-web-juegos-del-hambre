@@ -1,4 +1,4 @@
-import { STATUS_INFO, type SelfDTO } from '@ceniza/shared';
+import { STATUS_INFO, urgentAdvice, type SelfDTO } from '@ceniza/shared';
 
 /**
  * Resumen de los medidores encima del mapa en el móvil (en escritorio no se ve: están en el panel). Así no hay
@@ -11,6 +11,7 @@ export function MobileHud({ self }: { self: SelfDTO }) {
     ['Agua', self.water, 100, 'fill-water', self.water < 25],
     ['Comida', self.food, 100, 'fill-food', self.food < 25],
   ];
+  const urgent = urgentAdvice(self);
   const worst = self.status.find((s) => ['sangrado', 'envenenado', 'quemado', 'frio', 'atrapado', 'aturdido', 'fractura', 'panico'].includes(s.key));
   return (
     <div className="mobile-hud" role="group" aria-label="Tus medidores">
@@ -27,6 +28,8 @@ export function MobileHud({ self }: { self: SelfDTO }) {
         <span className="num">{self.favor ?? 0}</span> de favor
         {worst && <span className="mhud-status"> · {STATUS_INFO[worst.key].name}</span>}
       </div>
+      {/* 0.9.3: lo más urgente, en una frase (los botones están en la barra de abajo y en el panel). */}
+      {urgent && <div className="mhud-urgent">{urgent.text}</div>}
     </div>
   );
 }
