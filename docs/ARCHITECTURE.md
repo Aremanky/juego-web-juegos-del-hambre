@@ -563,3 +563,37 @@ los bots siguen con su memoria.
   móvil; inventario con `bestGear`, `spareItem` y `usesOf`; ondas de ruido y niebla suave en la parcial; panel
   «Pronósticos» y cámara de quien mira (`follow.ts`: a alguien o «la acción»); encuesta en los resultados
   (`Survey.tsx`) y pestaña «Diversión» en la administración.
+
+## Prueba de acción (rediseño, fase 1, 0.10.0)
+
+Un juego distinto dentro de la misma sala: `config.gameEngine` elige entre `'actual'` (lo de siempre) y `'accion'`.
+Las cuentas, salas, bots de la sala, chat y despliegue son los mismos; el motor y la pantalla de partida, nuevos.
+
+```
+packages/accion          motor puro y determinista (sin dependencias)
+  arena.ts               arena con semilla: Obelisco, plataformas, lago con corriente, abismo con puente, rocas,
+                         árboles y cofres; tamaño según los jugadores
+  sim.ts                 paso(est, entradas) a 30 Hz; moverCuerpo() lo comparten servidor y cliente
+  bots.ts                entradaBot(): temperamento, huida, armas, bombas y agarres
+  red.ts                 instantáneas como listas de números (31 campos por jugador) y validación de entradas
+apps/server/src/modules/accion/runtime.ts
+                         AccionRuntime: bucle con acumulador, cola de entradas por jugador (máx. 6; si no hay,
+                         repite la última), bots y humanos sin conexión con entradaBot, instantánea cada 2 pasos
+                         con `k` (última entrada procesada) por socket, fin, revancha a los 15 s
+apps/web/src/features/accion
+  cliente.ts             socket, muestreo de entradas a 30 Hz, predicción, interpolación (117 ms), jugo y sonido
+  dibujo.ts              Canvas 2D en caja gris (fondo pintado una vez por episodio)
+  AccionPage.tsx         lienzo, HUD, controles táctiles y resultados
+```
+
+- **Eventos:** `accion:input` (sin confirmación, con su propio cubo de 90 y 45/s), `accion:sync` y `accion:control`
+  (`revancha` o `sala`, solo el anfitrión) del cliente; `accion:inicio`, `accion:estado` y `accion:fin` del servidor.
+- **Sin base de datos:** la partida vive en memoria. Si el servidor se reinicia, `load()` ve la sala `in_game` sin
+  partida activa y la devuelve a la preparación.
+- **Predicción:** el cliente aplica cada entrada con `moverCuerpo` y, con cada instantánea, parte de ella y repite las
+  entradas con `s > k`. Una diferencia de menos de 2 unidades se suaviza en unos 150 ms; más, se acepta de golpe.
+- **Jugo:** solo en el cliente y sin tocar la simulación. El parón y la cámara lenta frenan el reloj de dibujo, que
+  luego se pone al día; el temblor decae en tiempo real.
+- **Pruebas:** `packages/accion/src/sim.test.ts`, `apps/web/src/features/accion/accion.test.ts`,
+  `apps/server/test/accion.test.ts` y `e2e/accion.spec.ts`. `ACCION_PLATAFORMAS_MS` y `ACCION_REVANCHA_MS` acortan
+  los tiempos en las pruebas.

@@ -1,6 +1,6 @@
 {
   "name": "@ceniza/server",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "admin:promote": "tsx src/scripts/promote.ts"
   },
   "dependencies": {
+    "@ceniza/accion": "*",
     "@ceniza/engine": "*",
     "@ceniza/shared": "*",
     "@fastify/cookie": "^11.1.5",

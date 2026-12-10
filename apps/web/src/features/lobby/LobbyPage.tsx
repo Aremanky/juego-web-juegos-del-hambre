@@ -15,6 +15,7 @@ import { CharacterEditor } from '../characters/CharacterEditor';
 import { RoomConfigForm } from '../rooms/RoomConfigForm';
 import { act, BotEditor, DistrictBoard, HumanCard, ParticipantList } from './LobbyParts';
 import { MatchPage } from '../match/MatchPage';
+import { AccionPage } from '../accion/AccionPage';
 
 type MobileTab = 'sala' | 'personaje' | 'chat';
 
@@ -56,6 +57,8 @@ export function LobbyPage() {
     );
   }
 
+  // 0.10: la prueba de acción del rediseño tiene su propia pantalla.
+  if (state.room.status === 'in_game' && state.room.config.gameEngine === 'accion') return <AccionPage lobby={state} />;
   if (state.room.status === 'in_game' || state.room.status === 'finished') return <MatchPage lobby={state} />;
 
   const me = state.participants.find((p) => p.id === state.me.participantId) ?? null;
@@ -93,7 +96,13 @@ export function LobbyPage() {
           </Link>
           <h1 className="lobby-title">{state.room.name}</h1>
           <p className="muted small lobby-sub">
-            Ritmo {PACE_LABEL[state.room.config.pace].toLowerCase()}, zona {ZONE_LABEL[state.room.config.zone].toLowerCase()}, {state.room.config.attributePoints} puntos de atributo.
+            {state.room.config.gameEngine === 'accion' ? (
+              <>Prueba de acción (rediseño): arena en tiempo real, episodios cortos y revancha automática.</>
+            ) : (
+              <>
+                Ritmo {PACE_LABEL[state.room.config.pace].toLowerCase()}, zona {ZONE_LABEL[state.room.config.zone].toLowerCase()}, {state.room.config.attributePoints} puntos de atributo.
+              </>
+            )}
             {conn !== 'online' && <span className="chip chip-ember"> Reconectando…</span>}
           </p>
         </div>

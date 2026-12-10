@@ -36,11 +36,11 @@ export async function registerModelRoutes(app: FastifyInstance, ctx: AppContext)
       index: false,
       list: false,
       setHeaders: (res, path) => {
-        res.setHeader('Cache-Control', path.endsWith('manifest.json') ? 'private, no-cache' : 'private, max-age=604800');
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        if (path.endsWith('.onnx')) res.setHeader('Content-Type', 'application/octet-stream');
-        if (path.endsWith('.wasm')) res.setHeader('Content-Type', 'application/wasm');
-        if (path.endsWith('.mjs') || path.endsWith('.js')) res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+        res.header('Cache-Control', path.endsWith('manifest.json') ? 'private, no-cache' : 'private, max-age=604800');
+        res.header('X-Content-Type-Options', 'nosniff');
+        if (path.endsWith('.onnx')) res.header('Content-Type', 'application/octet-stream');
+        if (path.endsWith('.wasm')) res.header('Content-Type', 'application/wasm');
+        if (path.endsWith('.mjs') || path.endsWith('.js')) res.header('Content-Type', 'text/javascript; charset=utf-8');
       },
     });
   });

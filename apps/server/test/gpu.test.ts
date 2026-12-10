@@ -34,7 +34,7 @@ beforeAll(async () => {
   await writeFile(join(models, 'lib/ort/ort-wasm-simd-threaded.wasm'), Buffer.from([0, 97, 115, 109]));
   srv = await startServer({ modelsDir: models });
   ana = await register(srv.url, 'pintora');
-  beto = await register(srv.url, 'mirón');
+  beto = await register(srv.url, 'miron');
 });
 
 afterAll(async () => {

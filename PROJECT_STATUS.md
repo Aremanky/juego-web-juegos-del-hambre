@@ -1,9 +1,16 @@
 # PROJECT_STATUS — Los Juegos de la Ceniza
 
-**Versión:** 0.9.3 · **Última actualización:** 01/12/2026 (sesión 8: cierre de las fases 6 y 10, mejoras de juego y auditoría de diversión) · **Avance global: ~97 %**
+**Versión:** 0.10.0 · **Última actualización:** 10/12/2026 (sesión 9: fase 1 del rediseño, la prueba de acción) · **Avance global del juego de siempre: ~97 %** · **Rediseño:** fase 1 de 5, ver [PROGRESO.md](PROGRESO.md)
 
 El proyecto es ejecutable: se puede registrar, guardar fotos y personajes, crear salas, invitar por código o
 enlace, preparar la partida con amigos y bots y **jugarla en tiempo real**.
+
+Desde la 0.10 (rediseño, fase 1):
+- **Prueba de acción:** en Configurar, «Juego: Prueba de acción (nuevo)». Arena cenital en tiempo real con control
+  directo: moverse, rodar, puños, sartén, arco, lanza y bombas; agarrar, lanzar y empujar al lago o al abismo;
+  cofres, plataformas con mina y muro que cierra. Episodios cortos con revancha automática, en PC y en el móvil.
+- **Motor nuevo** `packages/accion` (30 pasos por segundo, determinista) y pantalla nueva; el juego de siempre
+  sigue disponible. El seguimiento del rediseño (hecho y pendiente) está en [PROGRESO.md](PROGRESO.md).
 
 Desde la 0.6:
 - **La arena es la completa:** ríos, caminos, pantanos, ruinas, poblados, cuevas y manantiales con nombre. Hay
