@@ -1,0 +1,12 @@
+{
+  "name": "visor-personajes",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "scripts": {
+    "preparar": "node preparar.mjs",
+    "foto": "node foto.mjs"
+  }
+}

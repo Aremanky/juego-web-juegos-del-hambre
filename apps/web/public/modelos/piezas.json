@@ -1,0 +1,355 @@
+{
+ "roles": {
+  "piel": [
+   0,
+   3
+  ],
+  "pelo": [
+   1,
+   3
+  ],
+  "ojos": [
+   2,
+   3
+  ],
+  "boca": [
+   3,
+   3
+  ],
+  "mechas": [
+   4,
+   3
+  ],
+  "blanco": [
+   5,
+   3
+  ],
+  "labios": [
+   6,
+   3
+  ],
+  "barba": [
+   7,
+   3
+  ],
+  "ropa": [
+   0,
+   2
+  ],
+  "ropa2": [
+   1,
+   2
+  ],
+  "ribete": [
+   2,
+   2
+  ],
+  "pantalon": [
+   3,
+   2
+  ],
+  "cuero": [
+   4,
+   2
+  ],
+  "cuero2": [
+   5,
+   2
+  ],
+  "metal": [
+   6,
+   2
+  ],
+  "metal2": [
+   7,
+   2
+  ],
+  "oro": [
+   0,
+   1
+  ],
+  "tela": [
+   1,
+   1
+  ],
+  "madera": [
+   2,
+   1
+  ],
+  "cuerda": [
+   3,
+   1
+  ],
+  "manos": [
+   4,
+   1
+  ],
+  "calzado": [
+   5,
+   1
+  ],
+  "sombrero": [
+   6,
+   1
+  ],
+  "sombrero2": [
+   7,
+   1
+  ],
+  "cristal": [
+   0,
+   0
+  ],
+  "joya": [
+   1,
+   0
+  ],
+  "pintura": [
+   2,
+   0
+  ],
+  "tinta": [
+   3,
+   0
+  ],
+  "capa": [
+   4,
+   0
+  ],
+  "capa2": [
+   5,
+   0
+  ],
+  "gema": [
+   6,
+   0
+  ],
+  "negro": [
+   7,
+   0
+  ]
+ },
+ "piezas": [
+  {
+   "malla": "brillo_ojo_i",
+   "hueco": "brillo",
+   "variante": "izquierdo"
+  },
+  {
+   "malla": "brillo_ojo_d",
+   "hueco": "brillo",
+   "variante": "derecho"
+  },
+  {
+   "malla": "cabeza",
+   "hueco": "cabeza",
+   "variante": "base"
+  },
+  {
+   "malla": "orejas",
+   "hueco": "orejas",
+   "variante": "normales"
+  },
+  {
+   "malla": "ojo_i",
+   "hueco": "ojo",
+   "variante": "izquierdo"
+  },
+  {
+   "malla": "ojo_d",
+   "hueco": "ojo",
+   "variante": "derecho"
+  },
+  {
+   "malla": "ceja_i",
+   "hueco": "ceja",
+   "variante": "izquierda"
+  },
+  {
+   "malla": "ceja_d",
+   "hueco": "ceja",
+   "variante": "derecha"
+  },
+  {
+   "malla": "cejas_pobladas",
+   "hueco": "cejas",
+   "variante": "pobladas"
+  },
+  {
+   "malla": "nariz",
+   "hueco": "nariz",
+   "variante": "recta"
+  },
+  {
+   "malla": "nariz_ancha",
+   "hueco": "nariz",
+   "variante": "ancha"
+  },
+  {
+   "malla": "labio",
+   "hueco": "labio",
+   "variante": "base"
+  },
+  {
+   "malla": "barba_larga",
+   "hueco": "barba",
+   "variante": "larga"
+  },
+  {
+   "malla": "pelo_mono",
+   "hueco": "pelo",
+   "variante": "mono"
+  },
+  {
+   "malla": "pelo_melena",
+   "hueco": "pelo",
+   "variante": "melena"
+  },
+  {
+   "malla": "pelo_corto",
+   "hueco": "pelo",
+   "variante": "corto"
+  },
+  {
+   "malla": "pelo_capucha",
+   "hueco": "pelo",
+   "variante": "capucha",
+   "tela": true
+  },
+  {
+   "malla": "cuerpo_tunica",
+   "hueco": "cuerpo",
+   "variante": "tunica"
+  },
+  {
+   "malla": "brazo_i_tunica",
+   "hueco": "brazo_i",
+   "variante": "tunica"
+  },
+  {
+   "malla": "brazo_d_tunica",
+   "hueco": "brazo_d",
+   "variante": "tunica"
+  },
+  {
+   "malla": "pierna_i_tunica",
+   "hueco": "pierna_i",
+   "variante": "tunica"
+  },
+  {
+   "malla": "pierna_d_tunica",
+   "hueco": "pierna_d",
+   "variante": "tunica"
+  },
+  {
+   "malla": "capa_tunica",
+   "hueco": "capa",
+   "variante": "tunica"
+  },
+  {
+   "malla": "cuerpo_cruzada",
+   "hueco": "cuerpo",
+   "variante": "cruzada"
+  },
+  {
+   "malla": "brazo_i_cruzada",
+   "hueco": "brazo_i",
+   "variante": "cruzada"
+  },
+  {
+   "malla": "brazo_d_cruzada",
+   "hueco": "brazo_d",
+   "variante": "cruzada"
+  },
+  {
+   "malla": "pierna_i_cruzada",
+   "hueco": "pierna_i",
+   "variante": "cruzada"
+  },
+  {
+   "malla": "pierna_d_cruzada",
+   "hueco": "pierna_d",
+   "variante": "cruzada"
+  },
+  {
+   "malla": "capa_cruzada",
+   "hueco": "capa",
+   "variante": "cruzada"
+  },
+  {
+   "malla": "sombrero_oso",
+   "hueco": "sombrero",
+   "variante": "oso"
+  },
+  {
+   "malla": "cuerpo_vestido",
+   "hueco": "cuerpo",
+   "variante": "vestido"
+  },
+  {
+   "malla": "brazo_i_vestido",
+   "hueco": "brazo_i",
+   "variante": "vestido"
+  },
+  {
+   "malla": "brazo_d_vestido",
+   "hueco": "brazo_d",
+   "variante": "vestido"
+  },
+  {
+   "malla": "pierna_i_vestido",
+   "hueco": "pierna_i",
+   "variante": "vestido"
+  },
+  {
+   "malla": "pierna_d_vestido",
+   "hueco": "pierna_d",
+   "variante": "vestido"
+  },
+  {
+   "malla": "capa_vestido",
+   "hueco": "capa",
+   "variante": "vestido"
+  },
+  {
+   "malla": "sombrero_mago",
+   "hueco": "sombrero",
+   "variante": "mago"
+  },
+  {
+   "malla": "cuerpo_peto",
+   "hueco": "cuerpo",
+   "variante": "peto"
+  },
+  {
+   "malla": "brazo_i_peto",
+   "hueco": "brazo_i",
+   "variante": "peto"
+  },
+  {
+   "malla": "brazo_d_peto",
+   "hueco": "brazo_d",
+   "variante": "peto"
+  },
+  {
+   "malla": "pierna_i_peto",
+   "hueco": "pierna_i",
+   "variante": "peto"
+  },
+  {
+   "malla": "pierna_d_peto",
+   "hueco": "pierna_d",
+   "variante": "peto"
+  },
+  {
+   "malla": "capa_peto",
+   "hueco": "capa",
+   "variante": "peto"
+  },
+  {
+   "malla": "sombrero_yelmo",
+   "hueco": "sombrero",
+   "variante": "yelmo"
+  }
+ ]
+}
