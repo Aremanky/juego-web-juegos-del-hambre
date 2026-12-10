@@ -49,6 +49,10 @@ export interface MatchTimings {
   /** Solo pruebas: día y noche más cortos que los del ritmo de sala. */
   dayMs?: number;
   nightMs?: number;
+  /** Prueba de acción: espera hasta la revancha automática (solo se cambia en pruebas). */
+  revanchaMs?: number;
+  /** Prueba de acción: cuenta atrás en las plataformas (solo pruebas). */
+  plataformasMs?: number;
 }
 
 /** Lo que la partida necesita de su sala: sockets conectados, presencia y avisos. */

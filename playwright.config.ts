@@ -37,6 +37,7 @@ export default defineConfig({
       MATCH_COUNTDOWN_MS: '2000',
       MATCH_DAY_MS: '12000',
       MATCH_NIGHT_MS: '20000',
+      ACCION_PLATAFORMAS_MS: '4000',
     },
   },
 });

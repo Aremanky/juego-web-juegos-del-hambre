@@ -28,6 +28,7 @@ import {
   PieceOrderPayload,
   PredictPayload,
 } from '@ceniza/shared';
+import { entradaValida } from '@ceniza/accion';
 import type { AppContext } from '../context';
 import { AppError, invalidState, notFound, toApiError, zodMessage } from '../lib/errors';
 import { TokenBucket, isAllowedOrigin } from '../lib/util';
@@ -163,6 +164,15 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     // Fase 8: buscar, beber, usar, equipar, fabricar, atacar, combatir, aliarse… (una sola carga con `type`).
     on('match:act', ActPayload, async (act) => room().requireMatch().act(socket.data.user.id, act));
     on('match:sync', z.object({}), async () => room().requireMatch().snapshot(socket.data.user.id));
+    // 0.10: prueba de acción. Las entradas llegan 30 veces por segundo, sin confirmación y con su propio límite.
+    const inputBucket = new TokenBucket(90, 45);
+    socket.on('accion:input', (raw: unknown) => {
+      if (!inputBucket.take()) return;
+      const e = entradaValida(raw);
+      if (e) ctx.roomManager.get(socket.data.roomId)?.accion?.input(socket.data.user.id, e);
+    });
+    on('accion:sync', z.object({}), async () => room().requireAccion().inicioPara(socket.data.user.id));
+    on('accion:control', z.object({ cmd: z.enum(['revancha', 'sala']) }), async ({ cmd }) => room().accionControl(socket.data.user, cmd));
     // 0.9.1: la GPU del anfitrión (o de quien la preste) escribe frases para los bots; el servidor las comprueba.
     on('compute:caps', ComputeCapsPayload, async (caps) => room().offerCompute(socket.data.user, socket.id, caps));
     on('compute:result', ComputeResultPayload, async (r) => room().computeResult(socket.id, r));

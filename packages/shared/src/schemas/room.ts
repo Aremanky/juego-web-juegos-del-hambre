@@ -26,6 +26,8 @@ export const RoomConfigBaseSchema = z.object({
   pauseVote: z.enum(['mayoria', 'unanimidad']),
   districtVictory: z.boolean(),
   seed: z.string().transform(cleanText).pipe(z.string().max(32)),
+  // 0.10: qué juego se juega en la sala (el de ahora o la prueba de acción del rediseño).
+  gameEngine: z.enum(['actual', 'accion']).default('actual'),
 });
 export type RoomConfig = z.infer<typeof RoomConfigBaseSchema>;
 
@@ -52,9 +54,11 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   pauseVote: 'mayoria',
   districtVictory: false,
   seed: '',
+  gameEngine: 'actual',
 };
 
-export const RoomConfigPatchSchema = RoomConfigBaseSchema.partial();
+// En un cambio parcial no se rellena el valor por defecto: si no viene, se queda el que había.
+export const RoomConfigPatchSchema = RoomConfigBaseSchema.extend({ gameEngine: z.enum(['actual', 'accion']).optional() }).partial();
 export type RoomConfigPatch = z.infer<typeof RoomConfigPatchSchema>;
 
 /** Aplica un parche sobre una configuración y valida el resultado completo. */
@@ -94,4 +98,5 @@ export interface RoomPreviewDTO {
 export const PACE_LABEL: Record<RoomConfig['pace'], string> = { rapida: 'Rápida', estandar: 'Estándar', larga: 'Larga', ilimitada: 'Ilimitada' };
 export const ZONE_LABEL: Record<RoomConfig['zone'], string> = { desactivada: 'Desactivada', lenta: 'Lenta', normal: 'Normal', rapida: 'Rápida' };
 export const EVENTS_LABEL: Record<RoomConfig['eventIntensity'], string> = { baja: 'Baja', media: 'Media', alta: 'Alta', caos: 'Caos' };
+export const GAME_ENGINE_LABEL: Record<RoomConfig['gameEngine'], string> = { actual: 'El de ahora', accion: 'Prueba de acción (nuevo)' };
 export const MAPSIZE_LABEL: Record<RoomConfig['mapSize'], string> = { pequeno: 'Pequeño (64²)', mediano: 'Mediano (96²)', grande: 'Grande (128²)' };

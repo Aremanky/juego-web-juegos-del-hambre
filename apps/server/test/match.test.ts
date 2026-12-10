@@ -244,16 +244,10 @@ describe('partida en tiempo real', () => {
     await MH.wait((m) => m.events.some((e) => e.kind === 'fincombate' && /tregua/.test(e.text)), 8000);
     await MG.wait((m) => m.events.some((e) => e.kind === 'fincombate'));
     expect(actorOf(host.id).enc).toBeNull();
-    // Alianza: la propuesta llega a quien la recibe, se acepta y abre el chat privado de la alianza.
-    expect((await H.emit('match:act', { type: 'aliarse', target: rival.id })).ok).toBe(true);
-    const offer = (await MG.wait((m) => m.events.some((e) => e.kind === 'oferta'))).events.find((e) => e.kind === 'oferta')!.offer!;
-    expect((await G.emit('match:act', { type: 'responder', offer: offer.id, yes: true })).ok).toBe(true);
-    await MH.wait((m) => m.events.some((e) => e.kind === 'alianza'));
-    await MH.wait((m) => m.actors.get(rival.id)?.ally === true);
-    const got: { body: string; alliance?: boolean }[] = [];
-    G.socket.on('chat:message', (msg: { body: string; alliance?: boolean }) => got.push(msg));
-    expect((await H.emit('chat:send', { channel: 'room', body: 'Vamos al río' })).ok).toBe(true);
-    await MG.wait(() => got.some((x) => x.body === 'Vamos al río' && x.alliance === true));
+    // Alianza: con solo dos en pie no se pueden aliar (solo puede quedar uno; regla de la 0.9.3).
+    const alianza = await H.emit('match:act', { type: 'aliarse', target: rival.id });
+    expect(alianza.ok).toBe(false);
+    expect(!alianza.ok && alianza.error.message).toMatch(/Solo puede quedar uno/);
   });
 
   it('gesto de burla: el rival lo ve en la figura y en el registro, dirigido a él; luego hay que esperar', async () => {

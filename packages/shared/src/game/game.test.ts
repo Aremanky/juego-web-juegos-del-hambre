@@ -19,6 +19,7 @@ import {
   createBot,
   defaultCharacter,
   mergeRoomConfig,
+  RoomConfigPatchSchema,
   summarizeBuild,
   RoomCodeSchema,
 } from '../index.js';
@@ -177,6 +178,15 @@ describe('utilidades', () => {
     expect(c.pace).toBe('ilimitada');
     expect(c.maxParticipants).toBe(DEFAULT_ROOM_CONFIG.maxParticipants);
     expect(() => mergeRoomConfig(DEFAULT_ROOM_CONFIG, { maxParticipants: 99 })).toThrow();
+  });
+
+  it('0.10: el juego elegido no se pierde al cambiar otra opción, y las salas antiguas juegan al de siempre', () => {
+    const accion = mergeRoomConfig(DEFAULT_ROOM_CONFIG, { gameEngine: 'accion' });
+    const patch = RoomConfigPatchSchema.parse({ maxParticipants: 10 });
+    expect('gameEngine' in patch).toBe(false);
+    expect(mergeRoomConfig(accion, patch).gameEngine).toBe('accion');
+    const { gameEngine: _, ...antigua } = DEFAULT_ROOM_CONFIG;
+    expect(mergeRoomConfig(antigua as typeof DEFAULT_ROOM_CONFIG, undefined).gameEngine).toBe('actual');
   });
 
   it('códigos de sala normalizados', () => {

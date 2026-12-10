@@ -2,6 +2,7 @@ import {
   DAY_NIGHT_BY_PACE,
   CharacterSchema,
   DISTRICT_COUNT,
+  DIFFICULTY_KEYS,
   GENDER_LABEL,
   MAX_PER_GENDER,
   Rng,
@@ -27,6 +28,7 @@ import {
 } from '@ceniza/shared';
 import type { ComputeCaps, ComputeResult, PieceOrder } from '@ceniza/shared';
 import { readFile } from 'node:fs/promises';
+import { AccionRuntime } from '../accion/runtime';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 import { SerialQueue } from '../../lib/util';
 import type { SessionUser } from '../auth/service';
@@ -102,6 +104,8 @@ export class RoomRuntime {
   private broadcastPending = false;
   /** Partida en curso o terminada (para enseñar el resultado). */
   match: MatchRuntime | null = null;
+  /** 0.10: prueba de acción del rediseño (en memoria, sin fila de partida). */
+  accion: AccionRuntime | null = null;
   /** 0.9.1: trabajos para la GPU del anfitrión (frases de los bots con un modelo de lenguaje). */
   readonly compute: ComputeBroker;
   private countdownTimer: NodeJS.Timeout | null = null;
@@ -478,6 +482,7 @@ export class RoomRuntime {
         p.displayName = user.displayName;
       }
       this.attach(user.id, socketId);
+      this.accion?.attach(socketId, user.id);
       if (this.match) {
         this.match.attach(socketId, user.id);
         this.match.userPresence(user.id, true);
@@ -529,6 +534,7 @@ export class RoomRuntime {
       const p = this.requireHuman(user.id);
       if (this.status === 'in_game' || this.status === 'finished') {
         if (this.match && !this.match.finished && this.match.world.actors.some((a) => a.id === p.id && a.alive)) this.match.forfeit(user.id);
+        this.accion?.abandonar(user.id);
         this.detachUser(user.id);
         this.match?.userPresence(user.id, false);
         this.scheduleBroadcast();
@@ -824,6 +830,8 @@ export class RoomRuntime {
     return this.queue.run(async () => {
       this.cancelCountdown();
       if (this.match && !this.match.finished) await this.match.abort();
+      this.accion?.dispose();
+      this.accion = null;
       this.status = 'closed';
       await this.deps.repo.updateRoom(this.id, { status: 'closed' });
       void this.system('La administración ha cerrado la sala.');
@@ -910,6 +918,7 @@ export class RoomRuntime {
       await this.deps.repo.updateParticipant(p.id, { slotDistrict: d, character: p.character });
     }
     const players = list.filter((p) => p.character && p.slotGender && p.slotDistrict != null);
+    if (this.config.gameEngine === 'accion') return this.createAccion(players);
     const seed = this.config.seed || randomSeed();
     const t = this.deps.timings;
     const world = createWorld({
@@ -952,6 +961,57 @@ export class RoomRuntime {
     this.scheduleBroadcast();
   }
 
+  /** Prueba de acción: partida en memoria; si el servidor se reinicia, la sala vuelve a la preparación. */
+  private async createAccion(players: PState[]): Promise<void> {
+    this.accion?.dispose();
+    this.accion = new AccionRuntime(
+      players.map((p) => ({
+        id: p.id,
+        userId: p.kind === 'human' ? p.userId : null,
+        nombre: p.character!.name,
+        distrito: p.slotDistrict!,
+        color: p.character!.color,
+        dificultad: p.bot ? Math.max(0, DIFFICULTY_KEYS.indexOf(p.bot.difficulty)) : 1,
+      })),
+      {
+        sockets: () => this.socketUsers.entries(),
+        isOnline: (userId) => this.isOnline(userId),
+        emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
+        onFin: (ganador, episodio) => void this.system(ganador ? `${ganador} gana el episodio ${episodio}.` : `Episodio ${episodio}: no queda nadie en pie.`),
+      },
+      this.deps.timings.revanchaMs ?? 15_000,
+      this.deps.timings.plataformasMs,
+    );
+    this.status = 'in_game';
+    await this.deps.repo.updateRoom(this.id, { status: 'in_game', startedAt: new Date() });
+    this.accion.empezar(this.config.seed ? semillaTexto(this.config.seed) : undefined);
+    void this.system('¡Empieza la prueba de acción! Todos a sus plataformas.');
+    this.scheduleBroadcast();
+  }
+
+  requireAccion(): AccionRuntime {
+    if (!this.accion) throw invalidState('Esta sala no tiene ninguna prueba de acción en marcha');
+    this.lastActivity = Date.now();
+    return this.accion;
+  }
+
+  /** El anfitrión fuerza la revancha o devuelve a todos a la sala (hay que volver a prepararse). */
+  accionControl(user: SessionUser, cmd: 'revancha' | 'sala'): Promise<void> {
+    return this.queue.run(async () => {
+      this.assertHost(user.id);
+      const ac = this.requireAccion();
+      if (cmd === 'revancha') return ac.revancha();
+      ac.dispose();
+      this.accion = null;
+      this.status = 'lobby';
+      await this.deps.repo.updateRoom(this.id, { status: 'lobby' });
+      await this.deps.repo.unreadyAll(this.id);
+      for (const h of this.humans()) h.ready = false;
+      void this.system(`${user.displayName} ha devuelto a todos a la sala.`);
+      this.scheduleBroadcast();
+    });
+  }
+
   // ------------------------------------------------------------------ intenciones de partida
   requireMatch(): MatchRuntime {
     if (!this.match) throw invalidState('Esta sala no tiene ninguna partida en marcha');
@@ -964,5 +1024,13 @@ export class RoomRuntime {
     if (this.countdownTimer) clearTimeout(this.countdownTimer);
     this.countdownTimer = null;
     await this.match?.dispose();
+    this.accion?.dispose();
   }
+}
+
+/** Semilla fija de la sala (texto) a número para la prueba de acción. */
+function semillaTexto(t: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+  return h >>> 0;
 }

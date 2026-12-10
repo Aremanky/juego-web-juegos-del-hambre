@@ -1,6 +1,6 @@
 {
   "name": "@ceniza/web",
-  "version": "0.9.3",
+  "version": "0.10.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -12,6 +12,7 @@
     "bench:build": "vite build --config vite.bench.config.ts"
   },
   "dependencies": {
+    "@ceniza/accion": "*",
     "@ceniza/engine": "*",
     "@ceniza/shared": "*",
     "@fontsource-variable/archivo": "^5.3.0",
@@ -23,7 +24,8 @@
     "react-easy-crop": "^6.2.5",
     "react-router": "^8.5.2",
     "socket.io-client": "^4.8.4",
-    "zustand": "^5.1.0"
+    "zustand": "^5.1.0",
+    "zzfx": "^1.4.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

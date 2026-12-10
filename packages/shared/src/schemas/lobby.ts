@@ -6,6 +6,7 @@ import { DISTRICT_COUNT } from '../game/districts.js';
 import type { Ack, ChatMessageDTO } from './api.js';
 import type { Gender } from '../game/districts.js';
 import type { PredictionStateDTO, Act, MatchEventDTO, MatchFrame, MatchSnapshot, MovePayload, ResumePayload, VotePayload } from './match.js';
+import type { EntradaRed, EstadoRed, FinRed, InicioRed } from '@ceniza/accion';
 import type { ComputeCaps, ComputeJobDTO, ComputeResult, ComputeStatusDTO, PieceDoneDTO, PieceOrder } from '../game/botLines.js';
 
 export const BotSettingsSchema = z.object({
@@ -117,6 +118,10 @@ export interface ClientToServerEvents {
   'compute:caps': (p: ComputeCaps, cb: Cb) => void;
   'compute:result': (p: ComputeResult, cb: Cb) => void;
   'compute:piece': (p: PieceOrder, cb: Cb<{ ahead: number }>) => void;
+  // 0.10: prueba de acción (rediseño). Las entradas van sin confirmación, 30 por segundo.
+  'accion:input': (p: EntradaRed) => void;
+  'accion:sync': (p: Record<string, never>, cb: Cb<InicioRed | null>) => void;
+  'accion:control': (p: { cmd: 'revancha' | 'sala' }, cb: Cb) => void;
 }
 
 export interface ServerToClientEvents {
@@ -131,4 +136,7 @@ export interface ServerToClientEvents {
   'compute:job': (j: ComputeJobDTO) => void;
   'compute:status': (s: ComputeStatusDTO) => void;
   'compute:pieceDone': (d: PieceDoneDTO) => void;
+  'accion:inicio': (i: InicioRed) => void;
+  'accion:estado': (e: EstadoRed) => void;
+  'accion:fin': (f: FinRed) => void;
 }

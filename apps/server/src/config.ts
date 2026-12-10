@@ -42,6 +42,9 @@ const EnvSchema = z.object({
   // Solo para pruebas: acorta el día y la noche (si no, van por el ritmo de la sala).
   MATCH_DAY_MS: z.coerce.number().int().min(1000).optional(),
   MATCH_NIGHT_MS: z.coerce.number().int().min(1000).optional(),
+  // Prueba de acción (0.10): cuenta atrás en las plataformas y espera hasta la revancha (solo para pruebas).
+  ACCION_PLATAFORMAS_MS: z.coerce.number().int().min(200).optional(),
+  ACCION_REVANCHA_MS: z.coerce.number().int().min(500).optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -71,13 +74,15 @@ export const config = {
   adminUsernames: new Set(env.ADMIN_USERNAMES.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)),
   extraOrigins: new Set(env.EXTRA_ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)),
   sessionTtlMs: env.SESSION_TTL_DAYS * 24 * 3600 * 1000,
-  matchTimings: <{ lobbyCountdownMs: number; presentationMs: number; countdownMs: number; snapshotMs: number; dayMs?: number; nightMs?: number }>{
+  matchTimings: <{ lobbyCountdownMs: number; presentationMs: number; countdownMs: number; snapshotMs: number; dayMs?: number; nightMs?: number; plataformasMs?: number; revanchaMs?: number }>{
     lobbyCountdownMs: env.MATCH_LOBBY_COUNTDOWN_MS,
     presentationMs: env.MATCH_PRESENTATION_MS,
     countdownMs: env.MATCH_COUNTDOWN_MS,
     snapshotMs: env.MATCH_SNAPSHOT_MS,
     dayMs: env.MATCH_DAY_MS,
     nightMs: env.MATCH_NIGHT_MS,
+    plataformasMs: env.ACCION_PLATAFORMAS_MS,
+    revanchaMs: env.ACCION_REVANCHA_MS,
   },
 };
 export type AppConfig = typeof config;

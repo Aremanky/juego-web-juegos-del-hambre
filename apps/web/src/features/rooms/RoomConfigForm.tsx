@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import { DIFFICULTIES, DIFFICULTY_KEYS, EVENTS_LABEL, MAPSIZE_LABEL, PACE_LABEL, VISIBILITY_HINT, VISIBILITY_LABEL, ZONE_LABEL, type RoomConfig, type RoomConfigPatch } from '@ceniza/shared';
+import { DIFFICULTIES, DIFFICULTY_KEYS, EVENTS_LABEL, GAME_ENGINE_LABEL, MAPSIZE_LABEL, PACE_LABEL, VISIBILITY_HINT, VISIBILITY_LABEL, ZONE_LABEL, type RoomConfig, type RoomConfigPatch } from '@ceniza/shared';
 import { Segmented, Switch } from '../../components/ui';
 
 function Stepper({ value, min, max, onChange, disabled, label }: { value: number; min: number; max: number; onChange: (v: number) => void; disabled?: boolean; label: string }) {
@@ -36,6 +36,12 @@ export function RoomConfigForm({ value: c, onChange, readOnly, minParticipants =
     <div className="cfg">
       <section>
         <h3>Partida</h3>
+        <Row
+          label="Juego"
+          hint={c.gameEngine === 'accion' ? 'Prueba del rediseño: arena de acción en tiempo real con puños, sartén, arco, lanza y bombas. Episodios de 2 a 5 minutos con revancha automática. Del resto de opciones solo cuenta el número de participantes.' : 'El juego de supervivencia de siempre.'}
+        >
+          <Segmented label="Juego" value={c.gameEngine} options={opts(GAME_ENGINE_LABEL)} onChange={(v) => onChange({ gameEngine: v })} disabled={d} />
+        </Row>
         <Row label="Participantes máximos" hint="Humanos y bots, hasta 24 (12 distritos × 2 plazas).">
           <Stepper label="participantes" value={c.maxParticipants} min={Math.max(2, minParticipants)} max={24} onChange={(v) => onChange({ maxParticipants: v })} disabled={d} />
         </Row>

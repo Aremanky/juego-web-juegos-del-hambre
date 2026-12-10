@@ -61,9 +61,11 @@ test('dos amigos preparan una partida juntos en tiempo real', async ({ browser }
   await shot(a, '06-editor-identidad');
   // Apariencia en el mapa: peinado, ropa y complemento elegidos a mano.
   await a.getByRole('tab', { name: 'Apariencia' }).click();
-  await a.getByRole('group', { name: 'Peinado' }).getByRole('button', { name: 'Trenza' }).click();
+  // Desde la 0.9 la apariencia va por pestañas: «Cuerpo y ropa» (ropa y complemento) y «Pelo».
   await a.getByRole('group', { name: 'Ropa' }).getByRole('button', { name: 'Capa' }).click();
   await a.getByRole('group', { name: 'Complemento' }).getByRole('button', { name: 'Carcaj' }).click();
+  await a.getByRole('tab', { name: 'Pelo', exact: true }).click();
+  await a.getByRole('group', { name: 'Peinado' }).getByRole('button', { name: 'Trenza' }).click();
   await a.getByRole('radio', { name: 'Pelo 9' }).click();
   await shot(a, '06b-editor-apariencia');
   await a.locator('.appearance-head').screenshot({ path: `${SHOTS}/06c-figura.png` });
