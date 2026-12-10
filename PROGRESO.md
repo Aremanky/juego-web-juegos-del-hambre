@@ -2,7 +2,7 @@
 
 **Petición original (Original prompt):** «Adelante haz la fase 1, para los assets te daré acceso a mi ordenador para que descargues o crees. Haz tambien un .md donde se esté viendo el progreso de lo que nos queda y lo que llevamos»
 
-**Última actualización:** 10/12/2026 · versión **0.10.0** · rama `rediseno-fase-1`
+**Última actualización:** 10/12/2026 · versión **0.10.0** · rama `assets-3d-base`
 
 El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseño para que sea divertido» (proyecto de Claude, `claude/REDISENO.md`). Este archivo solo sigue lo hecho y lo que falta. El estado del juego de siempre sigue en [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -15,6 +15,18 @@ El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseñ
 | 3. La Arena Reloj y lo social | Seis sectores con química, alianzas, traición, deuda de vida, bayas y seis distritos | Sin empezar | 0 % |
 | 4. El modo Fiesta y las arenas | Repesca, comodín, mutos, contratos y Vasallajes; las otras cuatro arenas y el generador | Sin empezar | 0 % |
 | 5. A la larga | Bots que escuchan y contestan por voz, mando, más armas, distritos y sectores, cosmética y modos | Sin empezar | 0 % |
+
+## Assets 3D (en curso)
+
+Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombreado de dibujos con contorno, cámara diagonal. Base CC0 (KayKit Adventurers) retocada en Blender. Todo está en [`assets3d/`](assets3d/README.md) y los modelos del juego en `apps/web/public/modelos/`.
+
+- [x] Muestra de estilo: cabeza propia cerrada con rasgos que se mueven y escalan, paleta por personaje, contorno, 76 animaciones
+- [x] Peinados melena, corto, moño y capucha; barba larga, cejas pobladas, nariz ancha; cuatro trajes; yelmo
+- [ ] Resto de piezas de personalización (peinados, trajes, gorros, gafas, joyas, guantes, barbas, bigotes, bocas, marcas, formas de cara, complexión)
+- [ ] Animaciones propias (rodar, llevar y ser llevado, aturdido, nadar, aspavientos, burlas, poses, victoria)
+- [ ] Armas, objetos y escenario
+- [ ] Personaje desde una foto
+- [ ] Integración en el juego y el editor; rendimiento en móvil
 
 **Global:** fase 1 de 5. La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
 
@@ -127,3 +139,4 @@ Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100�
 ## Registro
 
 - **10/12/2026 — 0.10.0:** fase 1 implementada en la rama `rediseno-fase-1`. Además se arreglan cuatro fallos que ya estaban en `main` y tenían la integración continua en rojo: la cabecera de los modelos (`setHeader` → `header`), un nombre de usuario no válido en la prueba de la GPU, la prueba de alianza con dos en pie (desde la 0.9.3 no se puede: «Solo puede quedar uno») y la prueba de punta a punta de la sala con el editor de apariencia por pestañas.
+- **10/12/2026 — assets 3D:** estilo aprobado. Se sube la base del kit 3D (script de Blender, .blend, modelos y visor) en la rama `assets-3d-base`.
