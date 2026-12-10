@@ -120,7 +120,7 @@ El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseñ
 | Compartido y motor de siempre | **67/67 ✔** (1 nueva) y **144/144 ✔** | El juego elegido no se pierde al cambiar otra opción y las salas antiguas juegan al de siempre; el resto, sin cambios |
 | De punta a punta (Chrome) | **2/2 ✔** | La sala elige la prueba desde Configurar; PC con teclado y móvil con joystick y botones táctiles; vuelta a la sala |
 | Partida completa con capturas | ✔ | 2 humanos y 5 bots: plataformas, gong, cofre, coger, golpe, rodar, joystick, espectador, resultados y revancha; primera baja a los 34 s y episodio de 3:21 |
-| Controles uno a uno | ✔ | 1/2 y rueda, arco (carga y flecha), lanza (estocada y lanzamiento), bomba, tapar, rodar y comida con la vida llena |
+| Controles uno a uno | ✔ | 1/2 y rueda, arco (carga y flecha), lanza (estocada y lanzamiento), bomba, tapar con la sartén y rodar. Q con la vida llena no gasta la comida (así está diseñado); el aviso «Vida llena» se añadió después y aún no se ha comprobado en pantalla |
 
 Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100–240 s; con 16, de 239–305 s. La primera baja llega entre 2 y 46 s después del gong.
 
