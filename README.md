@@ -22,6 +22,8 @@ npm install
 cp .env.example .env     # ajusta: NODE_ENV=development, DATABASE_URL, UPLOAD_DIR=./var/uploads, MODELS_DIR=./var/models, SERVE_STATIC=false
 npm run dev              # servidor en :3000 y web en http://localhost:5173
 ```
+
+Cada vez que bajes cambios (`git pull` o otra rama), vuelve a ejecutar `npm install`: si una versión trae dependencias nuevas (la 0.11.0 añade `three` y `polygon-clipping` para el 3D) y no se instalan, Vite falla con «Failed to resolve import».
  
 ## Comandos
 
