@@ -47,7 +47,8 @@ export function coloresDe(a: Appearance): Record<string, string> {
     ...SOLIDOS,
     piel,
     pelo,
-    barba: pelo,
+    // La barba de tres días es una sombra: piel con un toque del pelo.
+    barba: a.beard === 'sombra' ? mezclar(piel, pelo, 0.45) : pelo,
     mechas: a.streaks !== 'ninguna' ? a.streakColor : aclarar(pelo, 0.3),
     ojos: mezclar(a.eyeColor, '#0b0908', 0.72),
     boca: oscurecer(piel, 0.55),
@@ -100,10 +101,10 @@ export function crearPaleta(roles: Record<string, [number, number]>, cols: Recor
 
 // ------------------------------------------------------------------ piezas
 
-const PELO: Record<string, string> = { corto: 'corto', melena: 'melena', mono: 'mono', capucha: 'capucha', trenza: 'melena', rizos: 'corto', cresta: 'corto', rapado: '', coleta: 'mono' };
+const PELO: Record<string, string> = { corto: 'corto', melena: 'melena', mono: 'mono', capucha: 'capucha', trenza: 'trenza', rizos: 'rizos', cresta: 'cresta', rapado: '', coleta: 'coleta' };
 const TRAJE: Record<string, string> = { tunica: 'tunica', chaqueta: 'tunica', capa: 'tunica', peto: 'peto', vestido: 'vestido', mono: 'tunica', abrigo: 'vestido', chaleco: 'tunica', poncho: 'cruzada', cruzada: 'cruzada', harapos: 'cruzada' };
-const SOMBRERO: Record<string, string> = { yelmo: 'yelmo', gorro: 'oso' };
-const CON_CONTORNO = new Set(['cabeza', 'orejas', 'pelo', 'barba', 'cuerpo', 'brazo_i', 'brazo_d', 'pierna_i', 'pierna_d', 'capa', 'sombrero']);
+const SOMBRERO: Record<string, string> = { yelmo: 'yelmo', gorro: 'gorro', sombrero: 'sombrero', panuelo: 'panuelo', corona: 'corona', velo: 'velo', laurel: 'laurel' };
+const CON_CONTORNO = new Set(['cabeza', 'orejas', 'pelo', 'barba', 'cuerpo', 'brazo_i', 'brazo_d', 'pierna_i', 'pierna_d', 'capa', 'sombrero', 'accesorio']);
 
 /** ¿Se ve esta pieza (hueco y variante del kit) con esta apariencia? Exportada para las pruebas. */
 export function piezaVisible(a: Appearance, hueco: string, variante: string): boolean {
@@ -122,7 +123,15 @@ export function piezaVisible(a: Appearance, hueco: string, variante: string): bo
     case 'nariz':
       return variante === (a.nose === 'ancha' ? 'ancha' : 'recta');
     case 'barba':
-      return variante === 'larga' && (a.beard === 'larga' || a.beard === 'corta');
+      return variante === a.beard;
+    case 'bigote':
+      return variante === a.moustache;
+    case 'gafas':
+      return variante === a.glasses;
+    case 'joya':
+      return variante === a.jewel;
+    case 'accesorio':
+      return variante === a.accessory;
     case 'pelo':
       return variante === PELO[a.hairStyle] && sombrero !== 'yelmo';
     case 'cuerpo':
@@ -171,6 +180,113 @@ function aplicarCara(piezas: Map<string, THREE.Object3D>, a: Appearance): void {
     if (a.mouth === 'seria') labio.scale.multiply(new THREE.Vector3(1.05, 0.75, 1));
     if (a.mouth === 'sonrisa') labio.scale.multiply(new THREE.Vector3(1.18, 0.9, 1));
   }
+}
+
+// ------------------------------------------------------------------ rasgos continuos
+
+interface Horneada {
+  hueco: string;
+  cabeza: boolean;
+  g: THREE.BufferGeometry | null;
+  gc: THREE.BufferGeometry | null;
+}
+
+const _caja = new THREE.Box3();
+
+/** Mueve y escala (en el espacio del modelo, ya en reposo) una pieza: p' = pivote + (p − pivote)·esc + mover. */
+function moverPieza(h: Horneada, pivote: THREE.Vector3, esc: THREE.Vector3, mover: THREE.Vector3): void {
+  for (const g of [h.g, h.gc]) {
+    if (!g) continue;
+    const p = g.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++)
+      p.setXYZ(i, pivote.x + (p.getX(i) - pivote.x) * esc.x + mover.x, pivote.y + (p.getY(i) - pivote.y) * esc.y + mover.y, pivote.z + (p.getZ(i) - pivote.z) * esc.z + mover.z);
+    p.needsUpdate = true;
+  }
+}
+
+function centro(h: Horneada): THREE.Vector3 {
+  return _caja.setFromBufferAttribute(h.g!.attributes.position as THREE.BufferAttribute).getCenter(new THREE.Vector3());
+}
+
+/**
+ * Rasgos de −1 a 1 (0 = como el kit). Unidades del modelo de KayKit: la cabeza mide unos 0,9 de ancho.
+ * - Ojos (y su brillo): separación, altura y tamaño. Cejas: altura (siguen a los ojos). Nariz: ancho y largo.
+ *   Boca (y bigote): ancho y altura.
+ * - Toda la cabeza (pelo y tocados incluidos, para que sigan encajando): ancho, largo y mentón (estrecho o ancho).
+ */
+export function retocarCara(piezas: Horneada[], r: Appearance['rasgos'] | undefined): void {
+  if (!r || Object.values(r).every((v) => !v)) return;
+  const cab = piezas.find((h) => h.hueco === 'cabeza' && h.g);
+  if (!cab) return;
+  const cc = centro(cab);
+  const uno = new THREE.Vector3(1, 1, 1);
+  // Centro de cada ojo, para que el brillo escale con su ojo.
+  const ojos = new Map<number, THREE.Vector3>();
+  for (const h of piezas) if (h.hueco === 'ojo' && h.g) ojos.set(Math.sign(centro(h).x - cc.x), centro(h));
+  const sOjo = 1 + 0.2 * r.ojosTam;
+  for (const h of piezas) {
+    if (!h.g) continue;
+    const c = centro(h);
+    const lado = Math.sign(c.x - cc.x);
+    switch (h.hueco) {
+      case 'ojo':
+      case 'brillo': {
+        const pivote = ojos.get(lado) ?? c;
+        moverPieza(h, pivote, new THREE.Vector3(sOjo, sOjo, sOjo), new THREE.Vector3(lado * 0.035 * r.ojosSep, 0.03 * r.ojosAlto, 0));
+        break;
+      }
+      case 'ceja':
+        moverPieza(h, c, uno, new THREE.Vector3(lado * 0.035 * r.ojosSep, 0.03 * r.ojosAlto + 0.035 * r.cejasAlto + 0.012 * r.ojosTam, 0));
+        break;
+      case 'cejas':
+        moverPieza(h, c, new THREE.Vector3(1 + 0.15 * r.ojosSep, 1, 1), new THREE.Vector3(0, 0.03 * r.ojosAlto + 0.035 * r.cejasAlto + 0.012 * r.ojosTam, 0));
+        break;
+      case 'nariz': {
+        // Crece hacia abajo desde el puente.
+        _caja.setFromBufferAttribute(h.g.attributes.position as THREE.BufferAttribute);
+        moverPieza(h, new THREE.Vector3(c.x, _caja.max.y, c.z), new THREE.Vector3(1 + 0.3 * r.narizAncho, 1 + 0.25 * r.narizLargo, 1 + 0.1 * r.narizLargo), new THREE.Vector3());
+        break;
+      }
+      case 'labio':
+        moverPieza(h, c, new THREE.Vector3(1 + 0.3 * r.bocaAncho, 1, 1), new THREE.Vector3(0, 0.03 * r.bocaAlto, 0));
+        break;
+      case 'bigote':
+        moverPieza(h, c, new THREE.Vector3(1 + 0.2 * r.bocaAncho, 1, 1), new THREE.Vector3(0, 0.025 * r.bocaAlto, 0));
+        break;
+    }
+  }
+  // Forma de la cabeza: ancho y largo alrededor de su centro; el mentón ensancha o afina lo que queda bajo la boca.
+  const kx = 1 + 0.07 * r.caraAncho;
+  const ky = 1 + 0.05 * r.caraLargo;
+  for (const h of piezas) {
+    if (!h.cabeza) continue;
+    for (const g of [h.g, h.gc]) {
+      if (!g) continue;
+      const p = g.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i);
+        const bajo = THREE.MathUtils.smoothstep(cc.y - 0.05 - y, 0, 0.4);
+        const kMenton = 1 + 0.16 * r.menton * bajo;
+        p.setXYZ(i, cc.x + (p.getX(i) - cc.x) * kx * kMenton, cc.y + (y - cc.y) * ky, p.getZ(i));
+      }
+      p.needsUpdate = true;
+    }
+  }
+}
+
+/** La forma de cara del editor (ovalada, redonda…) como punto de partida de los rasgos; lo de la foto o los deslizadores se suma. */
+const FORMA: Record<string, Partial<Record<keyof Appearance['rasgos'], number>>> = {
+  redonda: { caraAncho: 0.6, caraLargo: -0.4, menton: 0.3 },
+  cuadrada: { caraAncho: 0.3, menton: 0.8 },
+  alargada: { caraAncho: -0.4, caraLargo: 0.8 },
+  corazon: { menton: -0.8, caraAncho: 0.2 },
+};
+export function conForma(r: Appearance['rasgos'] | undefined, forma: string): Appearance['rasgos'] | undefined {
+  const base = FORMA[forma];
+  if (!base) return r;
+  const out = { ...(r ?? {}) } as Appearance['rasgos'];
+  for (const [k, v] of Object.entries(base) as [keyof Appearance['rasgos'], number][]) out[k] = Math.max(-1, Math.min(1, (out[k] ?? 0) + v));
+  return out;
 }
 
 // ------------------------------------------------------------------ fusión
@@ -324,12 +440,14 @@ export class Tributo {
         elegidas.push(m);
         piezas.set(`${def.hueco}:${def.variante}`, m);
         m.userData.hueco = def.hueco;
+        m.userData.variante = def.variante;
       } else quitar.push(m);
     });
     // El cuero cabelludo se mete bajo el pelo, la capucha o el gorro para que no asome.
     const cab = piezas.get('cabeza:base') as THREE.Mesh | undefined;
     if (cab?.morphTargetDictionary && 'bajo_pelo' in cab.morphTargetDictionary && cab.morphTargetInfluences) {
-      const cubierta = a.hairStyle !== 'rapado' || a.hat !== 'ninguno';
+      // Con cresta se ve el cuero cabelludo (rapado a los lados); con cualquier otro pelo o tocado, se mete debajo.
+      const cubierta = (a.hairStyle !== 'rapado' && a.hairStyle !== 'cresta') || a.hat !== 'ninguno';
       cab.morphTargetInfluences[cab.morphTargetDictionary.bajo_pelo] = cubierta ? 1 : 0;
     }
     aplicarCara(piezas, a);
@@ -342,13 +460,17 @@ export class Tributo {
     const indice = new Map(huesos.map((b, i) => [b, i]));
     const geos: THREE.BufferGeometry[] = [];
     const geosContorno: THREE.BufferGeometry[] = [];
-    for (const m of elegidas) {
-      const g = aReposo(m, indice, true);
-      if (g) geos.push(g);
-      if (CON_CONTORNO.has(m.userData.hueco as string)) {
-        const gc = aReposo(m, indice, false);
-        if (gc) geosContorno.push(gc);
-      }
+    const horneadas = elegidas.map((m) => ({
+      hueco: m.userData.hueco as string,
+      cabeza: huesoDe(m)?.name === 'head',
+      g: aReposo(m, indice, true),
+      gc: CON_CONTORNO.has(m.userData.hueco as string) ? aReposo(m, indice, false) : null,
+    }));
+    // Rasgos continuos (de la foto o retocados): mueven y escalan los de la cara y dan forma a la cabeza.
+    retocarCara(horneadas, conForma(a.rasgos, a.face));
+    for (const h of horneadas) {
+      if (h.g) geos.push(h.g);
+      if (h.gc) geosContorno.push(h.gc);
     }
     for (const o of [...quitar, ...elegidas]) o.parent?.remove(o);
 

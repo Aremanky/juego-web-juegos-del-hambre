@@ -185,6 +185,8 @@ export interface Appearance {
   /** 0.9.1: proporciones. Anchura de hombros y largo de piernas (0,9–1,1; 1 es lo normal). */
   shoulders: number;
   legs: number;
+  /** 0.11: rasgos continuos de la cara (−1 a 1, 0 lo normal), de la foto o retocados; los usa el 3D. */
+  rasgos: Rasgos;
   /** 0.9.1: peinado paramétrico. Largo y volumen de 0 a 1 (0,5 es el del peinado tal cual). */
   hairLen: number;
   hairVol: number;
@@ -216,6 +218,21 @@ export interface Appearance {
 }
 
 /** Marca con su color ya resuelto (las de la piel toman un tono más oscuro de la piel). */
+/** Rasgos continuos de la cara: −1 a 1, 0 es lo normal. */
+export const RASGOS = ['ojosSep', 'ojosTam', 'ojosAlto', 'cejasAlto', 'narizAncho', 'narizLargo', 'bocaAncho', 'bocaAlto', 'caraAncho', 'caraLargo', 'menton'] as const;
+export type Rasgo = (typeof RASGOS)[number];
+export type Rasgos = Record<Rasgo, number>;
+
+/** Completa los rasgos que falten con 0 y recorta al margen −1..1. */
+export function rasgosDe(r: Partial<Record<Rasgo, number>> | undefined | null): Rasgos {
+  const out = {} as Rasgos;
+  for (const k of RASGOS) {
+    const v = r?.[k];
+    out[k] = typeof v === 'number' && Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0;
+  }
+  return out;
+}
+
 export interface AppearanceMark {
   k: MarkKind;
   x: number;
@@ -332,6 +349,7 @@ export function appearanceOf(a: AppearanceInput): Appearance {
     height: 1 + (L.height ?? 0) * 0.03,
     shoulders: 1 + (L.shoulders ?? 0) * 0.1,
     legs: 1 + (L.legs ?? 0) * 0.1,
+    rasgos: rasgosDe(L.rasgos),
     hairLen: L.hairLen ?? 0.5,
     hairVol: L.hairVol ?? 0.5,
     hairPart: L.hairPart ?? 'ninguna',

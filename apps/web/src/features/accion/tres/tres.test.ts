@@ -2,17 +2,23 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
+  ACCESSORIES,
   appearanceOf,
   BEARD_STYLES,
+  GLASSES_STYLES,
+  JEWEL_STYLES,
+  MOUSTACHE_STYLES,
   BROW_STYLES,
   CAMEO_HAIR_STYLES,
   HAT_STYLES,
   NOSE_STYLES,
   OUTFIT_STYLES,
+  rasgosDe,
   type Appearance,
 } from '@ceniza/shared';
 import type { TipoProyectil, TipoSuelo } from '@ceniza/accion';
-import { piezaVisible } from './tributo';
+import * as THREE from 'three';
+import { piezaVisible, retocarCara } from './tributo';
 
 /** El 3D falla en silencio si falta un clip, un modelo o una pieza: estas pruebas lo cazan antes de jugar. */
 const modelos = (f: string) => fileURLToPath(new URL(`../../../../public/modelos/${f}`, import.meta.url));
@@ -97,5 +103,61 @@ describe('piezas del tributo', () => {
           expect(vistas(a, 'ceja').length + vistas(a, 'cejas').length * 2, k).toBe(2);
           expect(vistas(a, 'barba').length, k).toBeLessThanOrEqual(1);
         }
+  });
+
+  it('cada tocado, gafas, barba, bigote, joya y complemento del editor tiene su pieza (y «ninguno» no pone nada)', () => {
+    const casos: [string, string, readonly string[]][] = [
+      ['hat', 'sombrero', HAT_STYLES],
+      ['glasses', 'gafas', GLASSES_STYLES],
+      ['beard', 'barba', BEARD_STYLES],
+      ['moustache', 'bigote', MOUSTACHE_STYLES],
+      ['jewel', 'joya', JEWEL_STYLES],
+      ['accessory', 'accesorio', ACCESSORIES],
+    ];
+    for (const [campo, hueco, opciones] of casos)
+      for (const opcion of opciones) {
+        const nada = opcion === 'ninguno' || opcion === 'ninguna';
+        expect(vistas(aspecto({ [campo]: opcion }), hueco), `${campo}=${opcion}`).toHaveLength(nada ? 0 : 1);
+      }
+  });
+
+  it('cada peinado tiene su propia pieza (ya no se reutiliza otro)', () => {
+    const vistos = new Set<string>();
+    for (const hairStyle of CAMEO_HAIR_STYLES) {
+      const pelo = vistas(aspecto({ hairStyle }), 'pelo');
+      if (hairStyle === 'rapado') expect(pelo).toHaveLength(0);
+      else {
+        expect(pelo.map((p) => p.variante), hairStyle).toEqual([hairStyle]);
+        vistos.add(pelo[0].variante);
+      }
+    }
+    expect(vistos.size).toBe(CAMEO_HAIR_STYLES.length - 1);
+  });
+});
+
+describe('rasgos continuos en el tributo', () => {
+  const caja = (x: number, y: number, z: number, t: number) => new THREE.BoxGeometry(t, t, t).translate(x, y, z);
+  const piezas = () => [
+    { hueco: 'cabeza', cabeza: true, g: caja(0, 1.68, 0, 0.9), gc: null },
+    { hueco: 'ojo', cabeza: true, g: caja(0.2, 1.61, 0.44, 0.1), gc: null },
+    { hueco: 'ojo', cabeza: true, g: caja(-0.2, 1.61, 0.44, 0.1), gc: null },
+    { hueco: 'cuerpo', cabeza: false, g: caja(0, 0.8, 0, 0.8), gc: null },
+  ];
+  const centroX = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute).getCenter(new THREE.Vector3()).x;
+  const ancho = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttribute(g.attributes.position as THREE.BufferAttribute).getSize(new THREE.Vector3()).x;
+
+  it('con todo a 0 no toca nada', () => {
+    const p = piezas();
+    retocarCara(p, rasgosDe(null));
+    expect(centroX(p[1].g)).toBeCloseTo(0.2);
+    expect(ancho(p[0].g)).toBeCloseTo(0.9);
+  });
+
+  it('separa los ojos, ensancha la cabeza y deja el cuerpo como estaba', () => {
+    const p = piezas();
+    retocarCara(p, rasgosDe({ ojosSep: 1, caraAncho: 1 }));
+    expect(centroX(p[1].g) - centroX(p[2].g)).toBeGreaterThan(0.4 + 0.06);
+    expect(ancho(p[0].g)).toBeGreaterThan(0.9 * 1.05);
+    expect(ancho(p[3].g)).toBeCloseTo(0.8);
   });
 });

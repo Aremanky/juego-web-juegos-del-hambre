@@ -399,6 +399,9 @@ for origen, traje in TRAJES.items():
             remapear(o, {**tabla, (3, 3): 'metal', (7, 3): 'metal'} if variante == 'yelmo' else {**tabla, (1, 2): 'sombrero', (0, 2): 'sombrero', (7, 3): 'sombrero'})
             registrar(o, 'sombrero', variante)
 
+# Piezas propias para el resto de opciones del editor (peinados, tocados, gafas, barbas, bigotes, joyas, complementos).
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'piezas_extra.py'), encoding='utf-8').read())
+
 # Fuera armas y restos de los personajes (las armas de la partida se hacen aparte).
 for o in list(bpy.data.objects):
     if o.type == 'MESH' and 'hueco' not in o:

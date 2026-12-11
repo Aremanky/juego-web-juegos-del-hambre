@@ -7,6 +7,7 @@ Estilo: tributos «cabezones», sombreado de dibujos (toon) con contorno, cámar
 | Ruta | Contenido |
 |---|---|
 | `blender/construir_base.py` | Construye el kit desde KayKit Adventurers (CC0): cabeza propia cerrada, rasgos sueltos (ojos, cejas, nariz, boca, orejas), peinados, trajes, sombreros y UV reasignadas a la paleta de roles 8×4. |
+| `blender/piezas_extra.py` | Piezas propias para el resto del editor (lo ejecuta `construir_base.py`): peinados, tocados, gafas, barbas, bigotes, joyas y complementos. |
 | `blender/personaje.blend` | Escena resultante, para retocar a mano. |
 | `blender/construir_objetos.py` | Construye `objetos.glb`: sartén, pan, cofres, flechas y carcaj de los packs CC0 de KayKit (cocina, mazmorra, aventureros) y, modelados en el script, arco, lanza, bomba, botiquín, plataforma, Obelisco, rocas, árboles (copa aparte para aclararla), arbusto, hierba, flor, puente, mina y lápida. |
 | `blender/objetos.blend` | Escena de los objetos, para retocar a mano. |
@@ -46,4 +47,4 @@ Parámetros de `index.html`: `vista=juego|retrato|cenital`, `anim`, `t`, `quien`
 
 ## Pendiente
 
-Resto de peinados, trajes, gorros, gafas, joyas, guantes, barbas y bigotes, bocas, marcas, formas de cara, complexión por huesos, animaciones propias (llevar, nadar, burlas, poses), la vista 3D en el editor y el personaje desde una foto. Detalle en `PROGRESO.md`.
+Marcas (cicatriz, pecas, tatuajes…) y pelo paramétrico en 3D, más trajes propios y animaciones propias (llevar, nadar, burlas, poses). Detalle en `PROGRESO.md`.

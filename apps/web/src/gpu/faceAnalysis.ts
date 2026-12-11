@@ -304,6 +304,30 @@ export function lookFromParsing(m: LabelMap, img: RGBAImage): GpuPhotoLook | nul
     look.ears = rel > 0.07 ? 'grandes' : rel < 0.02 ? 'pequenas' : 'normales';
   }
 
+  // Rasgos continuos (0.11): medidas de la foto frente a una cara media, de −1 a 1, para que el tributo 3D se le
+  // parezca sin quedarse en los prefabricados (separación y tamaño de los ojos, nariz, boca, ancho y mentón).
+  const rasgos: NonNullable<Look['rasgos']> = {};
+  const medir = (v: number | null, media: number, margen: number) => (v === null || !Number.isFinite(v) ? undefined : Math.round(Math.max(-1, Math.min(1, (v - media) / margen)) * 100) / 100);
+  const ojoW = eyes.length ? eyes.reduce((s, p) => s + (p.x1 - p.x0 + 1), 0) / eyes.length / m.width / Math.max(1e-6, faceW) : null;
+  const browC = pts.browL && pts.browR ? (pts.browL.y + pts.browR.y) / 2 : null;
+  const nose = P[LABEL.nose];
+  rasgos.ojosSep = medir(pts.eyeL && pts.eyeR ? Math.abs(pts.eyeR.x - pts.eyeL.x) / faceW : null, 0.44, 0.06);
+  rasgos.ojosTam = medir(ojoW, 0.19, 0.05);
+  rasgos.ojosAlto = medir(pts.eyeL && pts.eyeR ? -(eyeY - f.y0) / faceH : null, -0.43, 0.07);
+  rasgos.cejasAlto = medir(browC !== null && pts.eyeL && pts.eyeR ? (eyeY - browC) / faceH : null, 0.1, 0.04);
+  rasgos.narizAncho = medir(nose.n ? (nose.x1 - nose.x0) / m.width / faceW : null, 0.24, 0.07);
+  rasgos.narizLargo = medir(pts.noseTip && pts.eyeL && pts.eyeR ? (pts.noseTip.y - eyeY) / faceH : null, 0.22, 0.05);
+  rasgos.bocaAncho = medir(pts.mouthL && pts.mouthR ? (pts.mouthR.x - pts.mouthL.x) / faceW : null, 0.36, 0.07);
+  rasgos.bocaAlto = medir(pts.mouthL && pts.noseTip ? -(mouthY - pts.noseTip.y) / faceH : null, -0.1, 0.04);
+  rasgos.caraAncho = medir(-ratio, -1.3, 0.18);
+  rasgos.caraLargo = medir(ratio, 1.3, 0.3);
+  rasgos.menton = medir(cheek > 0 ? jaw / cheek : null, 0.85, 0.1);
+  for (const k of Object.keys(rasgos) as (keyof typeof rasgos)[]) if (rasgos[k] === undefined) delete rasgos[k];
+  if (Object.keys(rasgos).length) {
+    look.rasgos = rasgos;
+    notes.push('Rasgos finos de la cara (para el 3D)');
+  }
+
   // Pelo: color (sin brillos ni sombras), largo por lo que baja respecto a la barbilla, volumen por su anchura y
   // flequillo por lo que tapa de la frente.
   const hair = P[LABEL.hair];

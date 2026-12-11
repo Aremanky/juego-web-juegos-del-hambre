@@ -5,12 +5,13 @@ import {
   HAT_STYLES, JEWEL_LABEL, JEWEL_STYLES, MARK_COLORS, MARK_COLOR_LABEL, MARK_KINDS, MARK_LABEL, MAX_MARKS, MOUSTACHE_LABEL, MOUSTACHE_STYLES, MOUTH_LABEL, MOUTH_STYLES,
   NOSE_LABEL, NOSE_STYLES, OUTFIT_COLORS, OUTFIT_LABEL, OUTFIT_STYLES, PANTS_COLORS, POSES, POSE_LABEL, SKIN_TONES, TAUNTS, TAUNT_LABEL, TAUNT_MS, VICTORY_LABEL, VICTORY_POSES, appearanceOf, districtById,
   FRINGES, FRINGE_LABEL, HAIR_PARTS, HAIR_PART_LABEL, STREAKS, STREAKS_LABEL, STREAK_COLORS, STREAK_COLOR_LABEL,
-  pieceLock, type Character, type FrameKey, type Look, type Mark, type PieceSlot,
+  pieceLock, type Character, type FrameKey, type Look, type Mark, type PieceSlot, type Rasgo,
 } from '@ceniza/shared';
 import { Portrait, Segmented } from '../../components/ui';
 import { useAchievements } from '../../lib/queries';
 import { drawFigure, type Facing } from '../match/figure';
 import { FromPhoto, PiecesPanel } from './GpuParts';
+import { Preview3D } from './Preview3D';
 
 /**
  * Apariencia del personaje (GDD §5.9): cuerpo y ropa, cara, vello y marcas, complementos y poses. Lo que no
@@ -77,6 +78,21 @@ function Swatches<T>({ label, items, value, color, onPick, title }: { label: str
 }
 
 type Part = 'cuerpo' | 'pelo' | 'cara' | 'vello' | 'complementos' | 'poses';
+
+/** Deslizadores de los rasgos continuos de la cara (−1 a 1), con sus extremos. */
+const RASGOS_UI: [Rasgo, string, string, string][] = [
+  ['ojosSep', 'Separación de los ojos', 'Juntos', 'Separados'],
+  ['ojosTam', 'Tamaño de los ojos', 'Pequeños', 'Grandes'],
+  ['ojosAlto', 'Altura de los ojos', 'Bajos', 'Altos'],
+  ['cejasAlto', 'Altura de las cejas', 'Bajas', 'Altas'],
+  ['narizAncho', 'Ancho de la nariz', 'Fina', 'Ancha'],
+  ['narizLargo', 'Largo de la nariz', 'Corta', 'Larga'],
+  ['bocaAncho', 'Ancho de la boca', 'Pequeña', 'Ancha'],
+  ['bocaAlto', 'Altura de la boca', 'Baja', 'Alta'],
+  ['caraAncho', 'Ancho de la cara', 'Estrecha', 'Ancha'],
+  ['caraLargo', 'Largo de la cara', 'Corta', 'Larga'],
+  ['menton', 'Mentón', 'Afilado', 'Ancho'],
+];
 const PARTS: { value: Part; label: string }[] = [
   { value: 'cuerpo', label: 'Cuerpo y ropa' },
   { value: 'pelo', label: 'Pelo' },
@@ -186,11 +202,11 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
     <div className="stack appearance">
       <div className="appearance-head">
         <div className="appearance-previews">
-          <FigurePreview c={c} mode={preview} />
+          <Preview3D c={c} mode={preview} />
           {c.portrait.kind === 'generated' && <Portrait portrait={c.portrait} look={c.look} color={c.color} frame={c.frame as FrameKey} size={88} title="Tu camafeo" />}
         </div>
         <div className="stack-sm">
-          <p className="hint">Así te verán en el mapa. Lo que no cambies sale de tu retrato.</p>
+          <p className="hint">Así te verán en la partida. Lo que no cambies sale de tu retrato.</p>
           <Segmented label="Vista previa" value={preview} options={[{ value: 'andar', label: 'Andando' }, { value: 'presentar', label: 'Presentación' }, { value: 'celebrar', label: 'Victoria' }, { value: 'burla', label: 'Burla' }]} onChange={setPreview} />
           <div className="row-wrap">
             <button type="button" className="btn btn-sm" onClick={random}>
@@ -322,6 +338,18 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
         </>
       )}
 
+      {part === 'cara' && (
+        <Field label="Rasgos finos (se ven en 3D; la foto los rellena sola)">
+          <div className="grid-2">
+            {RASGOS_UI.map(([k, label, left, right]) => (
+              <Slider key={k} label={label} value={look.rasgos?.[k] ?? 0} min={-1} max={1} left={left} right={right} onChange={(v) => put({ rasgos: { ...look.rasgos, [k]: v || undefined } })} />
+            ))}
+          </div>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => put({ rasgos: undefined })} disabled={!look.rasgos}>
+            Rasgos como el modelo
+          </button>
+        </Field>
+      )}
       {part === 'vello' && (
         <>
           <Field label="Barba">

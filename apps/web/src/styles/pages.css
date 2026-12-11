@@ -350,6 +350,9 @@
 
 /* Apariencia del personaje en el mapa */
 .figure-preview { display: block; }
+/* Vista previa 3D del editor: la figura 2D queda debajo mientras carga. */
+.preview3d { position: relative; }
+.preview3d > * { position: absolute; inset: 0; }
 .appearance-head { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; padding: 0.75rem 1rem; border: 1px solid var(--line-soft); background: radial-gradient(ellipse at 30% 80%, rgba(92, 104, 58, 0.18), transparent 60%), rgba(0, 0, 0, 0.3); }
 .appearance-head .stack-sm { display: grid; gap: 0.6rem; max-width: 34ch; }
 .row-wrap { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }

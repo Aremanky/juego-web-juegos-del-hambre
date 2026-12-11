@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RADIO, type Evento, type InicioRed, type ProyectilVista, type SueloVista } from '@ceniza/accion';
-import type { Appearance } from '@ceniza/shared';
+import { rasgosDe, type Appearance } from '@ceniza/shared';
 import type { Efectos, Particula } from '../efectos';
 import type { Camara, Escena, JugadorDibujo } from '../dibujo';
 import { Escenario } from './escenario';
@@ -25,7 +25,7 @@ function aspectoBasico(color: string): Appearance {
     hairLen: 0.5, hairVol: 0.5, hairPart: 'ninguna', fringe: 'ninguno', streaks: 'ninguna', streakColor: '#e2c27a', decals: [],
     face: 'ovalada', eyes: 'almendra', eyeColor: '#3b2618', brows: 'rectas', nose: 'recta', mouth: 'neutra', ears: 'normales',
     wrinkles: 0, beard: 'ninguna', moustache: 'ninguno', marks: [], hat: 'ninguno', glasses: 'ninguna', gloves: 'ninguno',
-    jewel: 'ninguna', pose: 'firme', victory: 'punos', taunt: 'llamar',
+    jewel: 'ninguna', pose: 'firme', victory: 'punos', taunt: 'llamar', rasgos: rasgosDe(null),
   } as Appearance;
 }
 

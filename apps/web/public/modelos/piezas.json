@@ -350,6 +350,166 @@
    "malla": "sombrero_yelmo",
    "hueco": "sombrero",
    "variante": "yelmo"
+  },
+  {
+   "malla": "pelo_rizos",
+   "hueco": "pelo",
+   "variante": "rizos"
+  },
+  {
+   "malla": "pelo_cresta",
+   "hueco": "pelo",
+   "variante": "cresta"
+  },
+  {
+   "malla": "pelo_coleta",
+   "hueco": "pelo",
+   "variante": "coleta"
+  },
+  {
+   "malla": "pelo_trenza",
+   "hueco": "pelo",
+   "variante": "trenza"
+  },
+  {
+   "malla": "sombrero_gorro",
+   "hueco": "sombrero",
+   "variante": "gorro"
+  },
+  {
+   "malla": "sombrero_sombrero",
+   "hueco": "sombrero",
+   "variante": "sombrero"
+  },
+  {
+   "malla": "sombrero_panuelo",
+   "hueco": "sombrero",
+   "variante": "panuelo"
+  },
+  {
+   "malla": "sombrero_corona",
+   "hueco": "sombrero",
+   "variante": "corona"
+  },
+  {
+   "malla": "sombrero_velo",
+   "hueco": "sombrero",
+   "variante": "velo"
+  },
+  {
+   "malla": "sombrero_laurel",
+   "hueco": "sombrero",
+   "variante": "laurel"
+  },
+  {
+   "malla": "gafas_redondas",
+   "hueco": "gafas",
+   "variante": "redondas"
+  },
+  {
+   "malla": "gafas_cuadradas",
+   "hueco": "gafas",
+   "variante": "cuadradas"
+  },
+  {
+   "malla": "gafas_parche",
+   "hueco": "gafas",
+   "variante": "parche"
+  },
+  {
+   "malla": "gafas_antifaz",
+   "hueco": "gafas",
+   "variante": "antifaz"
+  },
+  {
+   "malla": "gafas_taller",
+   "hueco": "gafas",
+   "variante": "taller"
+  },
+  {
+   "malla": "barba_sombra",
+   "hueco": "barba",
+   "variante": "sombra"
+  },
+  {
+   "malla": "barba_corta",
+   "hueco": "barba",
+   "variante": "corta"
+  },
+  {
+   "malla": "barba_perilla",
+   "hueco": "barba",
+   "variante": "perilla"
+  },
+  {
+   "malla": "bigote_fino",
+   "hueco": "bigote",
+   "variante": "fino"
+  },
+  {
+   "malla": "bigote_poblado",
+   "hueco": "bigote",
+   "variante": "poblado"
+  },
+  {
+   "malla": "bigote_herradura",
+   "hueco": "bigote",
+   "variante": "herradura"
+  },
+  {
+   "malla": "joya_collar",
+   "hueco": "joya",
+   "variante": "collar"
+  },
+  {
+   "malla": "joya_pendientes",
+   "hueco": "joya",
+   "variante": "pendientes"
+  },
+  {
+   "malla": "joya_brazalete",
+   "hueco": "joya",
+   "variante": "brazalete"
+  },
+  {
+   "malla": "joya_brujula",
+   "hueco": "joya",
+   "variante": "brujula"
+  },
+  {
+   "malla": "joya_colmillos",
+   "hueco": "joya",
+   "variante": "colmillos"
+  },
+  {
+   "malla": "joya_insignia",
+   "hueco": "joya",
+   "variante": "insignia"
+  },
+  {
+   "malla": "joya_medalla",
+   "hueco": "joya",
+   "variante": "medalla"
+  },
+  {
+   "malla": "accesorio_bufanda",
+   "hueco": "accesorio",
+   "variante": "bufanda"
+  },
+  {
+   "malla": "accesorio_mochila",
+   "hueco": "accesorio",
+   "variante": "mochila"
+  },
+  {
+   "malla": "accesorio_carcaj",
+   "hueco": "accesorio",
+   "variante": "carcaj"
+  },
+  {
+   "malla": "accesorio_cinta",
+   "hueco": "accesorio",
+   "variante": "cinta"
   }
  ]
 }

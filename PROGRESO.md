@@ -4,7 +4,7 @@
 
 **Fase 2 (11/12/2026):** «realiza la fase 2». Se entrega por bloques, cada uno con su PR y sus pruebas; el primero, pasar la partida a 3D.
 
-**Última actualización:** 11/12/2026 · versión **0.11.0** · rama `fase2-partida-3d`
+**Última actualización:** 11/12/2026 · versión **0.12.0** · rama `fase2-personalizacion-3d`
 
 El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseño para que sea divertido» (proyecto de Claude, `claude/REDISENO.md`). Este archivo solo sigue lo hecho y lo que falta. El estado del juego de siempre sigue en [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -13,7 +13,7 @@ El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseñ
 | Fase | Qué es | Estado | Avance |
 | --- | --- | --- | --- |
 | 1. Prueba de diversión | El bucle de 30 segundos, con teclado y en el móvil | Hecha y probada con amigos (gusta) | 100 % |
-| 2. El modo normal | Partida en 3D, personalización en 3D, sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | En curso: bloque 1 de 6 hecho | 15 % |
+| 2. El modo normal | Partida en 3D, personalización en 3D, sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | En curso: bloques 1 y 2 de 6 hechos | 30 % |
 | 3. La Arena Reloj y lo social | Seis sectores con química, alianzas, traición, deuda de vida, bayas y seis distritos | Sin empezar | 0 % |
 | 4. El modo Fiesta y las arenas | Repesca, comodín, mutos, contratos y Vasallajes; las otras cuatro arenas y el generador | Sin empezar | 0 % |
 | 5. A la larga | Bots que escuchan y contestan por voz, mando, más armas, distritos y sectores, cosmética y modos | Sin empezar | 0 % |
@@ -24,13 +24,13 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 
 - [x] Muestra de estilo: cabeza propia cerrada con rasgos que se mueven y escalan, paleta por personaje, contorno, 76 animaciones
 - [x] Peinados melena, corto, moño y capucha; barba larga, cejas pobladas, nariz ancha; cuatro trajes; yelmo
-- [ ] Resto de piezas de personalización (peinados, trajes, gorros, gafas, joyas, guantes, barbas, bigotes, bocas, marcas, formas de cara, complexión)
-- [ ] Animaciones propias (rodar, llevar y ser llevado, aturdido, nadar, aspavientos, burlas, poses, victoria)
+- [x] Resto de piezas de personalización (fase 2, bloque 2); faltan las marcas y el pelo paramétrico en 3D
+- [ ] Animaciones propias (llevar y ser llevado, nadar, aspavientos, burlas, poses, victoria): por ahora, las del kit
 - [x] Armas, objetos y escenario (`objetos.glb`)
 - [x] Integración en la partida y rendimiento en móvil (fase 2, bloque 1)
-- [ ] Personaje desde una foto y vista 3D en el editor (fase 2, bloque 2)
+- [x] Personaje desde una foto y vista 3D en el editor (fase 2, bloque 2)
 
-**Global:** fase 2 de 5 (bloque 1 de 6 hecho). La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
+**Global:** fase 2 de 5 (bloques 1 y 2 de 6 hechos). La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
 
 ## Cómo probar la fase 1
 
@@ -100,11 +100,22 @@ Se entrega por bloques, cada uno con su PR y sus pruebas. El diseño decía Pixi
 - [x] **Rendimiento:** con 24 tributos, unas 60 llamadas de dibujo; en 3D ligero, unos 300 000 triángulos y resolución limitada.
 - [x] **Pruebas:** modelos y piezas (`tres.test.ts`: cada clip, objeto y hueso que se pide existe, y cualquier combinación del editor da un tributo completo) y de punta a punta en Chrome (PC y móvil en 3D). Banco visual en `apps/web/qa/escena3d.html`.
 
-### Bloque 2 — Personalización completa en 3D
+### Bloque 2 — Personalización completa en 3D (hecho, rama `fase2-personalizacion-3d`, versión 0.12.0)
 
-- [ ] Todas las piezas del editor en 3D: peinados (trenza, rizos, cresta, rapado, coleta), trajes, gorros, gafas, joyas, guantes, bigotes, bocas, marcas, formas de cara y complexión
-- [ ] Vista 3D en el editor de apariencia
-- [ ] Personaje desde una foto (sin pasar por los prefabricados)
+- [x] **Cada opción del editor tiene su pieza 3D** (`assets3d/blender/piezas_extra.py`, modeladas en el script):
+  - peinados: rizos, cresta, coleta y trenza, además de rapado;
+  - tocados: gorro de lana con pompón, sombrero de ala ancha, pañuelo con nudo, corona, velo y laurel (más el yelmo de antes);
+  - gafas: redondas, cuadradas, parche, antifaz y de taller;
+  - barbas: de tres días, perilla y corta (y la larga de antes);
+  - bigotes: fino, poblado y herradura;
+  - joyas: collar, pendientes, brazalete, brújula, colmillos, insignia y medalla;
+  - complementos: bufanda, mochila, carcaj y cinta.
+  Los guantes, los colores y la complexión ya salían de la paleta y la escala. La forma de cara del editor (redonda, cuadrada, alargada, corazón) da forma a la cabeza.
+- [x] **Vista 3D en el editor de apariencia:** el tributo tal cual sale en la partida, andando, en presentación, en victoria o en burla. Mientras carga, o sin WebGL, se ve la figura 2D.
+- [x] **Personaje desde una foto, sin prefabricados:** además de elegir las piezas más parecidas, la foto mide 11 rasgos continuos (separación, tamaño y altura de los ojos, altura de las cejas, ancho y largo de la nariz, ancho y altura de la boca, ancho y largo de la cara, mentón) que mueven y deforman la cara del tributo.
+- [x] **Rasgos finos a mano:** 11 deslizadores en la pestaña Cara para retocar lo de la foto o crear una cara desde cero.
+- [ ] Marcas en 3D (cicatriz, pecas, lunar, tatuaje, pintura, sangre) y pelo paramétrico (largo, volumen, raya, flequillo, mechas): siguen solo en el 2D.
+- [ ] Animaciones propias (llevar, nadar, burlas y poses de cada tipo): se usan las del kit.
 
 ### Bloque 3 — Sala, Cosecha y Entrevista
 
@@ -176,8 +187,17 @@ Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100�
 | Motor de acción y servidor | **17/17 ✔** y **77/77 ✔** | Sin cambios de reglas; la apariencia de cada tributo viaja al empezar el episodio |
 | De punta a punta (Chrome) | **3/3 ✔** (1 nueva) | La partida en 3D en el PC (alto) y en el móvil (ligero) con capturas: plataformas, correr, rodar, puñetazo y peleas entre bots; la prueba de la fase 1 sigue en 2D (sin gráfica, «automático» elige 2D) |
 
+## Pruebas de la fase 2, bloque 2 (resultado real, 11/12/2026)
+
+| Suite | Resultado | Cubre |
+| --- | --- | --- |
+| Cliente (`apps/web`) | **125/125 ✔** (3 nuevas de piezas y rasgos, 1 de la foto) | Cada tocado, gafas, barba, bigote, joya y complemento del editor tiene su pieza y «ninguno» no pone nada; cada peinado tiene la suya; los rasgos mueven los ojos y ensanchan la cabeza sin tocar el cuerpo; la foto da rasgos dentro de −1..1 que siguen a la cara (ojos más separados, cara más ancha o más larga) |
+| Compartido, motores y servidor | **67/67**, **17/17**, **144/144** y **77/77 ✔** | El esquema admite los rasgos y las apariencias antiguas siguen valiendo |
+| De punta a punta (Chrome) | **3/3 ✔** | La sala y el editor de apariencia con la vista 3D; la partida en 3D en PC y móvil |
+
 ## Registro
 
 - **10/12/2026 — 0.10.0:** fase 1 implementada en la rama `rediseno-fase-1`. Además se arreglan cuatro fallos que ya estaban en `main` y tenían la integración continua en rojo: la cabecera de los modelos (`setHeader` → `header`), un nombre de usuario no válido en la prueba de la GPU, la prueba de alianza con dos en pie (desde la 0.9.3 no se puede: «Solo puede quedar uno») y la prueba de punta a punta de la sala con el editor de apariencia por pestañas.
 - **10/12/2026 — assets 3D:** estilo aprobado. Se sube la base del kit 3D (script de Blender, .blend, modelos y visor) en la rama `assets-3d-base`.
 - **11/12/2026 — 0.11.0:** fase 2, bloque 1: la partida en 3D. Además se arreglan tres fallos del 3D que no habían llegado a jugarse: el agua del lago no se veía (cara hacia abajo), las armas nunca llegaban a la mano (el cargador cambia «handslot.r» por «handslotr») y las copas que se aclaraban dejaban ver su contorno negro.
+- **11/12/2026 — 0.12.0:** fase 2, bloque 2: toda la personalización en 3D, vista 3D en el editor y rasgos continuos desde la foto o a mano.
