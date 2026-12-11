@@ -34,7 +34,7 @@ export * from './schemas/results.js';
 export * from './schemas/feedback.js';
 export * from './schemas/admin.js';
 
-export const APP_VERSION = '0.12.0';
+export const APP_VERSION = '0.12.1';
 export * from './gpu/models.js';
 export * from './game/pieces.js';
 export * from './game/visibility.js';

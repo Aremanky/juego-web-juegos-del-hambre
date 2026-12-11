@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { aEje } from './geo';
 import { crearArena, enAbismo, enLago, solidoEn } from './arena';
-import { AJ, ARCO, HZ, VIDA, seg } from './config';
+import { ARMAS, AJ, ARCO, HZ, VIDA, seg } from './config';
 import { entradaBot } from './bots';
 import { abandonar, crearPartida, moverCuerpo, paso } from './sim';
 import { codificar, decodificar } from './red';
@@ -127,7 +127,8 @@ describe('combate', () => {
       colocar(est, 1, est.jugadores[0].x + 1, est.jugadores[0].y, 0);
       paso(est, [E(B.ATACAR, 0, 0, 1, 0), E()]);
       const v = est.jugadores[1].vx;
-      avanzar(est, seg(0.3), () => [E(0, 0, 0, 1, 0), E()]);
+      // Lo que tarda en poder volver a pegar (sin salirse de la ventana del combo).
+      avanzar(est, ARMAS.punos.cd + 1, () => [E(0, 0, 0, 1, 0), E()]);
       return v;
     };
     colocar(est, 0, s.x, s.y, 0);

@@ -4,7 +4,9 @@
 
 **Fase 2 (11/12/2026):** «realiza la fase 2». Se entrega por bloques, cada uno con su PR y sus pruebas; el primero, pasar la partida a 3D.
 
-**Última actualización:** 11/12/2026 · versión **0.12.0** · rama `fase2-personalizacion-3d`
+**Última actualización:** 11/12/2026 · versión **0.12.1** · rama `fase1-ajuste`
+
+**Despliegue:** no se despliega en el Proxmox hasta terminar la fase 4 (decisión del 11/12/2026).
 
 El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseño para que sea divertido» (proyecto de Claude, `claude/REDISENO.md`). Este archivo solo sigue lo hecho y lo que falta. El estado del juego de siempre sigue en [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -12,7 +14,7 @@ El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseñ
 
 | Fase | Qué es | Estado | Avance |
 | --- | --- | --- | --- |
-| 1. Prueba de diversión | El bucle de 30 segundos, con teclado y en el móvil | Hecha y probada con amigos (gusta) | 100 % |
+| 1. Prueba de diversión | El bucle de 30 segundos, con teclado y en el móvil | Hecha, probada con amigos (gusta) y con los números ajustados | 100 % |
 | 2. El modo normal | Partida en 3D, personalización en 3D, sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | En curso: bloques 1 y 2 de 6 hechos | 30 % |
 | 3. La Arena Reloj y lo social | Seis sectores con química, alianzas, traición, deuda de vida, bayas y seis distritos | Sin empezar | 0 % |
 | 4. El modo Fiesta y las arenas | Repesca, comodín, mutos, contratos y Vasallajes; las otras cuatro arenas y el generador | Sin empezar | 0 % |
@@ -58,7 +60,7 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 - [x] **Cuatro huecos:** dos armas, bombas y un consumible (pan o botiquín). Con la vida llena no se gasta la comida y se avisa.
 - [x] **Cofres:** se abren en 0,5 s y escupen el botín; los cuatro buenos junto al Obelisco dan mejores cosas.
 - [x] **Plataformas:** cuenta atrás de 10 s; si te bajas antes, la mina te lanza chamuscado y a medio corazón.
-- [x] **Arena pequeña que crece con los jugadores** y **muro que se cierra**, rebota y quema.
+- [x] **Arena que crece con los jugadores** (radio 25 + 2,3 por tributo desde el ajuste) y **muro que se cierra**, rebota y quema.
 - [x] **Bots** con temperamento: unos se lanzan al Obelisco y otros se reparten por los cofres, huyen heridos, se cambian al arma mejor, tiran bombas y agarran para lanzar al agua.
 - [x] **Servidor:** partida en memoria a 30 pasos por segundo, instantáneas 15 veces por segundo, entradas sin confirmación con su propio límite, revancha automática, quien se va de la sala cae y no entra en la revancha. Si el servidor se reinicia, la sala vuelve a la preparación.
 - [x] **Cliente:** lienzo 2D en caja gris; tu movimiento se predice con la misma función que el servidor y los demás se ven interpolados (unos 117 ms).
@@ -72,8 +74,8 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 
 - [x] **Prueba con amigos:** hecha; gusta. Lo único que faltaba eran los modelos de verdad (salían las bolas): resuelto en la fase 2, bloque 1.
 - [x] **Assets:** en 3D (fase 2, bloque 1). Los sonidos siguen sintetizados con ZzFX.
-- [ ] **Ajustar los números** tras la prueba (daños, empujes, recargas, tamaño de la arena, velocidad del muro).
-- [ ] **Desplegar la 0.10.0** en el Proxmox cuando se fusione el PR.
+- [x] **Ajustar los números** (11/12/2026, 0.12.1): unos 14 000 episodios de bots en diez tandas, hasta cumplir los objetivos del diseño. Peleas de 4,5–5 s, un encuentro cada 23–26 s, 4–7 golpes hasta caer y episodios de 2,8 min (4 tributos) a 5,7 min (24). Arena mayor, lago y abismo más grandes, más empuje cuanto menos vida, recargas más largas, arco con 6 flechas y muro algo más lento. Informe y tablas en [`docs/ajuste-fase1.md`](docs/ajuste-fase1.md); el banco es `packages/accion/scripts/ajustar.ts`.
+- El despliegue ya no es objetivo de esta fase: se hará al acabar la fase 4.
 
 ### Diferencias con el diseño (a propósito, para el prototipo)
 
@@ -201,3 +203,4 @@ Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100�
 - **10/12/2026 — assets 3D:** estilo aprobado. Se sube la base del kit 3D (script de Blender, .blend, modelos y visor) en la rama `assets-3d-base`.
 - **11/12/2026 — 0.11.0:** fase 2, bloque 1: la partida en 3D. Además se arreglan tres fallos del 3D que no habían llegado a jugarse: el agua del lago no se veía (cara hacia abajo), las armas nunca llegaban a la mano (el cargador cambia «handslot.r» por «handslotr») y las copas que se aclaraban dejaban ver su contorno negro.
 - **11/12/2026 — 0.12.0:** fase 2, bloque 2: toda la personalización en 3D, vista 3D en el editor y rasgos continuos desde la foto o a mano.
+- **11/12/2026 — 0.12.1:** fase 1 cerrada: números ajustados con unos 14 000 episodios simulados (`docs/ajuste-fase1.md`). El despliegue se aplaza al final de la fase 4.
