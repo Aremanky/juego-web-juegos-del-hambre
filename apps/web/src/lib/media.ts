@@ -38,48 +38,7 @@ export function cameoLook(look: Look | null | undefined): CameoLook | null {
     streaks: look.streaks,
     streakColor: look.streaks && look.streaks !== 'ninguna' ? STREAK_COLORS[look.streakColor ?? 0] : undefined,
     outfitStyle: look.outfitStyle,
-    decals: look.decals?.length ? look.decals.flatMap((d) => {
-      const href = pieceUri(d.id);
-      return href ? [{ slot: d.slot, x: d.x, y: d.y, s: d.s, href }] : [];
-    }) : undefined,
   };
-}
-
-/**
- * Piezas generadas para el camafeo, como `data:` (un SVG suelto no carga imágenes de fuera). Se piden la primera vez;
- * al llegar sube la versión y el camafeo se vuelve a hacer en el siguiente pintado.
- */
-const pieceUris = new Map<string, string | null>();
-let pieceVer = 0;
-export function pieceUri(id: string): string | null {
-  const got = pieceUris.get(id);
-  if (got !== undefined || typeof fetch === 'undefined') return got ?? null;
-  pieceUris.set(id, null);
-  void fetch(`/api/pieces/${id}.png`, { credentials: 'same-origin' })
-    .then((r) => (r.ok ? r.blob() : null))
-    .then((b) => (b ? blobToDataUri(b) : null))
-    .then((u) => {
-      if (!u) return;
-      pieceUris.set(id, u);
-      pieceVer++;
-    })
-    .catch(() => undefined);
-  return null;
-}
-
-/** Recién guardada, la pieza ya se tiene: no hace falta pedirla. */
-export function primePieceUri(id: string, uri: string): void {
-  pieceUris.set(id, uri);
-  pieceVer++;
-}
-
-export function blobToDataUri(b: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result));
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(b);
-  });
 }
 
 /** Camafeos ya generados: la lista de participantes se vuelve a pintar con cada fotograma del servidor (10 por
@@ -89,7 +48,7 @@ const cameos = new Map<string, string>();
 export function portraitSrc(p: Portrait | null | undefined, color: string, size = 64, look?: Look | null): string {
   if (!p) return avatarDataUri('anonimo', color);
   if (p.kind === 'photo') return photoUrl(p.photoId, size > 120 ? 'avatar' : 'marker', p.v);
-  const key = `${p.seed}|${color}|${look ? JSON.stringify(look) : ''}${look?.decals?.length ? `|p${pieceVer}` : ''}`;
+  const key = `${p.seed}|${color}|${look ? JSON.stringify(look) : ''}`;
   let uri = cameos.get(key);
   if (!uri) {
     uri = avatarDataUri(p.seed, color, cameoLook(look));

@@ -43,6 +43,13 @@
       "when": 1797014195601,
       "tag": "0005_episodios",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797015218778,
+      "tag": "0006_quitar_juego_antiguo",
+      "breakpoints": true
     }
   ]
 }

@@ -11,9 +11,9 @@ export function radioArena(n: number): number {
  * Arena de la prueba de diversión: el Obelisco en el centro con su anillo de plataformas, un lago cuya corriente
  * acaba en una cascada, un abismo con un puente, rocas, árboles y cofres. La misma semilla da la misma arena.
  */
-export function crearArena(semilla: number, n: number): Arena {
+export function crearArena(semilla: number, n: number, escala = 1): Arena {
   const az = new Azar((semilla ^ 0x9e3779b9) >>> 0);
-  const r = radioArena(n);
+  const r = Math.round(radioArena(n) * escala * 10) / 10;
   const polar = (d: number, a: number) => ({ x: Math.cos(a) * d, y: Math.sin(a) * d });
   const obelisco = { x: 0, y: 0, w: 3.2, h: 3.2 };
 

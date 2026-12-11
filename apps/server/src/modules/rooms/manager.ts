@@ -47,9 +47,9 @@ export class RoomManager {
   sweep(now = Date.now()): void {
     for (const [id, rt] of this.byId) {
       rt.tick(now);
-      const idle = Math.max(rt.lastActivity, rt.match?.lastActivity ?? 0);
+      const idle = rt.lastActivity;
       if (rt.socketCount === 0 && (rt.status === 'closed' || now - idle > IDLE_UNLOAD_MS)) {
-        // Una partida sin nadie conectado se guarda y se descarga; vuelve en pausa al entrar alguien.
+        // Una sala sin nadie conectado se descarga de la memoria (el episodio en marcha se pierde).
         void rt.dispose().catch(() => undefined);
         this.byId.delete(id);
       }
@@ -59,10 +59,10 @@ export class RoomManager {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
-    for (const rt of this.byId.values()) rt.match?.stop();
+    for (const rt of this.byId.values()) rt.accion?.dispose();
   }
 
-  /** Cierre ordenado: para los bucles de partida y espera a que se guarden sus instantáneas. */
+  /** Cierre ordenado: para los bucles de los episodios. */
   async shutdown(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;

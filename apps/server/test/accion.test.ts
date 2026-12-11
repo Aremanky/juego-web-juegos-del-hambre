@@ -4,8 +4,8 @@ import { abandonar, decodificar, type EstadoRed, type FinRed, type InicioRed } f
 import type { EpisodeSavedDTO, EpisodeSummaryDTO, HistoryDTO, LobbyState } from '@ceniza/shared';
 import { api, character, connect, register, resetDatabase, sleep, startServer, type Client, type TestServer, type TestUser } from './helpers';
 
-/** Prueba de acción del rediseño (fase 1): sala con `gameEngine: 'accion'`. */
-const TIMINGS = { lobbyCountdownMs: 300, presentationMs: 400, countdownMs: 400, snapshotMs: 1000, revanchaMs: 1200, plataformasMs: 600 };
+/** El juego de acción: episodios en memoria, resultados guardados, encuesta, historial y logros. */
+const TIMINGS = { lobbyCountdownMs: 300, revanchaMs: 1200, plataformasMs: 600 };
 
 let srv: TestServer;
 let host: TestUser;
@@ -32,7 +32,7 @@ function espejo(c: Client): Espejo {
     async esperar(pred, ms = 5000) {
       const fin = Date.now() + ms;
       while (!pred()) {
-        if (Date.now() > fin) throw new Error('timeout en la prueba de acción');
+        if (Date.now() > fin) throw new Error('timeout en el juego de acción');
         await sleep(20);
       }
     },
@@ -58,12 +58,12 @@ afterAll(async () => {
   await srv.close();
 });
 
-describe('prueba de acción', () => {
+describe('juego de acción', () => {
   let EH: Espejo;
   let EG: Espejo;
 
   it('arranca en memoria con humanos y bots, cada uno con su índice', async () => {
-    const r = await api(srv.url, '/api/rooms', { body: { name: 'Prueba de acción', config: { gameEngine: 'accion' } }, cookie: host.cookie });
+    const r = await api(srv.url, '/api/rooms', { body: { name: 'Prueba de acción', config: { arena: 'pequena' } }, cookie: host.cookie });
     expect(r.status).toBe(201);
     const code = r.body.room.code as string;
     H = await connect(srv.url, host.cookie);
@@ -72,7 +72,7 @@ describe('prueba de acción', () => {
     EG = espejo(G);
     const j = await H.emit<LobbyState>('room:join', { code });
     roomId = j.ok ? j.data.room.id : '';
-    expect(j.ok && j.data.room.config.gameEngine).toBe('accion');
+    expect(j.ok && j.data.room.config.arena).toBe('pequena');
     await G.emit('room:join', { code });
     expect((await H.emit('lobby:setCharacter', { character: character({ name: 'Kael', gender: 'M', district: 3 }) })).ok).toBe(true);
     expect((await G.emit('lobby:setCharacter', { character: character({ name: 'Nara', gender: 'F', district: null }) })).ok).toBe(true);
@@ -90,8 +90,8 @@ describe('prueba de acción', () => {
     expect(ih.jugadores[ih.tu].nombre).toBe('Kael');
     expect(ig.jugadores[ig.tu].nombre).toBe('Nara');
     expect(ih.semilla).toBe(ig.semilla);
-    // No hay fila de partida: es la prueba en memoria, no el juego de ahora.
-    expect(srv.ctx.roomManager.get(roomId)!.match).toBeNull();
+    // La arena pequeña es más pequeña que la normal para el mismo número de jugadores.
+    expect(srv.ctx.roomManager.get(roomId)!.accion!.est!.arena.r).toBeLessThan(25 + 2.3 * 4);
   });
 
   it('manda unas 15 instantáneas por segundo y aplica las entradas tras el gong', async () => {

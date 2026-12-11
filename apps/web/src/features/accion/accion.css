@@ -180,7 +180,7 @@
 .acc-pista b { color: var(--hueso); font-weight: 600; }
 
 /* Resultados del episodio. */
-.acc-fin { position: absolute; inset: 0; display: grid; place-items: center; padding: 1rem; background: rgba(8, 6, 4, 0.55); animation: acc-aparece 0.4s ease-out 0.9s both; }
+.acc-fin { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 1rem; background: rgba(8, 6, 4, 0.55); animation: acc-aparece 0.4s ease-out 0.9s both; }
 @keyframes acc-aparece { from { opacity: 0; } }
 .acc-fin-panel {
   width: min(560px, 100%);
@@ -213,6 +213,8 @@
 .acc-bajas { grid-area: b; color: var(--ceniza); font-size: var(--fs-0); font-variant-numeric: tabular-nums; }
 .acc-causa { grid-area: c; color: var(--ceniza-2); font-size: var(--fs-0); }
 .acc-fin-revancha { margin: 0.9rem 0 0.6rem; color: var(--hueso); }
+.acc-aviso { position: absolute; left: 50%; top: calc(max(0.6rem, env(safe-area-inset-top)) + 4rem); transform: translateX(-50%); width: min(560px, calc(100% - 1.5rem)); display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.75rem; background: var(--panel-bg); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--fs-0); color: var(--hueso); z-index: 1; }
+.acc-aviso span { flex: 1; }
 .acc-fin-guardado { display: grid; gap: 0.6rem; margin-top: 0.9rem; text-align: left; }
 .acc-fin-enlaces { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .acc-fin-botones { display: flex; flex-wrap: wrap; gap: 0.6rem; }

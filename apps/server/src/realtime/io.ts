@@ -8,10 +8,6 @@ import {
   ChatSendSchema,
   JoinRoomPayload,
   KickPayload,
-  ActPayload,
-  MovePayload,
-  ResumePayload,
-  VotePayload,
   RemoveBotPayload,
   RerollBotPayload,
   SetCharacterPayload,
@@ -23,10 +19,6 @@ import {
   type Ack,
   type ClientToServerEvents,
   type ServerToClientEvents,
-  ComputeCapsPayload,
-  ComputeResultPayload,
-  PieceOrderPayload,
-  PredictPayload,
 } from '@ceniza/shared';
 import { entradaValida } from '@ceniza/accion';
 import type { AppContext } from '../context';
@@ -146,25 +138,14 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     on('lobby:setSlot', SetSlotPayload, async (p) => room().setSlot(socket.data.user, p.district));
     on('lobby:setReady', SetReadyPayload, async (p) => room().setReady(socket.data.user, p.ready));
     on('lobby:addBot', AddBotPayload, async (p) => room().addBot(socket.data.user, p.cid));
-    on('lobby:updateBot', UpdateBotPayload, async (p) => room().updateBot(socket.data.user, p.botId, p.character, p.settings, p.cid));
-    on('lobby:rerollBot', RerollBotPayload, async (p) => room().rerollBot(socket.data.user, p.botId, p.what));
+    on('lobby:updateBot', UpdateBotPayload, async (p) => room().updateBot(socket.data.user, p.botId, p.character, p.cid));
+    on('lobby:rerollBot', RerollBotPayload, async (p) => room().rerollBot(socket.data.user, p.botId));
     on('lobby:removeBot', RemoveBotPayload, async (p) => room().removeBot(socket.data.user, p.botId));
     on('lobby:kick', KickPayload, async (p) => room().kick(socket.data.user, p.participantId));
     on('lobby:updateConfig', UpdateConfigPayload, async (p) => room().updateConfig(socket.data.user, p.patch, p.name));
     on('lobby:transferHost', TransferHostPayload, async (p) => room().transferHost(socket.data.user, p.userId));
     on('lobby:forceStart', z.object({}), async () => room().forceStart(socket.data.user));
-    // Partida: el servidor valida cada intención contra el mundo (autoridad total).
-    on('match:move', MovePayload, async ({ x, y }) => room().requireMatch().move(socket.data.user.id, x, y));
-    on('match:stop', z.object({}), async () => room().requireMatch().stopMoving(socket.data.user.id));
-    on('match:pause', z.object({}), async () => room().requireMatch().pause(socket.data.user.id));
-    on('match:vote', VotePayload, async ({ yes }) => room().requireMatch().vote(socket.data.user.id, yes));
-    on('match:resume', ResumePayload, async ({ ready }) => room().requireMatch().resume(socket.data.user.id, ready));
-    on('match:forfeit', z.object({}), async () => room().requireMatch().forfeit(socket.data.user.id));
-    on('match:predict', PredictPayload, async (p) => room().requireMatch().predict(socket.data.user.id, socket.data.user.displayName, p.kind, p.target));
-    // Fase 8: buscar, beber, usar, equipar, fabricar, atacar, combatir, aliarse… (una sola carga con `type`).
-    on('match:act', ActPayload, async (act) => room().requireMatch().act(socket.data.user.id, act));
-    on('match:sync', z.object({}), async () => room().requireMatch().snapshot(socket.data.user.id));
-    // 0.10: prueba de acción. Las entradas llegan 30 veces por segundo, sin confirmación y con su propio límite.
+    // Juego de acción: las entradas llegan 30 veces por segundo, sin confirmación y con su propio límite.
     const inputBucket = new TokenBucket(90, 45);
     socket.on('accion:input', (raw: unknown) => {
       if (!inputBucket.take()) return;
@@ -173,42 +154,12 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     });
     on('accion:sync', z.object({}), async () => room().requireAccion().inicioPara(socket.data.user.id));
     on('accion:control', z.object({ cmd: z.enum(['revancha', 'sala']) }), async ({ cmd }) => room().accionControl(socket.data.user, cmd));
-    // 0.9.1: la GPU del anfitrión (o de quien la preste) escribe frases para los bots; el servidor las comprueba.
-    on('compute:caps', ComputeCapsPayload, async (caps) => room().offerCompute(socket.data.user, socket.id, caps));
-    on('compute:result', ComputeResultPayload, async (r) => room().computeResult(socket.id, r));
-    on('compute:piece', PieceOrderPayload, async (o) => room().requestPiece(socket.data.user, socket.id, o));
 
     on('chat:send', ChatSendSchema, async ({ channel, body }) => {
       if (!chatBucket.take()) throw new AppError('rate_limited', 'Vas muy rápido. Espera un segundo.');
       const u = socket.data.user;
       if (channel === 'room') {
         const rt = room();
-        const ephemeral = (extra: { alliance?: boolean; spectators?: boolean }) => ({
-          id: `${extra.spectators ? 'espectadores' : 'alianza'}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
-          channel: 'room' as const,
-          roomId: rt.id,
-          user: { id: u.id, displayName: u.displayName, photo: u.defaultPhotoId ? { id: u.defaultPhotoId, v: u.defaultPhotoV } : null },
-          body,
-          createdAt: new Date().toISOString(),
-          ...extra,
-        });
-        // Chat de espectadores (GDD §10): los caídos y quien solo mira hablan entre ellos; los vivos no lo leen.
-        const spectators = rt.status === 'in_game' ? (rt.match?.spectatorSockets(u.id) ?? null) : null;
-        if (spectators) {
-          const msg = ephemeral({ spectators: true });
-          for (const s of spectators) io.to(s).emit('chat:message', msg);
-          return undefined;
-        }
-        if (rt.status === 'in_game' && rt.match?.silenced()) throw invalidState('Silencio de los Arquitectos: nadie puede hablar durante unos minutos.');
-        if (rt.status === 'in_game' && rt.config.matchChat !== 'todos') {
-          if (rt.config.matchChat === 'desactivado') throw invalidState('El chat está desactivado durante la partida.');
-          // Chat de alianza (GDD §10): solo lo reciben sus miembros, y no se guarda en el historial de la sala.
-          const targets = rt.match?.allianceSockets(u.id) ?? null;
-          if (!targets) throw invalidState('Durante la partida solo se habla dentro de una alianza, y aún no estás en ninguna.');
-          const msg = ephemeral({ alliance: true });
-          for (const s of targets) io.to(s).emit('chat:message', msg);
-          return undefined;
-        }
         const msg = await ctx.chat.post('room', rt.id, u, body);
         io.to(roomChannel(rt.id)).emit('chat:message', msg);
       } else {

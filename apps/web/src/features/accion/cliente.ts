@@ -30,6 +30,7 @@ import type { dibujarCapa as DibujarCapa } from './tres/capa';
 import type { ArmaTributo } from './tres/tributo';
 
 /** Cómo se dibuja la partida: 3D (con su calidad) o la caja gris 2D de la fase 1. */
+/** «2d» no sale en el menú: es la vista de reserva (sin WebGL o con la gráfica sin acelerar) y la de las pruebas. */
 export type Graficos = 'auto' | 'alta' | 'baja' | '2d';
 
 /** Pasos de retraso de la interpolación de los demás (~117 ms): dos instantáneas y algo de margen. */
@@ -58,6 +59,8 @@ export interface UiAccion {
   finRecibido: number;
   /** El episodio ya está guardado: su id (para el resumen y la encuesta) y tus logros nuevos. */
   guardado: EpisodeSavedDTO | null;
+  /** Por qué se juega en 2D aunque se pidiera 3D (para avisar), o null. */
+  sin3d: string | null;
   banner: { texto: string; id: number; tono: 'oro' | 'ascua' | 'hueso' } | null;
 }
 
@@ -103,6 +106,7 @@ export class ClienteAccion {
     fin: null,
     finRecibido: 0,
     guardado: null,
+    sin3d: null,
     banner: null,
   });
   readonly efectos = new Efectos();
@@ -169,6 +173,7 @@ export class ClienteAccion {
     if (!this.lienzo3d || gl === 'no' || (g === 'auto' && gl === 'lento')) {
       this.modo = '2d';
       if (this.lienzo3d) this.lienzo3d.style.visibility = 'hidden';
+      if (g !== '2d') this.ui.set({ sin3d: gl === 'lento' ? 'La gráfica de este equipo no acelera el 3D' : 'Este navegador no puede dibujar el 3D' });
       return;
     }
     const tactil = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
@@ -183,6 +188,7 @@ export class ClienteAccion {
         this.r3 = new m.Render3D(lienzo3d, kit, calidad);
         lienzo3d.style.visibility = 'visible';
         this.modo = '3d';
+        this.ui.set({ sin3d: null });
         if (this.inicio) this.r3.iniciar(this.inicio);
       })
       .catch((e: unknown) => {
@@ -190,6 +196,7 @@ export class ClienteAccion {
         console.warn('Sin 3D, se sigue en 2D:', e);
         this.modo = '2d';
         lienzo3d.style.visibility = 'hidden';
+        this.ui.set({ sin3d: 'El 3D no ha podido cargar' });
       });
   }
 

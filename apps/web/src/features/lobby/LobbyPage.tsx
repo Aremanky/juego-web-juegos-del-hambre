@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { LendGpu } from './LendGpu';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, Plus } from 'lucide-react';
-import { PACE_LABEL, ZONE_LABEL, defaultCharacter, districtById, mergeRoomConfig, summarizeBuild, type Character, type LobbyParticipant, type LobbyState, type RoomConfigPatch } from '@ceniza/shared';
+import { ARENA_LABEL, WALL_LABEL, defaultCharacter, districtById, mergeRoomConfig, type Character, type LobbyParticipant, type LobbyState, type RoomConfigPatch } from '@ceniza/shared';
 import { ConfirmButton, Empty, Modal, Portrait, Spinner } from '../../components/ui';
 import { ChatPanel } from '../../components/ChatPanel';
 import { useLobby } from '../../stores/lobby';
@@ -14,7 +13,6 @@ import { toast } from '../../stores/toast';
 import { CharacterEditor } from '../characters/CharacterEditor';
 import { RoomConfigForm } from '../rooms/RoomConfigForm';
 import { act, BotEditor, DistrictBoard, HumanCard, ParticipantList } from './LobbyParts';
-import { MatchPage } from '../match/MatchPage';
 import { AccionPage } from '../accion/AccionPage';
 
 type MobileTab = 'sala' | 'personaje' | 'chat';
@@ -57,9 +55,19 @@ export function LobbyPage() {
     );
   }
 
-  // 0.10: la prueba de acción del rediseño tiene su propia pantalla.
-  if (state.room.status === 'in_game' && state.room.config.gameEngine === 'accion') return <AccionPage lobby={state} />;
-  if (state.room.status === 'in_game' || state.room.status === 'finished') return <MatchPage lobby={state} />;
+  if (state.room.status === 'in_game') return <AccionPage lobby={state} />;
+  // Las salas del juego antiguo que terminaron se quedan así: su historia ya no se guarda.
+  if (state.room.status === 'finished')
+    return (
+      <main className="page page-narrow">
+        <Empty title="Esta sala ya terminó">
+          <p>Era del juego antiguo. Crea una sala nueva para jugar al de ahora.</p>
+          <Link className="btn btn-primary" to="/salas/nueva">
+            Crear una sala
+          </Link>
+        </Empty>
+      </main>
+    );
 
   const me = state.participants.find((p) => p.id === state.me.participantId) ?? null;
   const openParticipant = (p: LobbyParticipant) => (p.id === me?.id ? setEditing(true) : setOpen(p));
@@ -96,13 +104,7 @@ export function LobbyPage() {
           </Link>
           <h1 className="lobby-title">{state.room.name}</h1>
           <p className="muted small lobby-sub">
-            {state.room.config.gameEngine === 'accion' ? (
-              <>Prueba de acción (rediseño): arena en tiempo real, episodios cortos y revancha automática.</>
-            ) : (
-              <>
-                Ritmo {PACE_LABEL[state.room.config.pace].toLowerCase()}, zona {ZONE_LABEL[state.room.config.zone].toLowerCase()}, {state.room.config.attributePoints} puntos de atributo.
-              </>
-            )}
+            Arena {ARENA_LABEL[state.room.config.arena].toLowerCase()}, {state.room.config.muro === 'sin' ? 'sin muro' : `muro ${WALL_LABEL[state.room.config.muro].toLowerCase()}`}. Episodios cortos con revancha automática.
             {conn !== 'online' && <span className="chip chip-ember"> Reconectando…</span>}
           </p>
         </div>
@@ -168,7 +170,7 @@ export function LobbyPage() {
 
         <aside className="lobby-side">
           <section className="panel" data-section="personaje">
-            <MyCharacter me={me} budget={state.room.config.attributePoints} onEdit={() => setEditing(true)} />
+            <MyCharacter me={me} onEdit={() => setEditing(true)} />
           </section>
           <section className="panel ready-panel" data-section="personaje">
             <ReadyBox
@@ -179,7 +181,6 @@ export function LobbyPage() {
               readyCount={humans.filter((h) => h.ready).length}
             />
           </section>
-          <LendGpu />
           <section className="panel lobby-chat" data-section="chat">
             <h3>Chat de la sala</h3>
             <ChatPanel channel="room" messages={roomChat} placeholder="Escribe a la sala…" disabled={conn !== 'online'} />
@@ -201,13 +202,13 @@ export function LobbyPage() {
 
       {live && live.kind === 'bot' && <BotEditor bot={live} state={state} onClose={() => setOpen(null)} />}
       {live && live.kind === 'human' && live.id !== me?.id && <HumanCard p={live} onClose={() => setOpen(null)} />}
-      {editing && me && <MyEditor me={me} budget={state.room.config.attributePoints} onClose={() => setEditing(false)} />}
+      {editing && me && <MyEditor me={me} onClose={() => setEditing(false)} />}
       {settings && <SettingsModal onClose={() => setSettings(false)} />}
     </main>
   );
 }
 
-function MyCharacter({ me, budget, onEdit }: { me: LobbyParticipant | null; budget: number; onEdit: () => void }) {
+function MyCharacter({ me, onEdit }: { me: LobbyParticipant | null; onEdit: () => void }) {
   const { data: templates } = useTemplates();
   const qc = useQueryClient();
   const c = me?.character;
@@ -241,13 +242,6 @@ function MyCharacter({ me, budget, onEdit }: { me: LobbyParticipant | null; budg
       ) : (
         <p className="muted">Todavía no has elegido personaje. Carga uno guardado o crea uno nuevo para esta sala.</p>
       )}
-      {me && me.buildIssues.length > 0 && (
-        <ul className="issues">
-          {me.buildIssues.map((i) => (
-            <li key={i}>{i}</li>
-          ))}
-        </ul>
-      )}
       <div className="row" style={{ gap: '0.5rem' }}>
         <button className="btn" onClick={onEdit}>
           {c ? 'Editar' : 'Crear personaje'}
@@ -266,7 +260,6 @@ function MyCharacter({ me, budget, onEdit }: { me: LobbyParticipant | null; budg
             {templates.map((t) => (
               <option key={t.id} value={t.id}>
                 {t.data.name}
-                {summarizeBuild(t.data, budget).valid ? '' : ' (necesita ajustes)'}
               </option>
             ))}
           </select>
@@ -309,7 +302,7 @@ function ReadyBox({ me, start, autoStart, humans, readyCount }: { me: LobbyParti
       </div>
       {start.countdownEndsAt ? (
         <p className="start-ok">
-          Todos preparados. La partida empieza en <SecondsLeft to={start.countdownEndsAt} /> s.
+          Todos preparados. Empieza en <SecondsLeft to={start.countdownEndsAt} /> s.
         </p>
       ) : canStart ? (
         <p className="start-ok">{autoStart ? 'Todos preparados.' : 'Todos preparados. El anfitrión decide cuándo empezar.'}</p>
@@ -332,7 +325,7 @@ function ReadyBox({ me, start, autoStart, humans, readyCount }: { me: LobbyParti
   );
 }
 
-function MyEditor({ me, budget, onClose }: { me: LobbyParticipant; budget: number; onClose: () => void }) {
+function MyEditor({ me, onClose }: { me: LobbyParticipant; onClose: () => void }) {
   const { data: user } = useMe();
   const [draft, setDraft] = useState<Character>(() => {
     if (me.character) return structuredClone(me.character);
@@ -340,7 +333,6 @@ function MyEditor({ me, budget, onClose }: { me: LobbyParticipant; budget: numbe
     return user?.defaultPhoto ? { ...base, portrait: { kind: 'photo', photoId: user.defaultPhoto.id, v: user.defaultPhoto.v } } : base;
   });
   const [busy, setBusy] = useState(false);
-  const s = summarizeBuild(draft, budget);
   const save = async () => {
     setBusy(true);
     const r = await act('lobby:setCharacter', { character: draft, cid: newCid() }, 'Personaje actualizado');
@@ -354,7 +346,6 @@ function MyEditor({ me, budget, onClose }: { me: LobbyParticipant; budget: numbe
       width={1080}
       footer={
         <>
-          {!s.valid && <span className="hint">Puedes guardarlo como borrador, pero no podrás prepararte hasta corregirlo.</span>}
           <button className="btn btn-ghost" onClick={onClose}>
             Cancelar
           </button>
@@ -364,7 +355,7 @@ function MyEditor({ me, budget, onClose }: { me: LobbyParticipant; budget: numbe
         </>
       }
     >
-      <CharacterEditor value={draft} onChange={setDraft} budget={budget} mode="room" />
+      <CharacterEditor value={draft} onChange={setDraft} mode="room" />
     </Modal>
   );
 }

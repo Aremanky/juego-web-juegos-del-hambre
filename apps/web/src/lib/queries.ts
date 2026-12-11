@@ -1,5 +1,5 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AchievementOwnedDTO, AdminEpisodeDTO, AdminFeedbackDTO, EpisodeFeedback, EpisodeSummaryDTO, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, PieceDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
+import type { AchievementOwnedDTO, AdminEpisodeDTO, AdminFeedbackDTO, EpisodeFeedback, EpisodeSummaryDTO, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, PhotoDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
 import { api, ApiFailure } from './api';
 
 export const queryClient = new QueryClient({
@@ -15,12 +15,10 @@ export const keys = {
   templates: ['templates'] as const,
   myRooms: ['rooms', 'mine'] as const,
   room: (code: string) => ['rooms', code] as const,
-  summary: (id: string) => ['match-summary', id] as const,
   episode: (id: string) => ['episode', id] as const,
   feedback: (id: string) => ['episode-feedback', id] as const,
   history: ['history'] as const,
   achievements: ['achievements'] as const,
-  pieces: ['pieces'] as const,
   admin: (what: string, q = '') => ['admin', what, q] as const,
 };
 
@@ -44,10 +42,6 @@ export function useMe() {
 }
 
 /** 0.9.1: piezas generadas del jugador. */
-export function usePieces(enabled = true) {
-  return useQuery({ queryKey: keys.pieces, queryFn: async () => (await api.get<{ pieces: PieceDTO[] }>('/api/pieces')).pieces, enabled, staleTime: 60_000 });
-}
-
 export function usePhotos(enabled = true) {
   return useQuery({ queryKey: keys.photos, queryFn: async () => (await api.get<{ photos: PhotoDTO[] }>('/api/photos')).photos, enabled });
 }
@@ -89,22 +83,7 @@ export function useSaveTemplate() {
   });
 }
 
-// ------------------------------------------------------------------ fase 10
-/**
- * Resumen de una partida terminada. Justo al terminar el servidor aún lo está calculando (404): se vuelve a
- * pedir cada segundo y medio hasta que llega.
- */
-export function useMatchSummary(id: string | null, enabled = true) {
-  return useQuery({
-    queryKey: keys.summary(id ?? ''),
-    queryFn: async () => (await api.get<{ summary: MatchSummaryDTO }>(`/api/matches/${id}/summary`)).summary,
-    enabled: !!id && enabled,
-    retry: (n, e) => e instanceof ApiFailure && e.status === 404 && n < 40,
-    retryDelay: 1500,
-    staleTime: Infinity,
-  });
-}
-
+// ------------------------------------------------------------------ historial y episodios
 /** Resumen de un episodio terminado (se guarda al acabar: si se pide justo entonces puede tardar un momento). */
 export function useEpisodeSummary(id: string | null) {
   return useQuery({

@@ -7,8 +7,6 @@ import '@fontsource/cinzel/700.css';
 import '@fontsource-variable/archivo/wdth.css';
 import './styles/app.css';
 import './styles/pages.css';
-import './styles/match.css';
-import './styles/results.css';
 import './styles/history.css';
 import { queryClient } from './lib/queries';
 import { Empty, Toasts } from './components/ui';

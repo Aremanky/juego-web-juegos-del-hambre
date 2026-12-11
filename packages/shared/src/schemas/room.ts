@@ -1,70 +1,74 @@
 import { z } from 'zod';
-import { DIFFICULTY_KEYS } from '../game/bots.js';
-import { VISIBILITY_MODES } from '../game/visibility.js';
 import { cleanText } from './character.js';
 
-/** Configuración de sala (GDD §15). Base sin valores por defecto para poder parchear. */
+/**
+ * Configuración de sala del juego de acción (0.13). Base sin valores por defecto para poder parchear.
+ * - arena: tamaño de la arena (multiplica el radio que sale del número de jugadores).
+ * - muro: cuánto tarda en cerrarse el muro de fuego (o si no hay muro).
+ * - disconnectPolicy: quien se desconecta sigue jugando con un bot o cae pasados `disconnectGraceMin` minutos.
+ */
+export const ARENA_SIZES = ['pequena', 'normal', 'grande'] as const;
+export type ArenaSize = (typeof ARENA_SIZES)[number];
+export const WALL_SPEEDS = ['rapido', 'normal', 'lento', 'sin'] as const;
+export type WallSpeed = (typeof WALL_SPEEDS)[number];
+export const DISCONNECT_POLICIES = ['bot', 'caer'] as const;
+export type DisconnectPolicy = (typeof DISCONNECT_POLICIES)[number];
+
 export const RoomConfigBaseSchema = z.object({
   maxParticipants: z.number().int().min(2).max(24),
-  pace: z.enum(['rapida', 'estandar', 'larga', 'ilimitada']),
-  zone: z.enum(['desactivada', 'lenta', 'normal', 'rapida']),
-  visibility: z.enum(VISIBILITY_MODES),
-  eventIntensity: z.enum(['baja', 'media', 'alta', 'caos']),
-  mapSize: z.enum(['pequeno', 'mediano', 'grande']),
-  attributePoints: z.union([z.literal(24), z.literal(28), z.literal(32)]),
-  startingKit: z.enum(['ninguno', 'basico']),
+  arena: z.enum(ARENA_SIZES),
+  muro: z.enum(WALL_SPEEDS),
   botsWhoCanAdd: z.enum(['todos', 'anfitrion']),
   botsMaxTotal: z.number().int().min(0).max(23),
   botsMaxPerUser: z.number().int().min(1).max(23),
-  botsDefaultDifficulty: z.enum(DIFFICULTY_KEYS),
   humanPriority: z.boolean(),
-  allianceMaxSize: z.number().int().min(2).max(6),
-  matchChat: z.enum(['desactivado', 'alianza', 'todos']),
-  disconnectPolicy: z.enum(['proteger', 'piloto', 'eliminar']),
+  disconnectPolicy: z.enum(DISCONNECT_POLICIES),
   disconnectGraceMin: z.number().int().min(1).max(60),
   autoStart: z.boolean(),
-  pauseVote: z.enum(['mayoria', 'unanimidad']),
-  districtVictory: z.boolean(),
   seed: z.string().transform(cleanText).pipe(z.string().max(32)),
-  // 0.10: qué juego se juega en la sala (el de ahora o la prueba de acción del rediseño).
-  gameEngine: z.enum(['actual', 'accion']).default('actual'),
 });
 export type RoomConfig = z.infer<typeof RoomConfigBaseSchema>;
 
 export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   maxParticipants: 12,
-  pace: 'estandar',
-  zone: 'normal',
-  // 0.9.3: información parcial por defecto (antes, todo visible).
-  visibility: 'parcial',
-  eventIntensity: 'media',
-  mapSize: 'mediano',
-  attributePoints: 28,
-  startingKit: 'ninguno',
+  arena: 'normal',
+  muro: 'normal',
   botsWhoCanAdd: 'todos',
   botsMaxTotal: 11,
   botsMaxPerUser: 6,
-  botsDefaultDifficulty: 'normal',
   humanPriority: true,
-  allianceMaxSize: 3,
-  matchChat: 'alianza',
-  disconnectPolicy: 'piloto',
-  disconnectGraceMin: 5,
+  disconnectPolicy: 'bot',
+  disconnectGraceMin: 3,
   autoStart: true,
-  pauseVote: 'mayoria',
-  districtVictory: false,
   seed: '',
-  gameEngine: 'actual',
 };
 
 // En un cambio parcial no se rellena el valor por defecto: si no viene, se queda el que había.
-export const RoomConfigPatchSchema = RoomConfigBaseSchema.extend({ gameEngine: z.enum(['actual', 'accion']).optional() }).partial();
+export const RoomConfigPatchSchema = RoomConfigBaseSchema.partial();
 export type RoomConfigPatch = z.infer<typeof RoomConfigPatchSchema>;
 
-/** Aplica un parche sobre una configuración y valida el resultado completo. */
-export function mergeRoomConfig(base: RoomConfig, patch: RoomConfigPatch | undefined): RoomConfig {
-  return RoomConfigBaseSchema.parse({ ...base, ...(patch ?? {}) });
+const ARENA_DESDE: Record<string, ArenaSize> = { pequeno: 'pequena', mediano: 'normal', grande: 'grande' };
+const MURO_DESDE: Record<string, WallSpeed> = { desactivada: 'sin', lenta: 'lento', normal: 'normal', rapida: 'rapido' };
+
+/** Lo que haya guardado una sala de antes de la 0.13, con los nombres nuevos (lo que no encaja, por defecto). */
+function migrar(raw: Record<string, unknown>): Partial<RoomConfig> {
+  const out: Record<string, unknown> = {};
+  for (const k of Object.keys(DEFAULT_ROOM_CONFIG)) if (k in raw) out[k] = raw[k];
+  if (!('arena' in raw) && typeof raw.mapSize === 'string') out.arena = ARENA_DESDE[raw.mapSize];
+  if (!('muro' in raw) && typeof raw.zone === 'string') out.muro = MURO_DESDE[raw.zone];
+  if (raw.disconnectPolicy !== 'bot' && raw.disconnectPolicy !== 'caer') out.disconnectPolicy = raw.disconnectPolicy === 'eliminar' ? 'caer' : 'bot';
+  for (const k of Object.keys(out) as (keyof RoomConfig)[]) if (!RoomConfigBaseSchema.shape[k].safeParse(out[k]).success) delete out[k];
+  return out as Partial<RoomConfig>;
 }
+
+/** Aplica un parche sobre una configuración y valida el resultado completo (las salas antiguas se traducen). */
+export function mergeRoomConfig(base: RoomConfig | Record<string, unknown>, patch: RoomConfigPatch | undefined): RoomConfig {
+  return RoomConfigBaseSchema.parse({ ...DEFAULT_ROOM_CONFIG, ...migrar(base as Record<string, unknown>), ...(patch ?? {}) });
+}
+
+export const ARENA_LABEL: Record<ArenaSize, string> = { pequena: 'Pequeña', normal: 'Normal', grande: 'Grande' };
+export const WALL_LABEL: Record<WallSpeed, string> = { rapido: 'Rápido', normal: 'Normal', lento: 'Lento', sin: 'Sin muro' };
+export const DISCONNECT_LABEL: Record<DisconnectPolicy, string> = { bot: 'Un bot lleva su tributo', caer: 'Cae pasados unos minutos' };
 
 export const RoomNameSchema = z.string().transform(cleanText).pipe(z.string().min(3, 'El nombre de la sala necesita al menos 3 caracteres').max(40));
 
@@ -94,9 +98,3 @@ export interface RoomPreviewDTO {
   createdAt: string;
   isMember: boolean;
 }
-
-export const PACE_LABEL: Record<RoomConfig['pace'], string> = { rapida: 'Rápida', estandar: 'Estándar', larga: 'Larga', ilimitada: 'Ilimitada' };
-export const ZONE_LABEL: Record<RoomConfig['zone'], string> = { desactivada: 'Desactivada', lenta: 'Lenta', normal: 'Normal', rapida: 'Rápida' };
-export const EVENTS_LABEL: Record<RoomConfig['eventIntensity'], string> = { baja: 'Baja', media: 'Media', alta: 'Alta', caos: 'Caos' };
-export const GAME_ENGINE_LABEL: Record<RoomConfig['gameEngine'], string> = { actual: 'El de ahora', accion: 'Prueba de acción (nuevo)' };
-export const MAPSIZE_LABEL: Record<RoomConfig['mapSize'], string> = { pequeno: 'Pequeño (64²)', mediano: 'Mediano (96²)', grande: 'Grande (128²)' };

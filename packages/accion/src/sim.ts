@@ -82,8 +82,14 @@ function nuevoJugador(p: JugadorInicial, idx: number): Jugador {
 
 /** Crea un episodio: arena, tributos en sus plataformas y cuenta atrás. */
 /** `plataformas`: pasos de cuenta atrás en las plataformas (por defecto 10 s; las pruebas la acortan). */
-export function crearPartida(semilla: number, iniciales: JugadorInicial[], plataformas: number = AJ.plataformas): Estado {
-  const arena = crearArena(semilla, iniciales.length);
+/** Opciones de la sala que cambian la partida: tamaño de la arena y ritmo del muro. */
+export interface OpcionesPartida {
+  escalaArena?: number;
+  ritmoMuro?: number;
+}
+
+export function crearPartida(semilla: number, iniciales: JugadorInicial[], plataformas: number = AJ.plataformas, opciones: OpcionesPartida = {}): Estado {
+  const arena = crearArena(semilla, iniciales.length, opciones.escalaArena ?? 1);
   const est: Estado = {
     semilla,
     tick: 0,
@@ -96,6 +102,7 @@ export function crearPartida(semilla: number, iniciales: JugadorInicial[], plata
     suelo: [],
     cofres: arena.cofres.map((c) => ({ ...c, estado: 0 })),
     muro: arena.r + 1,
+    ritmoMuro: opciones.ritmoMuro ?? 1,
     sigId: 1,
     eventos: [],
     ganador: -1,
@@ -236,7 +243,7 @@ export function paso(est: Estado, entradas: (Entrada | undefined)[]): void {
     for (const j of est.jugadores) j.plataforma = -1;
     ev(est, 'gong', 0, 0);
   }
-  if (est.fase === 'juego') est.muro = radioMuro(est.tick - est.tGong, est.jugadores.length, est.arena.r);
+  if (est.fase === 'juego') est.muro = radioMuro(est.tick - est.tGong, est.jugadores.length, est.arena.r, est.ritmoMuro);
   const es = est.jugadores.map((j) => entradas[j.idx] ?? { ...QUIETO, b: j.prevB });
   for (const j of est.jugadores) if (j.vivo) actuar(est, j, es[j.idx]);
   for (const j of est.jugadores) {

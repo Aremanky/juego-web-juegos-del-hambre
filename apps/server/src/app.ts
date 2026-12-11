@@ -20,7 +20,6 @@ import { registerHistoryRoutes } from './modules/history/routes';
 import { registerFeedbackRoutes } from './modules/feedback/routes';
 import { registerAdminRoutes } from './modules/admin/routes';
 import { registerModelRoutes } from './modules/models/routes';
-import { registerPieceRoutes } from './modules/pieces/routes';
 import { createRealtime } from './realtime/io';
 
 export interface BuiltApp {
@@ -94,7 +93,6 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
   registerHistoryRoutes(app, ctx);
   registerFeedbackRoutes(app, ctx);
   registerAdminRoutes(app, ctx);
-  registerPieceRoutes(app, ctx);
   await registerModelRoutes(app, ctx);
 
   app.get('/api/health', async (_req, reply) => {

@@ -78,7 +78,7 @@ export function Landing() {
           </div>
           <div className="mini-board">
             {BOARD.map(({ d, f, m }) => (
-              <div key={d.id} className="mini-col" style={{ ['--dc' as string]: d.color }} title={`${d.name}: ${d.perk}`}>
+              <div key={d.id} className="mini-col" style={{ ['--dc' as string]: d.color }} title={`${d.name}: ${d.industry}`}>
                 <span className="mini-num display">{d.roman}</span>
                 <MiniSlot s={f} />
                 <MiniSlot s={m} />

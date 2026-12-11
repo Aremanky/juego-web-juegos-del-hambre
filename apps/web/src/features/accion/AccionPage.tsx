@@ -22,7 +22,7 @@ interface Opciones {
   graficos: Graficos;
 }
 
-const GRAFICOS: Graficos[] = ['auto', 'alta', 'baja', '2d'];
+const GRAFICOS: Graficos[] = ['auto', 'alta', 'baja'];
 
 const CLAVE_OPCIONES = 'ceniza.accion.opciones';
 
@@ -38,7 +38,7 @@ function leerOpciones(): Opciones {
 
 const sinSuscripcion = () => () => undefined;
 
-/** Pantalla de la prueba de acción (fase 1 del rediseño): lienzo, HUD y controles. */
+/** Pantalla del juego de acción: lienzo, HUD y controles. */
 export function AccionPage({ lobby }: { lobby: LobbyState }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const lienzo3d = useRef<HTMLCanvasElement>(null);
@@ -80,14 +80,33 @@ export function AccionPage({ lobby }: { lobby: LobbyState }) {
   return (
     <div className={`accion${tactil ? ' is-tactil' : ''}`}>
       <canvas ref={lienzo3d} className="accion-lienzo3d" aria-hidden="true" />
-      <canvas ref={lienzo} className="accion-lienzo" aria-label="Arena de la prueba de acción" />
+      <canvas ref={lienzo} className="accion-lienzo" aria-label="Arena" />
       {cliente && ui && (
         <>
           <Hud ui={ui} lobby={lobby} cliente={cliente} opciones={opciones} setOpciones={setOpciones} tactil={tactil} />
           {tactil && ui.yo?.vivo && !ui.fin && <TactilControles controles={cliente.controles} yo={ui.yo} />}
           {ui.fin && <Resultados ui={ui} lobby={lobby} />}
+          {ui.sin3d && <AvisoSin3d motivo={ui.sin3d} />}
         </>
       )}
+    </div>
+  );
+}
+
+/** Se juega en la vista 2D sencilla aunque se quería 3D: se avisa una vez (se cierra solo o con el botón). */
+function AvisoSin3d({ motivo }: { motivo: string }) {
+  const [cerrado, setCerrado] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setCerrado(true), 20_000);
+    return () => clearTimeout(t);
+  }, []);
+  if (cerrado) return null;
+  return (
+    <div className="acc-aviso" role="status">
+      <span>{motivo}: se juega en la vista 2D sencilla. Prueba con otro navegador o activa la aceleración por hardware.</span>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCerrado(true)}>
+        Entendido
+      </button>
     </div>
   );
 }
@@ -155,7 +174,6 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
                 <option value="auto">Automático (3D si hay gráfica)</option>
                 <option value="alta">3D alto</option>
                 <option value="baja">3D ligero</option>
-                <option value="2d">2D (caja gris)</option>
               </select>
             </label>
             <ConfirmButton className="btn btn-ghost" confirmText="¿Salir de la sala? Pulsa otra vez" onConfirm={() => void salir()}>

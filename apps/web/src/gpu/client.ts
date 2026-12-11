@@ -54,12 +54,6 @@ export function stylizePortrait(image: Pixels, mode: JobMode, onProgress?: (p: P
   return run({ job: 'estilo', mode, image: { ...image, data: copy } }, [copy.buffer], onProgress);
 }
 
-/** Imagen de 512×512 para una pieza nueva (desde una descripción y, si se da, una foto). */
-export function generatePieceImage(req: { prompt: string; seed: number; init: Uint8ClampedArray | null; strength: number }, mode: JobMode, onProgress?: (p: Progress) => void) {
-  const init = req.init ? new Uint8ClampedArray(req.init) : null;
-  return run({ job: 'pieza', mode, ...req, init }, init ? [init.buffer] : [], onProgress);
-}
-
 /** Cierra el worker y suelta los modelos cargados. */
 export function disposeGpu(): void {
   worker?.terminate();

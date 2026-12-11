@@ -20,9 +20,6 @@
     "test:e2e": "playwright test",
     "db:generate": "npm run db:generate -w @ceniza/server",
     "db:migrate": "npm run db:migrate -w @ceniza/server",
-    "balance": "npm run balance -w @ceniza/engine",
-    "simular": "npm run simular -w @ceniza/engine",
-    "load": "npm run load -w @ceniza/server",
     "models": "tsx scripts/models.ts"
   },
   "devDependencies": {

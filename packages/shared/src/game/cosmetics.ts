@@ -1,26 +1,5 @@
-/** Estrategias preconfiguradas (GDD §5.8) y opciones estéticas (§5.9). */
-export const COMBAT_STRATEGIES = ['agresiva', 'equilibrada', 'defensiva', 'huidiza'] as const;
-export type CombatStrategy = (typeof COMBAT_STRATEGIES)[number];
-export const COMBAT_STRATEGY_LABEL: Record<CombatStrategy, string> = {
-  agresiva: 'Agresiva',
-  equilibrada: 'Equilibrada',
-  defensiva: 'Defensiva',
-  huidiza: 'Huidiza',
-};
-
-export const FLEE_THRESHOLDS = [0.2, 0.35, 0.5] as const;
-export type FleeThreshold = (typeof FLEE_THRESHOLDS)[number];
-
-export const ALLIANCE_POLICIES = ['aceptar', 'evaluar', 'rechazar'] as const;
-export type AlliancePolicy = (typeof ALLIANCE_POLICIES)[number];
-export const ALLIANCE_POLICY_LABEL: Record<AlliancePolicy, string> = {
-  aceptar: 'Aceptar siempre',
-  evaluar: 'Evaluar (IA)',
-  rechazar: 'Rechazar siempre',
-};
-
 /**
- * Colores de jugador: pigmentos apagados que conviven con el hollín y el oro
+ * Opciones estéticas del personaje. Colores de jugador: pigmentos apagados que conviven con el hollín y el oro
  * (ascua, ocre, sangre de buey, verdín, cobalto, ciruela, rubia, musgo, pino,
  * arena, hueso, terracota, glaciar, azafrán, rosa ceniza y pizarra).
  */

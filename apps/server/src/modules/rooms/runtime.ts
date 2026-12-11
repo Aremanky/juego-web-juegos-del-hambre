@@ -1,18 +1,13 @@
 import {
-  DAY_NIGHT_BY_PACE,
   CharacterSchema,
   DISTRICT_COUNT,
-  DIFFICULTY_KEYS,
   GENDER_LABEL,
   MAX_PER_GENDER,
   Rng,
   createBot,
   mergeRoomConfig,
   randomSeed,
-  rebalanceBot,
-  summarizeBuild,
   toPublicCharacter,
-  type BotSettings,
   type Character,
   type ChatMessageDTO,
   type Gender,
@@ -21,14 +16,9 @@ import {
   type RoomConfig,
   type RoomConfigPatch,
   type RoomStatus,
-  EPITHETS,
   appearanceOf,
-  PLAYER_COLORS,
-  pickBotName,
   withoutLockedPieces,
 } from '@ceniza/shared';
-import type { ComputeCaps, ComputeResult, PieceOrder } from '@ceniza/shared';
-import { readFile } from 'node:fs/promises';
 import { AccionRuntime, type FinEpisodio } from '../accion/runtime';
 import type { EpisodeRepository } from '../episodes/repository';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
@@ -37,13 +27,18 @@ import type { SessionUser } from '../auth/service';
 import type { TemplateService } from '../characters/service';
 import { portraitPhotoIds, withPhotoVersions } from '../characters/service';
 import type { PhotoService } from '../photos/service';
-import type { PieceService } from '../pieces/service';
 import type { ChatService } from '../chat/service';
 import type { ParticipantRow, RoomRepository, RoomRow } from './repository';
-import { MAP_SIZES, createWorld, serializeWorld, setConnected, setLinePool } from '@ceniza/engine';
-import { BrokerError, ComputeBroker } from '../compute/broker';
-import type { MatchRepository } from '../matches/repository';
-import { MatchRuntime, type MatchDeps, type MatchHost, type MatchTimings } from '../matches/runtime';
+
+/** Tiempos de la sala (se acortan en las pruebas). */
+export interface MatchTimings {
+  /** Cuenta atrás del lobby cuando todos están preparados. */
+  lobbyCountdownMs: number;
+  /** Espera hasta la revancha automática. */
+  revanchaMs?: number;
+  /** Cuenta atrás en las plataformas. */
+  plataformasMs?: number;
+}
 
 /** Lo mínimo que el lobby necesita del transporte en tiempo real (desacoplado de Socket.IO para poder probarlo). */
 export interface RoomIO {
@@ -56,13 +51,10 @@ export interface RuntimeDeps {
   repo: RoomRepository;
   templates: TemplateService;
   photos: PhotoService;
-  /** Piezas generadas: las que se encargan a quien presta su GPU se guardan aquí (0.9.2). */
-  pieces: PieceService;
   chat: ChatService;
   io: RoomIO;
   log: { warn(obj: unknown, msg?: string): void; error(obj: unknown, msg?: string): void };
-  matches: MatchRepository;
-  /** 0.13: episodios del juego de acción (historial y logros). */
+  /** Episodios del juego de acción (historial y logros). */
   episodes: EpisodeRepository;
   timings: MatchTimings;
   hostOfflineTransferMs?: number;
@@ -77,7 +69,6 @@ interface PState {
   addedByUserId: string | null;
   addedByName: string | null;
   character: Character | null;
-  bot: BotSettings | null;
   slotDistrict: number | null;
   slotGender: Gender | null;
   ready: boolean;
@@ -106,12 +97,8 @@ export class RoomRuntime {
   private cids = new Map<string, Promise<unknown>>();
   private lastAddBotAt = new Map<string, number>();
   private broadcastPending = false;
-  /** Partida en curso o terminada (para enseñar el resultado). */
-  match: MatchRuntime | null = null;
-  /** 0.10: prueba de acción del rediseño (en memoria, sin fila de partida). */
+  /** El juego de acción: los episodios viven en memoria (al terminar se guarda su resultado). */
   accion: AccionRuntime | null = null;
-  /** 0.9.1: trabajos para la GPU del anfitrión (frases de los bots con un modelo de lenguaje). */
-  readonly compute: ComputeBroker;
   private countdownTimer: NodeJS.Timeout | null = null;
   private countdownEndsAt: number | null = null;
 
@@ -126,37 +113,20 @@ export class RoomRuntime {
     this.status = room.status;
     this.config = mergeRoomConfig(room.config, undefined);
     this.createdAt = room.createdAt;
-    this.compute = new ComputeBroker(
-      {
-        emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
-        notifyUser: (userId, event, payload) => {
-          for (const socketId of this.presence.get(userId) ?? []) this.deps.io.emitToSocket(socketId, event, payload);
-        },
-        savePiece: (userId, slot, label, png) => this.deps.pieces.create(userId, slot, label, png),
-        setTimer: (fn, ms) => setTimeout(fn, ms).unref(),
-        clearTimer: (t) => clearTimeout(t as NodeJS.Timeout),
-      },
-      () => this.hostUserId,
-    );
   }
 
   static async load(deps: RuntimeDeps, room: RoomRow): Promise<RoomRuntime> {
     const rt = new RoomRuntime(deps, room);
     const { rows, names } = await deps.repo.activeParticipants(room.id);
     for (const r of rows) rt.participants.set(r.id, rt.toPState(r, names));
-    if (room.status === 'lobby' || room.status === 'starting') rt.hostOfflineSince = Date.now();
-    if (room.status === 'in_game' || room.status === 'finished') {
-      const row = room.status === 'in_game' ? await deps.matches.active(room.id) : await deps.matches.latest(room.id);
-      if (row) {
-        rt.match = MatchRuntime.restore(row, rt.matchHost(), rt.matchDeps());
-        setLinePool(rt.match.world, rt.compute.pool);
-        rt.match.start();
-      } else if (room.status === 'in_game') {
-        // Estado incoherente (sala en juego sin partida guardada): vuelve al lobby.
-        rt.status = 'lobby';
-        await deps.repo.updateRoom(room.id, { status: 'lobby' });
-      }
+    // Los episodios viven en memoria: tras un reinicio, una sala que estaba jugando vuelve a la preparación.
+    if (room.status === 'in_game' || room.status === 'paused' || room.status === 'starting') {
+      rt.status = 'lobby';
+      await deps.repo.updateRoom(room.id, { status: 'lobby' });
+      await deps.repo.unreadyAll(room.id);
+      for (const h of rt.humans()) h.ready = false;
     }
+    if (rt.status === 'lobby') rt.hostOfflineSince = Date.now();
     return rt;
   }
 
@@ -183,12 +153,9 @@ export class RoomRuntime {
     this.socketUsers.delete(socketId);
     const set = this.presence.get(userId);
     set?.delete(socketId);
-    this.match?.detach(socketId);
-    this.compute.detach(socketId);
     if (set && set.size === 0) {
       this.presence.delete(userId);
       if (userId === this.hostUserId) this.hostOfflineSince = Date.now();
-      this.match?.userPresence(userId, false);
     }
     this.lastActivity = Date.now();
     this.scheduleBroadcast();
@@ -199,52 +166,12 @@ export class RoomRuntime {
       if (notice) this.deps.io.emitToSocket(socketId, notice.event, notice.payload);
       this.deps.io.leaveChannel(socketId, roomChannel(this.id));
       this.socketUsers.delete(socketId);
-      this.match?.detach(socketId);
     }
     this.presence.delete(userId);
   }
 
   // ------------------------------------------------------------------ difusión
-  /** Un navegador de la sala ofrece (o deja de ofrecer) su GPU para las frases de los bots. */
-  offerCompute(user: SessionUser, socketId: string, caps: ComputeCaps): void {
-    if (this.socketUsers.get(socketId) !== user.id) throw invalidState('No estás en esta sala');
-    this.compute.offer(socketId, user.id, caps);
-    this.refreshCompute();
-  }
-
-  computeResult(socketId: string, r: ComputeResult): void {
-    this.compute.result(socketId, r);
-  }
-
-  /**
-   * Encargar una pieza a quien presta su GPU en la sala (0.9.2). La foto de partida, si la hay, es suya: se manda su
-   * retrato recortado (512 px), el mismo que verían en la sala.
-   */
-  async requestPiece(user: SessionUser, socketId: string, o: PieceOrder): Promise<{ ahead: number }> {
-    if (this.socketUsers.get(socketId) !== user.id) throw invalidState('No estás en esta sala');
-    let init: string | null = null;
-    if (o.photoId) {
-      const v = (await this.deps.photos.ownedVersions(user.id, [o.photoId])).get(o.photoId);
-      if (v === undefined) throw notFound('Esa foto no es tuya');
-      const buf = await readFile(this.deps.photos.filePath(user.id, o.photoId, 'avatar', v)).catch(() => null);
-      if (!buf) throw notFound('No se encuentra la foto');
-      init = `data:image/webp;base64,${buf.toString('base64')}`;
-    }
-    try {
-      return this.compute.requestPiece({ userId: user.id, slot: o.slot, desc: o.desc, init });
-    } catch (e) {
-      if (e instanceof BrokerError) throw invalidState(e.message);
-      throw e;
-    }
-  }
-
-  /** Caracteres de los bots de la sala: para ellos se piden frases. */
-  private refreshCompute() {
-    this.compute.setPersonalities([...this.participants.values()].flatMap((p) => (p.kind === 'bot' && p.bot ? [p.bot.personality] : [])));
-  }
-
   private scheduleBroadcast() {
-    this.refreshCompute();
     if (this.broadcastPending) return;
     this.broadcastPending = true;
     setImmediate(() => {
@@ -286,7 +213,6 @@ export class RoomRuntime {
       addedByUserId: r.addedByUserId,
       addedByName: a?.displayName ?? null,
       character: r.character ?? null,
-      bot: r.bot ?? null,
       slotDistrict: r.slotDistrict ?? null,
       slotGender: r.slotGender ?? null,
       ready: r.ready,
@@ -394,8 +320,8 @@ export class RoomRuntime {
     const reasons: string[] = [];
     if (this.status !== 'lobby') reasons.push('La partida ya ha empezado.');
     if (this.participants.size < 2) reasons.push('Hacen falta al menos 2 participantes (puedes añadir bots).');
-    const noChar = this.humans().filter((h) => !h.character || !summarizeBuild(h.character, this.config.attributePoints).valid);
-    if (noChar.length) reasons.push(`Sin personaje válido: ${noChar.map((p) => p.displayName ?? 'alguien').join(', ')}.`);
+    const noChar = this.humans().filter((h) => !h.character);
+    if (noChar.length) reasons.push(`Sin personaje: ${noChar.map((p) => p.displayName ?? 'alguien').join(', ')}.`);
     return reasons;
   }
 
@@ -434,7 +360,6 @@ export class RoomRuntime {
   private participantDTO(p: PState, viewerId: string): LobbyParticipant {
     const isSelf = p.kind === 'human' && p.userId === viewerId;
     const full = isSelf || p.kind === 'bot';
-    const summary = p.character ? summarizeBuild(p.character, this.config.attributePoints) : null;
     return {
       id: p.id,
       kind: p.kind,
@@ -448,9 +373,6 @@ export class RoomRuntime {
       slot: { district: p.slotDistrict, gender: p.slotGender },
       character: full ? p.character : null,
       publicCharacter: p.character ? toPublicCharacter({ ...p.character, district: p.slotDistrict }) : null,
-      bot: p.bot,
-      buildValid: !!summary?.valid,
-      buildIssues: full && summary ? summary.issues.map((i) => i.message) : [],
       lastEditedBy: p.lastEditedBy,
       joinedAt: p.joinedAt,
     };
@@ -487,10 +409,6 @@ export class RoomRuntime {
       }
       this.attach(user.id, socketId);
       this.accion?.attach(socketId, user.id);
-      if (this.match) {
-        this.match.attach(socketId, user.id);
-        this.match.userPresence(user.id, true);
-      }
       this.lastActivity = Date.now();
       this.scheduleBroadcast();
       return this.stateFor(user.id);
@@ -537,10 +455,8 @@ export class RoomRuntime {
     return this.queue.run(async () => {
       const p = this.requireHuman(user.id);
       if (this.status === 'in_game' || this.status === 'finished') {
-        if (this.match && !this.match.finished && this.match.world.actors.some((a) => a.id === p.id && a.alive)) this.match.forfeit(user.id);
         this.accion?.abandonar(user.id);
         this.detachUser(user.id);
-        this.match?.userPresence(user.id, false);
         this.scheduleBroadcast();
         return;
       }
@@ -579,7 +495,7 @@ export class RoomRuntime {
       this.queue.run(async () => {
         this.assertLobby();
         const p = this.requireHuman(user.id);
-        const c = await this.deps.templates.prepareOwnCharacter(user.id, raw, { requireValid: false });
+        const c = await this.deps.templates.prepareOwnCharacter(user.id, raw);
         await this.storeHumanCharacter(p, c);
       }),
     );
@@ -624,11 +540,7 @@ export class RoomRuntime {
     return this.queue.run(async () => {
       this.assertLobby();
       const p = this.requireHuman(user.id);
-      if (ready) {
-        if (!p.character) throw invalidState('Elige un personaje antes de prepararte');
-        const s = summarizeBuild(p.character, this.config.attributePoints);
-        if (!s.valid) throw invalidState(`Tu personaje no cumple las reglas de la sala: ${s.issues.map((i) => i.message).join(' ')}`);
-      }
+      if (ready && !p.character) throw invalidState('Elige un personaje antes de prepararte');
       if (p.ready === ready) return;
       await this.deps.repo.updateParticipant(p.id, { ready });
       p.ready = ready;
@@ -650,13 +562,12 @@ export class RoomRuntime {
         const f = this.genderCount('F', null);
         const gender: Gender = !this.genderHasRoom('M', null) ? 'F' : !this.genderHasRoom('F', null) ? 'M' : m === f ? rng.pick(['M', 'F'] as const) : m < f ? 'M' : 'F';
         const district = this.randomFreeDistrict(gender, null, rng);
-        const spec = createBot({ rng, budget: this.config.attributePoints, difficulty: this.config.botsDefaultDifficulty, gender, district, takenNames: this.takenNames() });
+        const character = createBot({ rng, gender, district, takenNames: this.takenNames() });
         const row = await this.deps.repo.insertParticipant({
           roomId: this.id,
           kind: 'bot',
           addedByUserId: user.id,
-          character: spec.character,
-          bot: spec.settings,
+          character,
           slotDistrict: district,
           slotGender: gender,
           ready: true,
@@ -665,7 +576,7 @@ export class RoomRuntime {
         this.participants.set(row.id, this.toPState(row, new Map([[user.id, { username: user.username, displayName: user.displayName }]])));
         this.lastActivity = Date.now();
         this.scheduleBroadcast();
-        void this.system(`${user.displayName} ha añadido al bot ${spec.character.name}.`);
+        void this.system(`${user.displayName} ha añadido al bot ${character.name}.`);
         return { botId: row.id };
       }),
     );
@@ -676,65 +587,46 @@ export class RoomRuntime {
     if (this.config.botsWhoCanAdd === 'anfitrion' && userId !== this.hostUserId) throw forbidden('El anfitrión ha restringido la gestión de bots');
   }
 
-  updateBot(user: SessionUser, botId: string, rawCharacter: unknown | undefined, settings: BotSettings | undefined, cid?: string): Promise<void> {
+  /** Editar un bot: identidad y apariencia, como un personaje propio (sin piezas de logros). */
+  updateBot(user: SessionUser, botId: string, rawCharacter: unknown, cid?: string): Promise<void> {
     return this.idempotent(user.id, cid, () =>
       this.queue.run(async () => {
         this.assertLobby();
         this.assertCanEditBots(user.id);
         const b = this.bot(botId);
-        let character = b.character!;
-        if (rawCharacter !== undefined) {
-          let c = parseOrThrow(CharacterSchema, rawCharacter);
-          // Las piezas de logros no se ganan para un bot: se quitan. Las generadas son de su dueño: tampoco.
-          c = { ...c, look: withoutLockedPieces(c.look) };
-          if (c.look?.decals) c = { ...c, look: { ...c.look, decals: undefined } };
-          // Fotos nuevas: deben ser del editor. Las que ya tenía el bot se conservan.
-          const current = new Set(portraitPhotoIds(b.character!));
-          const ids = portraitPhotoIds(c);
-          const fresh = ids.filter((id) => !current.has(id));
-          const versions = new Map([...(await this.deps.photos.versions(ids.filter((id) => current.has(id)))), ...(await this.deps.photos.ownedVersions(user.id, fresh))]);
-          c = withPhotoVersions(c, versions);
-          const s = summarizeBuild(c, this.config.attributePoints);
-          if (!s.valid) throw badRequest(s.issues.map((i) => i.message).join(' '));
-          if (this.nameTaken(c.name, b.id)) throw conflict(`Ya hay un participante llamado «${c.name}»`);
-          const placed = this.placeCharacter(c, b, new Rng(randomSeed()));
-          character = { ...c, district: placed.district };
-          b.slotDistrict = placed.district;
-          b.slotGender = placed.gender;
-        }
-        const bot = settings ?? b.bot!;
-        await this.deps.repo.updateParticipant(b.id, { character, bot, slotDistrict: b.slotDistrict, slotGender: b.slotGender, lastEditedBy: user.displayName });
+        let c = parseOrThrow(CharacterSchema, rawCharacter);
+        // Las piezas de logros no se ganan para un bot: se quitan.
+        c = { ...c, look: withoutLockedPieces(c.look) };
+        // Fotos nuevas: deben ser del editor. Las que ya tenía el bot se conservan.
+        const current = new Set(portraitPhotoIds(b.character!));
+        const ids = portraitPhotoIds(c);
+        const fresh = ids.filter((id) => !current.has(id));
+        const versions = new Map([...(await this.deps.photos.versions(ids.filter((id) => current.has(id)))), ...(await this.deps.photos.ownedVersions(user.id, fresh))]);
+        c = withPhotoVersions(c, versions);
+        if (this.nameTaken(c.name, b.id)) throw conflict(`Ya hay un participante llamado «${c.name}»`);
+        const placed = this.placeCharacter(c, b, new Rng(randomSeed()));
+        const character = { ...c, district: placed.district };
+        b.slotDistrict = placed.district;
+        b.slotGender = placed.gender;
+        await this.deps.repo.updateParticipant(b.id, { character, slotDistrict: b.slotDistrict, slotGender: b.slotGender, lastEditedBy: user.displayName });
         b.character = character;
-        b.bot = bot;
         b.lastEditedBy = user.displayName;
         this.scheduleBroadcast();
       }),
     );
   }
 
-  rerollBot(user: SessionUser, botId: string, what: 'attributes' | 'identity' | 'avatar' | 'all'): Promise<void> {
+  /** «Otro al azar»: el bot cambia de nombre, color, marco y aspecto (conserva su plaza). */
+  rerollBot(user: SessionUser, botId: string): Promise<void> {
     return this.queue.run(async () => {
       this.assertLobby();
       this.assertCanEditBots(user.id);
       const b = this.bot(botId);
-      const rng = new Rng(randomSeed());
-      let c = b.character!;
-      let settings = b.bot!;
       const taken = this.takenNames();
-      taken.delete(c.name.toLowerCase());
-      if (what === 'attributes') c = rebalanceBot(rng, c, settings, this.config.attributePoints);
-      if (what === 'avatar') c = { ...c, portrait: { kind: 'generated', seed: randomSeed() } };
-      if (what === 'identity') {
-        c = { ...c, name: pickBotName(rng, c.gender, taken), epithet: rng.chance(0.6) ? rng.pick(EPITHETS)[c.gender] : '', color: rng.pick(PLAYER_COLORS), portrait: { kind: 'generated', seed: randomSeed() } };
-      }
-      if (what === 'all') {
-        const spec = createBot({ rng, budget: this.config.attributePoints, difficulty: settings.difficulty, gender: c.gender, district: b.slotDistrict, takenNames: taken });
-        c = spec.character;
-        settings = spec.settings;
-      }
-      await this.deps.repo.updateParticipant(b.id, { character: c, bot: settings, lastEditedBy: user.displayName });
+      taken.delete(b.character!.name.toLowerCase());
+      const c = createBot({ rng: new Rng(randomSeed()), gender: b.character!.gender, district: b.slotDistrict, takenNames: taken });
+      await this.deps.repo.updateParticipant(b.id, { character: c, lastEditedBy: user.displayName });
       b.character = c;
-      b.bot = settings;
       b.lastEditedBy = user.displayName;
       this.scheduleBroadcast();
     });
@@ -786,19 +678,9 @@ export class RoomRuntime {
       this.assertHost(user.id);
       const next = mergeRoomConfig(this.config, patch);
       if (next.maxParticipants < this.participants.size) throw badRequest(`Ya hay ${this.participants.size} participantes: no puedes bajar el máximo a ${next.maxParticipants}`);
-      const budgetChanged = next.attributePoints !== this.config.attributePoints;
       await this.deps.repo.updateRoom(this.id, { config: next, ...(name ? { name } : {}) });
       this.config = next;
       if (name) this.name = name;
-      // Bots que dejan de cumplir el presupuesto: se reequilibran solos.
-      if (budgetChanged) {
-        const rng = new Rng(randomSeed());
-        for (const b of this.bots()) {
-          if (summarizeBuild(b.character!, next.attributePoints).valid) continue;
-          b.character = rebalanceBot(rng, b.character!, b.bot!, next.attributePoints);
-          await this.deps.repo.updateParticipant(b.id, { character: b.character });
-        }
-      }
       await this.deps.repo.unreadyAll(this.id);
       for (const h of this.humans()) h.ready = false;
       void this.system(`${user.displayName} ha cambiado la configuración. Todos deben volver a prepararse.`);
@@ -829,11 +711,10 @@ export class RoomRuntime {
     return { humans: this.participants.size - bots, bots };
   }
 
-  /** Administración: cierra la sala. Si hay una partida viva, termina sin ganador y se guarda. */
+  /** Administración: cierra la sala. Si hay un episodio en marcha, se corta sin guardarlo. */
   adminClose(): Promise<void> {
     return this.queue.run(async () => {
       this.cancelCountdown();
-      if (this.match && !this.match.finished) await this.match.abort();
       this.accion?.dispose();
       this.accion = null;
       this.status = 'closed';
@@ -891,25 +772,7 @@ export class RoomRuntime {
     });
   }
 
-  private matchHost(): MatchHost {
-    return {
-      sockets: () => this.socketUsers.entries(),
-      isOnline: (userId) => this.isOnline(userId),
-      onFinished: async (winnerId) => {
-        this.status = 'finished';
-        await this.deps.repo.updateRoom(this.id, { status: 'finished', finishedAt: new Date() });
-        const w = winnerId ? this.participants.get(winnerId) : undefined;
-        void this.system(w?.character ? `${w.character.name} gana la partida.` : 'La partida ha terminado.');
-        this.scheduleBroadcast();
-      },
-    };
-  }
-
-  private matchDeps(): MatchDeps {
-    return { repo: this.deps.matches, io: this.deps.io, log: this.deps.log, timings: this.deps.timings };
-  }
-
-  /** Crea el mundo: plazas libres asignadas, anillo de salida y presentación. */
+  /** Empieza el juego: plazas libres asignadas y primer episodio. */
   private async createMatch(): Promise<void> {
     const rng = new Rng(randomSeed());
     const list = [...this.participants.values()].sort((a, b) => a.joinedAt - b.joinedAt);
@@ -922,50 +785,10 @@ export class RoomRuntime {
       await this.deps.repo.updateParticipant(p.id, { slotDistrict: d, character: p.character });
     }
     const players = list.filter((p) => p.character && p.slotGender && p.slotDistrict != null);
-    if (this.config.gameEngine === 'accion') return this.createAccion(players);
-    const seed = this.config.seed || randomSeed();
-    const t = this.deps.timings;
-    const world = createWorld({
-      seed,
-      mapSize: MAP_SIZES[this.config.mapSize],
-      actors: players.map((p) => ({ id: p.id, kind: p.kind, userId: p.userId, character: p.character!, district: p.slotDistrict!, gender: p.slotGender!, bot: p.bot })),
-      rules: {
-        visibility: this.config.visibility,
-        pauseVote: this.config.pauseVote,
-        disconnectPolicy: this.config.disconnectPolicy,
-        disconnectGraceMs: this.config.disconnectGraceMin * 60_000,
-        presentationMs: t.presentationMs,
-        countdownMs: t.countdownMs,
-        dayMs: t.dayMs ?? DAY_NIGHT_BY_PACE[this.config.pace].dayMs,
-        nightMs: t.nightMs ?? DAY_NIGHT_BY_PACE[this.config.pace].nightMs,
-        // Con el chat de partida desactivado no habla nadie, tampoco los bots.
-        speech: this.config.matchChat !== 'desactivado',
-        // Fase 9: ritmo, zona, intensidad de eventos, kit de inicio y tamaño de las alianzas.
-        pace: this.config.pace,
-        zone: this.config.zone,
-        events: this.config.eventIntensity,
-        startingKit: this.config.startingKit,
-        allianceMax: this.config.allianceMaxSize,
-        districtVictory: this.config.districtVictory,
-      },
-    });
-    for (const a of world.actors) if (a.kind === 'human' && a.userId && !this.isOnline(a.userId)) setConnected(world, a.id, false);
-    const row = await this.deps.matches.create(
-      { roomId: this.id, seed, config: this.config, snapshot: serializeWorld(world), status: world.phase },
-      players.map((p) => ({ participantId: p.id, kind: p.kind, userId: p.userId, character: p.character!, district: p.slotDistrict!, gender: p.slotGender! })),
-    );
-    this.status = 'in_game';
-    await this.deps.repo.updateRoom(this.id, { status: 'in_game', startedAt: new Date() });
-    this.match = new MatchRuntime(row.id, world, this.matchHost(), this.matchDeps());
-    // Las frases del modelo del anfitrión, si las hay (el mismo objeto: las que lleguen durante la partida también).
-    setLinePool(world, this.compute.pool);
-    this.match.start();
-    for (const [socketId, userId] of this.socketUsers) this.match.attach(socketId, userId);
-    void this.system('¡Empieza la partida! Presentación de los participantes.');
-    this.scheduleBroadcast();
+    await this.createAccion(players);
   }
 
-  /** Prueba de acción: partida en memoria; si el servidor se reinicia, la sala vuelve a la preparación. */
+  /** Juego de acción: episodios en memoria; si el servidor se reinicia, la sala vuelve a la preparación. */
   private async createAccion(players: PState[]): Promise<void> {
     this.accion?.dispose();
     this.accion = new AccionRuntime(
@@ -975,7 +798,6 @@ export class RoomRuntime {
         nombre: p.character!.name,
         distrito: p.slotDistrict!,
         color: p.character!.color,
-        dificultad: p.bot ? Math.max(0, DIFFICULTY_KEYS.indexOf(p.bot.difficulty)) : 1,
         aspecto: appearanceOf({ portrait: p.character!.portrait, color: p.character!.color, district: p.slotDistrict!, gender: p.character!.gender, name: p.character!.name, look: p.character!.look }),
         ficha: { name: p.character!.name, color: p.character!.color, district: p.slotDistrict!, frame: p.character!.frame, portrait: p.character!.portrait ?? null, look: p.character!.look ?? null },
       })),
@@ -987,11 +809,12 @@ export class RoomRuntime {
       },
       this.deps.timings.revanchaMs ?? 15_000,
       this.deps.timings.plataformasMs,
+      { arena: this.config.arena, muro: this.config.muro, desconexion: this.config.disconnectPolicy, graciaMs: this.config.disconnectGraceMin * 60_000 },
     );
     this.status = 'in_game';
     await this.deps.repo.updateRoom(this.id, { status: 'in_game', startedAt: new Date() });
     this.accion.empezar(this.config.seed ? semillaTexto(this.config.seed) : undefined);
-    void this.system('¡Empieza la prueba de acción! Todos a sus plataformas.');
+    void this.system('¡Empieza el juego! Todos a sus plataformas.');
     this.scheduleBroadcast();
   }
 
@@ -1032,7 +855,7 @@ export class RoomRuntime {
   }
 
   requireAccion(): AccionRuntime {
-    if (!this.accion) throw invalidState('Esta sala no tiene ninguna prueba de acción en marcha');
+    if (!this.accion) throw invalidState('Esta sala no tiene ningún episodio en marcha');
     this.lastActivity = Date.now();
     return this.accion;
   }
@@ -1054,23 +877,15 @@ export class RoomRuntime {
     });
   }
 
-  // ------------------------------------------------------------------ intenciones de partida
-  requireMatch(): MatchRuntime {
-    if (!this.match) throw invalidState('Esta sala no tiene ninguna partida en marcha');
-    this.lastActivity = Date.now();
-    return this.match;
-  }
-
-  /** Para el bucle de la partida guardando su instantánea (cierre o descarga de memoria). */
+  /** Para el bucle del episodio (cierre o descarga de memoria). */
   async dispose(): Promise<void> {
     if (this.countdownTimer) clearTimeout(this.countdownTimer);
     this.countdownTimer = null;
-    await this.match?.dispose();
     this.accion?.dispose();
   }
 }
 
-/** Semilla fija de la sala (texto) a número para la prueba de acción. */
+/** Semilla fija de la sala (texto) a número para el juego de acción. */
 function semillaTexto(t: string): number {
   let h = 2166136261;
   for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);

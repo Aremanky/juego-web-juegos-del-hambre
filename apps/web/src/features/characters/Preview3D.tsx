@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { appearanceOf, type Character } from '@ceniza/shared';
+import { Portrait } from '../../components/ui';
 import { webgl } from '../accion/webgl';
 import type { ModoVitrina, Vitrina } from '../accion/tres/vitrina';
-import { FigurePreview, type PreviewMode } from './AppearanceTab';
+
+export type PreviewMode = 'andar' | 'presentar' | 'celebrar' | 'burla';
 
 /**
  * Vista previa del editor en 3D, tal cual sale en la partida. Mientras se descarga el 3D (o si el navegador no
- * tiene WebGL, o falla) se ve la figura 2D de siempre.
+ * tiene WebGL, o falla) se ve su retrato.
  */
 export function Preview3D({ c, size = 150, mode = 'andar' }: { c: Character; size?: number; mode?: PreviewMode }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
@@ -54,7 +56,11 @@ export function Preview3D({ c, size = 150, mode = 'andar' }: { c: Character; siz
 
   return (
     <div className="preview3d" style={{ width: size, height: size * 1.25 }}>
-      {!listo && <FigurePreview c={c} size={size} mode={mode} />}
+      {!listo && (
+        <div className="preview3d-espera">
+          <Portrait portrait={c.portrait} look={c.look} color={c.color} frame={c.frame} size={Math.round(size * 0.7)} />
+        </div>
+      )}
       <canvas
         ref={lienzo}
         className="figure-preview preview3d-lienzo"

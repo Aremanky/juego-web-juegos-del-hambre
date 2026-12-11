@@ -1,5 +1,5 @@
 /**
- * Banco de ajuste de la prueba de acción: juega miles de episodios solo con bots y mide lo que pide el diseño
+ * Banco de ajuste del juego de acción: juega miles de episodios solo con bots y mide lo que pide el diseño
  * (primer encuentro, duración de las peleas, encuentros por jugador, golpes hasta caer, causas de las bajas y
  * duración del episodio), y lo compara con los objetivos.
  *

@@ -17,9 +17,9 @@ import {
   type JugadorMeta,
   type ResultadoEpisodio,
 } from '@ceniza/accion';
-import type { EpisodeCardDTO, EpisodeSavedDTO } from '@ceniza/shared';
+import type { ArenaSize, DisconnectPolicy, EpisodeCardDTO, EpisodeSavedDTO, WallSpeed } from '@ceniza/shared';
 
-/** Prueba de acción del rediseño (fase 1): partida en memoria, a 30 pasos por segundo. */
+/** Juego de acción: cada episodio vive en memoria y va a 30 pasos por segundo. */
 export interface AccionParticipante {
   id: string;
   /** null si es un bot. */
@@ -27,8 +27,6 @@ export interface AccionParticipante {
   nombre: string;
   distrito: number;
   color: string;
-  /** 0 fácil … 3 experto. */
-  dificultad: number;
   /** Apariencia resuelta del personaje (para el tributo 3D). */
   aspecto?: unknown;
   /** Cómo se ve en el historial (retrato del momento). */
@@ -53,6 +51,19 @@ export interface AccionHost {
   onFin(fin: FinEpisodio): Promise<{ id: string; logros: Map<string, string[]> } | null>;
 }
 
+/** Opciones de la sala que usa el juego de acción. */
+export interface OpcionesAccion {
+  arena: ArenaSize;
+  muro: WallSpeed;
+  /** Quien se desconecta: lo lleva un bot o cae pasados `graciaMs`. */
+  desconexion: DisconnectPolicy;
+  graciaMs: number;
+}
+
+const ESCALA_ARENA: Record<ArenaSize, number> = { pequena: 0.85, normal: 1, grande: 1.2 };
+const RITMO_MURO: Record<WallSpeed, number> = { rapido: 0.65, normal: 1, lento: 1.5, sin: Infinity };
+const OPCIONES_POR_DEFECTO: OpcionesAccion = { arena: 'normal', muro: 'normal', desconexion: 'bot', graciaMs: 3 * 60_000 };
+
 const PASO_MS = 1000 / HZ;
 /** Entradas guardadas por jugador como mucho (unos 200 ms); las más viejas se tiran. */
 const COLA_MAX = 6;
@@ -76,6 +87,8 @@ export class AccionRuntime {
   private revanchaTimer: ReturnType<typeof setTimeout> | null = null;
   private acumulado = 0;
   private antes = 0;
+  /** Desde cuándo está desconectado cada humano (para «cae pasados unos minutos»). */
+  private sinConexion = new Map<string, number>();
 
   constructor(
     participantes: AccionParticipante[],
@@ -83,6 +96,7 @@ export class AccionRuntime {
     private readonly revanchaMs = 15_000,
     /** Cuenta atrás en las plataformas (por defecto la del motor, 10 s). */
     private readonly plataformasMs?: number,
+    private readonly opciones: OpcionesAccion = OPCIONES_POR_DEFECTO,
   ) {
     this.ps = participantes;
   }
@@ -104,13 +118,15 @@ export class AccionRuntime {
     this.guardado = null;
     this.marcador = new Marcador(this.ps.length);
     this.empezado = new Date();
+    this.sinConexion.clear();
     this.eventos = [];
     this.colas = this.ps.map(() => []);
     this.ultima = this.ps.map(() => undefined);
     this.est = crearPartida(
       semilla,
-      this.ps.map((p) => ({ id: p.id, nombre: p.nombre, bot: p.userId == null, dificultad: p.dificultad })),
+      this.ps.map((p) => ({ id: p.id, nombre: p.nombre, bot: p.userId == null })),
       this.plataformasMs != null ? Math.round(this.plataformasMs / PASO_MS) : undefined,
+      { escalaArena: ESCALA_ARENA[this.opciones.arena], ritmoMuro: RITMO_MURO[this.opciones.muro] },
     );
     for (const [sid, uid] of this.host.sockets()) this.host.emit(sid, 'accion:inicio', this.inicioPara(uid));
     this.antes = performance.now();
@@ -185,9 +201,20 @@ export class AccionRuntime {
     const est = this.est;
     if (!est || this.fin) return;
     const entradas: (Entrada | undefined)[] = [];
+    const ahora = Date.now();
     for (const j of est.jugadores) {
       if (!j.vivo) continue;
       const p = this.ps[j.idx];
+      if (p.userId && this.host.isOnline(p.userId)) this.sinConexion.delete(p.userId);
+      else if (p.userId && this.opciones.desconexion === 'caer') {
+        // Sin conexión lo lleva un bot mientras dura la gracia; después, cae.
+        const desde = this.sinConexion.get(p.userId) ?? ahora;
+        this.sinConexion.set(p.userId, desde);
+        if (ahora - desde >= this.opciones.graciaMs) {
+          abandonar(est, j.idx);
+          continue;
+        }
+      }
       if (p.userId && this.host.isOnline(p.userId)) {
         // Sin entrada nueva se repite la última (movimiento y botones mantenidos).
         const e = this.colas[j.idx].shift() ?? this.ultima[j.idx];

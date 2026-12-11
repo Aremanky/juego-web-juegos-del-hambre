@@ -1,4 +1,3 @@
-import type { PieceSlotGen } from './pieces.js';
 /**
  * Apariencia del personaje animado del mapa (GDD §5.9). En el mapa nunca va la foto: va una figura con
  * piel, pelo, ropa y complementos. Lo que el jugador no elige en el editor de apariencia se deriva de
@@ -194,8 +193,6 @@ export interface Appearance {
   fringe: Fringe;
   streaks: Streaks;
   streakColor: string;
-  /** 0.9.1: piezas generadas (calcomanías de la cara o del pecho). */
-  decals: { id: string; slot: PieceSlotGen; x: number; y: number; s: number }[];
   // Fase 10 (Look v2).
   face: FaceShape;
   eyes: EyeShape;
@@ -356,6 +353,5 @@ export function appearanceOf(a: AppearanceInput): Appearance {
     fringe: L.fringe ?? 'ninguno',
     streaks: L.streaks ?? 'ninguna',
     streakColor: STREAK_COLORS[L.streakColor ?? 0] ?? STREAK_COLORS[0],
-    decals: (L.decals ?? []).map((d) => ({ id: d.id, slot: d.slot, x: d.x, y: d.y, s: d.s ?? 1 })),
   };
 }

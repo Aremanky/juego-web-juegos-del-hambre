@@ -1,10 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Crown, UserRoundX } from 'lucide-react';
-import {
-  DIFFICULTIES, DIFFICULTY_KEYS, DISTRICTS, GENDER_LABEL, PERSONALITIES, PERSONALITY_KEYS, PLAYSTYLES, PLAYSTYLE_KEYS, districtById,
-  type BotSettings, type Character, type Gender, type LobbyParticipant, type LobbyState,
-} from '@ceniza/shared';
-import { ConfirmButton, Modal, Portrait, Segmented } from '../../components/ui';
+import { Crown, Dices, Pencil, Trash2, UserRoundX } from 'lucide-react';
+import { DISTRICTS, GENDER_LABEL, districtById, type Character, type Gender, type LobbyParticipant, type LobbyState } from '@ceniza/shared';
+import { ConfirmButton, Modal, Portrait } from '../../components/ui';
 import { emitAck, newCid, SocketFailure } from '../../lib/socket';
 import { toast } from '../../stores/toast';
 import { CharacterEditor } from '../characters/CharacterEditor';
@@ -66,7 +63,7 @@ export function DistrictBoard({ state, onOpen }: { state: LobbyState; onOpen: (p
         </div>
         {DISTRICTS.map((d) => (
           <div key={d.id} className="board-col" style={{ ['--dc' as string]: d.color }} role="row">
-            <div className="board-head" title={`${d.name}: ${d.perk}`}>
+            <div className="board-head" title={`${d.name}: ${d.industry}`}>
               <span className="display board-num">{d.roman}</span>
               <span className="board-dname">{d.name}</span>
             </div>
@@ -98,6 +95,7 @@ export function DistrictBoard({ state, onOpen }: { state: LobbyState; onOpen: (p
 // ───────────────────────────────────────────────────────── lista de participantes
 export function ParticipantList({ state, onOpen }: { state: LobbyState; onOpen: (p: LobbyParticipant) => void }) {
   const isHost = state.me.isHost;
+  const canEditBots = state.room.status === 'lobby' && !!state.me.participantId && (state.room.config.botsWhoCanAdd === 'todos' || isHost);
   return (
     <ul className="plist">
       {state.participants.map((p) => {
@@ -110,16 +108,37 @@ export function ParticipantList({ state, onOpen }: { state: LobbyState; onOpen: 
               <span className="prow-text">
                 <strong>{nameOf(p)}</strong>
                 <span className="small muted">
-                  {p.kind === 'bot' ? `Bot ${PERSONALITIES[p.bot!.personality].name.toLowerCase()}, ${DIFFICULTIES[p.bot!.difficulty].name.toLowerCase()}. Lo añadió ${p.addedBy?.displayName ?? '—'}` : `${p.displayName}${p.isHost ? ', anfitrión' : ''}`}
+                  {p.kind === 'bot' ? `Bot. Lo añadió ${p.addedBy?.displayName ?? '—'}` : `${p.displayName}${p.isHost ? ', anfitrión' : ''}`}
                 </span>
               </span>
             </button>
             <span className="prow-tags">
               {d && <span className="chip display" title={d.name}>{d.roman}</span>}
               {p.kind === 'human' && !p.online && <span className="chip">Desconectado</span>}
-              {p.kind === 'human' && !p.buildValid && p.character !== null && <span className="chip chip-blood">Personaje no válido</span>}
               {p.kind === 'human' && (p.ready ? <span className="chip chip-holo">Listo</span> : <span className="chip">Preparándose</span>)}
             </span>
+            {p.kind === 'bot' && state.room.status === 'lobby' && (canEditBots || p.addedBy?.userId === state.me.userId) && (
+              <span className="prow-actions">
+                {canEditBots && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => void act('lobby:rerollBot', { botId: p.id })} title="Otro nombre y aspecto al azar">
+                    <Dices size={16} />
+                    <span className="sr-only">Otro al azar</span>
+                  </button>
+                )}
+                {canEditBots && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => onOpen(p)} title="Editar nombre y aspecto">
+                    <Pencil size={16} />
+                    <span className="sr-only">Editar</span>
+                  </button>
+                )}
+                {(p.addedBy?.userId === state.me.userId || isHost) && (
+                  <ConfirmButton className="btn btn-sm btn-ghost" confirmText="¿Quitar?" onConfirm={() => void act('lobby:removeBot', { botId: p.id }, 'Bot retirado')}>
+                    <Trash2 size={16} />
+                    <span className="sr-only">Quitar</span>
+                  </ConfirmButton>
+                )}
+              </span>
+            )}
             {isHost && p.kind === 'human' && p.id !== state.me.participantId && (
               <span className="prow-actions">
                 <ConfirmButton className="btn btn-sm btn-ghost" confirmText="¿Ceder?" onConfirm={() => void act('lobby:transferHost', { userId: p.userId }, 'Has cedido el puesto de anfitrión')}>
@@ -152,38 +171,34 @@ export function HumanCard({ p, onClose }: { p: LobbyParticipant; onClose: () => 
           Jugador: {p.displayName}. {d ? `Distrito ${d.roman}, ${d.name}.` : 'Sin distrito asignado.'} {p.online ? 'Conectado.' : 'Desconectado.'}
         </p>
         {c?.bio && <blockquote className="bio">{c.bio}</blockquote>}
-        <p className="hint">Sus atributos y habilidades son secretos hasta el final de la partida.</p>
       </div>
     </Modal>
   );
 }
 
 // ───────────────────────────────────────────────────────── editor de bots
+/** Editar un bot: identidad y apariencia (sin piezas de logros); «Otro al azar» y quitarlo, también aquí. */
 export function BotEditor({ bot, state, onClose }: { bot: LobbyParticipant; state: LobbyState; onClose: () => void }) {
   const [draft, setDraft] = useState<Character>(bot.character!);
-  const [settings, setSettings] = useState<BotSettings>(bot.bot!);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const canEdit = state.room.config.botsWhoCanAdd === 'todos' || state.me.isHost;
   const canRemove = bot.addedBy?.userId === state.me.userId || state.me.isHost;
 
-  // Si otro jugador lo cambia (o regeneramos), refrescamos mientras no haya cambios locales.
+  // Si otro jugador lo cambia (o sale otro al azar), refrescamos mientras no haya cambios locales.
   useEffect(() => {
-    if (!dirty && bot.character) {
-      setDraft(bot.character);
-      setSettings(bot.bot!);
-    }
-  }, [bot.character, bot.bot, dirty]);
+    if (!dirty && bot.character) setDraft(bot.character);
+  }, [bot.character, dirty]);
 
   const save = async () => {
     setBusy(true);
-    const r = await act('lobby:updateBot', { botId: bot.id, character: draft, settings, cid: newCid() }, 'Bot actualizado');
+    const r = await act('lobby:updateBot', { botId: bot.id, character: draft, cid: newCid() }, 'Bot actualizado');
     setBusy(false);
     if (r.ok) setDirty(false);
   };
-  const reroll = (what: 'attributes' | 'identity' | 'avatar' | 'all') => {
+  const reroll = () => {
     setDirty(false);
-    void act('lobby:rerollBot', { botId: bot.id, what });
+    void act('lobby:rerollBot', { botId: bot.id });
   };
 
   return (
@@ -203,10 +218,15 @@ export function BotEditor({ bot, state, onClose }: { bot: LobbyParticipant; stat
                 void act('lobby:removeBot', { botId: bot.id }, 'Bot retirado');
                 onClose();
               }}
-              confirmText="¿Retirarlo?"
+              confirmText="¿Quitarlo?"
             >
-              Retirar bot
+              Quitar bot
             </ConfirmButton>
+          )}
+          {canEdit && (
+            <button type="button" className="btn" onClick={reroll}>
+              <Dices size={16} /> Otro al azar
+            </button>
           )}
           <span className="spacer" />
           <span className="hint">
@@ -224,79 +244,12 @@ export function BotEditor({ bot, state, onClose }: { bot: LobbyParticipant; stat
     >
       {!canEdit && <p className="hint">El anfitrión ha restringido la edición de bots.</p>}
       <fieldset disabled={!canEdit} className="bare-fieldset stack">
-        <div className="bot-ai panel-quiet">
-          <div className="field">
-            <span>Dificultad (calidad de sus decisiones, no sus estadísticas)</span>
-            <Segmented
-              label="Dificultad"
-              value={settings.difficulty}
-              options={DIFFICULTY_KEYS.map((k) => ({ value: k, label: DIFFICULTIES[k].name, title: DIFFICULTIES[k].description }))}
-              onChange={(v) => {
-                setSettings({ ...settings, difficulty: v });
-                setDirty(true);
-              }}
-            />
-          </div>
-          <div className="grid-2">
-            <label className="field">
-              <span>Personalidad</span>
-              <select
-                className="select"
-                value={settings.personality}
-                onChange={(e) => {
-                  setSettings({ ...settings, personality: e.target.value as BotSettings['personality'] });
-                  setDirty(true);
-                }}
-              >
-                {PERSONALITY_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    {PERSONALITIES[k].name}
-                  </option>
-                ))}
-              </select>
-              <span className="hint">{PERSONALITIES[settings.personality].description}</span>
-            </label>
-            <label className="field">
-              <span>Estilo de juego</span>
-              <select
-                className="select"
-                value={settings.playstyle}
-                onChange={(e) => {
-                  setSettings({ ...settings, playstyle: e.target.value as BotSettings['playstyle'] });
-                  setDirty(true);
-                }}
-              >
-                {PLAYSTYLE_KEYS.map((k) => (
-                  <option key={k} value={k}>
-                    {PLAYSTYLES[k].name}
-                  </option>
-                ))}
-              </select>
-              <span className="hint">{PLAYSTYLES[settings.playstyle].description}</span>
-            </label>
-          </div>
-          <div className="row" style={{ gap: '0.5rem' }}>
-            <button type="button" className="btn btn-sm" onClick={() => reroll('attributes')}>
-              Reequilibrar atributos
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => reroll('identity')}>
-              Otra identidad
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => reroll('avatar')}>
-              Otra cara
-            </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={() => reroll('all')}>
-              Todo nuevo
-            </button>
-          </div>
-        </div>
         <CharacterEditor
           value={draft}
           onChange={(c) => {
             setDraft(c);
             setDirty(true);
           }}
-          budget={state.room.config.attributePoints}
           mode="bot"
         />
       </fieldset>

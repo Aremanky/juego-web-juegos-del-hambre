@@ -1,5 +1,5 @@
-import { mkdir } from 'node:fs/promises';
-import { warmUpCombat } from '@ceniza/engine';
+import { mkdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { config } from './config';
 import { buildApp } from './app';
 import { runMigrations } from './db/client';
@@ -9,8 +9,8 @@ async function main() {
   const { app, ctx } = await buildApp(config);
   await runMigrations(ctx.db);
   app.log.info('migraciones aplicadas');
-  // Sin esto, la IA de la primera partida tras arrancar da un tirón mientras se compila el combate.
-  app.log.info(`combate preparado en ${Math.round(warmUpCombat())} ms`);
+  // 0.13: las piezas generadas con la GPU ya no existen (su tabla se borra en la migración 0006).
+  await rm(join(config.uploadDir, 'pieces'), { recursive: true, force: true });
 
   await app.listen({ host: config.HOST, port: config.PORT });
   app.log.info(`${config.APP_NAME} escuchando en http://${config.HOST}:${config.PORT}`);

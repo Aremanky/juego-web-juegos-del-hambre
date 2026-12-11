@@ -5,7 +5,7 @@
  */
 import { RUNTIME_URLS, installedIds, type InstalledModels, type ModelId } from '@ceniza/shared';
 
-export type GpuJob = 'cara' | 'estilo' | 'pieza' | 'lenguaje';
+export type GpuJob = 'cara' | 'estilo';
 
 export interface GpuCaps {
   webgpu: boolean;
@@ -25,16 +25,11 @@ export type JobMode = { device: 'webgpu' | 'wasm'; dtype: 'fp16' | 'fp32' | 'q8'
 export const JOB_MODELS: Record<GpuJob, ModelId[]> = {
   cara: ['runtime', 'faceParsing'],
   estilo: ['runtime', 'portraitStyle'],
-  pieza: ['runtime', 'sdTurbo', 'clipTokenizer'],
-  lenguaje: ['runtime', 'botLanguage'],
 };
 
 const enoughMemory = (caps: GpuCaps, gb: number) => caps.memoryGB === null || caps.memoryGB >= gb;
 
-/**
- * Cómo hacer un trabajo aquí. La cara y el retrato van también por WASM (más despacio); las piezas (SD-Turbo, unos
- * 2,6 GB en media precisión) y el modelo de lenguaje solo con WebGPU y f16.
- */
+/** Cómo hacer un trabajo aquí. La cara y el retrato van con WebGPU si se puede y, si no, por WASM (más despacio). */
 export function modeFor(job: GpuJob, caps: GpuCaps): JobMode | null {
   if (!JOB_MODELS[job].every((id) => caps.installed.has(id))) return null;
   switch (job) {
@@ -43,10 +38,6 @@ export function modeFor(job: GpuJob, caps: GpuCaps): JobMode | null {
       return enoughMemory(caps, 2) ? { device: 'wasm', dtype: 'q8' } : null;
     case 'estilo':
       return caps.webgpu ? { device: 'webgpu', dtype: 'fp32' } : { device: 'wasm', dtype: 'fp32' };
-    case 'pieza':
-      return caps.webgpu && caps.f16 && caps.maxBufferMB >= 1024 && enoughMemory(caps, 8) && !caps.mobile ? { device: 'webgpu', dtype: 'fp16' } : null;
-    case 'lenguaje':
-      return caps.webgpu && caps.f16 && enoughMemory(caps, 4) ? { device: 'webgpu', dtype: 'q4f16' } : null;
   }
 }
 
@@ -56,8 +47,6 @@ export function whyNot(job: GpuJob, caps: GpuCaps): string | null {
   if (!JOB_MODELS[job].every((id) => caps.installed.has(id))) return 'Los modelos no están instalados en el servidor';
   if (!caps.webgpu) return 'Este navegador no tiene WebGPU';
   if (!caps.f16) return 'La GPU no admite media precisión (f16)';
-  if (job === 'pieza' && caps.mobile) return 'Generar piezas necesita un ordenador con una GPU potente';
-  if (job === 'pieza' && caps.maxBufferMB < 1024) return 'La GPU no deja reservar memoria suficiente para el modelo';
   return 'No hay memoria suficiente en este equipo';
 }
 

@@ -140,9 +140,9 @@ export class AdminService {
     const out: AdminRoomDTO[] = (rows as { id: string; code: string; name: string; status: string; updatedAt: Date }[]).map((r) => {
       const rt = loaded.get(r.id);
       loaded.delete(r.id);
-      return { id: r.id, code: r.code, name: rt?.name ?? r.name, status: rt?.status ?? r.status, loaded: !!rt, humans: rt?.counts.humans ?? 0, bots: rt?.counts.bots ?? 0, sockets: rt?.socketCount ?? 0, phase: rt?.match?.world.phase ?? rt?.accion?.est?.fase ?? null, updatedAt: r.updatedAt.toISOString() };
+      return { id: r.id, code: r.code, name: rt?.name ?? r.name, status: rt?.status ?? r.status, loaded: !!rt, humans: rt?.counts.humans ?? 0, bots: rt?.counts.bots ?? 0, sockets: rt?.socketCount ?? 0, phase: rt?.accion?.est?.fase ?? null, updatedAt: r.updatedAt.toISOString() };
     });
-    for (const rt of loaded.values()) out.unshift({ id: rt.id, code: rt.code, name: rt.name, status: rt.status, loaded: true, humans: rt.counts.humans, bots: rt.counts.bots, sockets: rt.socketCount, phase: rt.match?.world.phase ?? rt.accion?.est?.fase ?? null, updatedAt: new Date(rt.lastActivity).toISOString() });
+    for (const rt of loaded.values()) out.unshift({ id: rt.id, code: rt.code, name: rt.name, status: rt.status, loaded: true, humans: rt.counts.humans, bots: rt.counts.bots, sockets: rt.socketCount, phase: rt.accion?.est?.fase ?? null, updatedAt: new Date(rt.lastActivity).toISOString() });
     return out;
   }
 
