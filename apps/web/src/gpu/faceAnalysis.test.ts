@@ -15,6 +15,8 @@ interface Face {
   glasses?: boolean;
   beard?: boolean;
   eye?: number;
+  /** Separación de los ojos (fracción del semiancho de la cara). */
+  sep?: number;
 }
 
 /** Cara sintética: etiquetas y colores dibujados con elipses, como los daría el modelo. */
@@ -44,7 +46,7 @@ function face(o: Face = {}): { map: LabelMap; img: RGBAImage } {
   if (o.fringe) for (let y = Math.floor(cy - fh * 0.85); y < cy - fh * 0.38; y++) for (let x = cx - fw + 4; x <= cx + fw - 4; x++) if (labels[y * S + x] === LABEL.skin) paint(x, y, LABEL.hair, hair);
   const eyeY = cy - fh * 0.15;
   const iris = rgb(EYE_COLORS[o.eye ?? 4]);
-  for (const ex of [cx - fw * 0.42, cx + fw * 0.42]) {
+  for (const ex of [cx - fw * (o.sep ?? 0.42), cx + fw * (o.sep ?? 0.42)]) {
     ell(ex, eyeY, fw * 0.18, fh * 0.07, LABEL.l_eye, iris);
     ell(ex, eyeY - fh * 0.2, fw * 0.22, fh * 0.035, LABEL.l_brow, hair);
     if (o.glasses) for (let y = Math.floor(eyeY - fh * 0.14); y <= eyeY + fh * 0.14; y++) for (let x = Math.floor(ex - fw * 0.3); x <= ex + fw * 0.3; x++) if (Math.abs(y - eyeY) > fh * 0.1 || Math.abs(x - ex) > fw * 0.26) paint(x, y, LABEL.eye_g, [20, 20, 20]);
@@ -114,6 +116,18 @@ describe('puntos de la cara y rasgos con el modelo de partes (GDD §5.9)', () =>
     expect(b.look.glasses).not.toBe('ninguna');
     expect(['corta', 'larga']).toContain(b.look.beard);
     expect(b.check).toContain('la forma de las gafas');
+  });
+
+  it('rasgos continuos para el 3D: dentro de −1..1 y siguiendo la foto (ojos más separados, cara más ancha)', () => {
+    const r = (o: Face) => {
+      const f = face(o);
+      return lookFromParsing(f.map, f.img)!.look.rasgos!;
+    };
+    const media = r({});
+    for (const v of Object.values(media)) expect(Math.abs(v!)).toBeLessThanOrEqual(1);
+    expect(r({ sep: 0.5 }).ojosSep!).toBeGreaterThan(r({ sep: 0.34 }).ojosSep!);
+    expect(r({ w: 36, h: 40 }).caraAncho!).toBeGreaterThan(r({ w: 24, h: 40 }).caraAncho!);
+    expect(r({ w: 24, h: 44 }).caraLargo!).toBeGreaterThan(r({ w: 30, h: 36 }).caraLargo!);
   });
 
   it('sin cara no inventa nada, y las máscaras de transformers.js se juntan en un mapa', () => {

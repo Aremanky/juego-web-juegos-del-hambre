@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<!--
+  Banco de pruebas de las piezas del tributo (solo en `npm run dev`): una cabeza por cada opción del editor.
+  /qa/piezas3d.html?grupo=pelo|sombrero|gafas|barba|bigote|joya|accesorio|todo&giro=0.4&w=1280&h=800
+-->
+<body style="margin:0;background:#3c4a3a">
+<div style="position:relative;display:inline-block"><canvas id="c"></canvas><canvas id="t" style="position:absolute;left:0;top:0;pointer-events:none"></canvas></div>
+<script type="module">
+import * as THREE from 'three';
+import { cargarKit } from '../src/features/accion/tres/kit.ts';
+import { Tributo } from '../src/features/accion/tres/tributo.ts';
+import { appearanceOf, CAMEO_HAIR_STYLES, HAT_STYLES, GLASSES_STYLES, BEARD_STYLES, MOUSTACHE_STYLES, JEWEL_STYLES, ACCESSORIES } from '@ceniza/shared';
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') ?? 1280), H = Number(q.get('h') ?? 800);
+const GRUPOS = {
+  pelo: CAMEO_HAIR_STYLES.map((v) => ({ hairStyle: v })),
+  sombrero: HAT_STYLES.filter((v) => v !== 'ninguno').map((v) => ({ hat: v, hairStyle: 'melena' })),
+  gafas: GLASSES_STYLES.filter((v) => v !== 'ninguna').map((v) => ({ glasses: v })),
+  barba: BEARD_STYLES.filter((v) => v !== 'ninguna').map((v) => ({ beard: v })),
+  bigote: MOUSTACHE_STYLES.filter((v) => v !== 'ninguno').map((v) => ({ moustache: v })),
+  joya: JEWEL_STYLES.filter((v) => v !== 'ninguna').map((v) => ({ jewel: v })),
+  accesorio: ACCESSORIES.filter((v) => v !== 'ninguno').map((v) => ({ accessory: v })),
+  rasgos: [{}, { ojosSep: 1 }, { ojosSep: -1 }, { ojosTam: 1 }, { ojosTam: -1 }, { narizAncho: 1, narizLargo: 1 }, { narizAncho: -1, narizLargo: -1 },
+    { bocaAncho: 1, bocaAlto: -1 }, { caraAncho: 1 }, { caraAncho: -1, caraLargo: 1 }, { menton: -1 }, { menton: 1 }].map((r) => ({ rasgos: r })),
+};
+const grupo = q.get('grupo') ?? 'pelo';
+const looks = grupo === 'todo' ? Object.values(GRUPOS).flat() : grupo.split(',').flatMap((g) => GRUPOS[g] ?? []);
+const kit = await cargarKit('/modelos/');
+const lienzo = document.getElementById('c');
+const r = new THREE.WebGLRenderer({ canvas: lienzo, antialias: true });
+r.setSize(W, H, false);
+lienzo.style.width = W + 'px'; lienzo.style.height = H + 'px';
+r.outputColorSpace = THREE.SRGBColorSpace;
+const s = new THREE.Scene();
+s.background = new THREE.Color('#5f7a55');
+s.add(new THREE.AmbientLight('#ffffff', 2.0));
+const sol = new THREE.DirectionalLight('#fff1dc', 1.3); sol.position.set(-6, 14, 8); s.add(sol);
+const cols = Number(q.get('cols') ?? Math.min(looks.length, grupo === 'todo' ? 10 : 6));
+const filas = Math.ceil(looks.length / cols);
+const sep = 1.5;
+const COLORES = ['#3f88c5', '#c2263a', '#e0b03f', '#4f7a3a', '#7a4fa0', '#d9832b'];
+const giro = Number(q.get('giro') ?? 0.35);
+const ts = looks.map((look, i) => {
+  const a = appearanceOf({ portrait: { kind: 'generated', seed: 'p' + i }, color: COLORES[i % 6], district: 1 + (i % 12), gender: i % 2 ? 'F' : 'M', name: 'P' + i,
+    look: { hairStyle: 'corto', beard: 'ninguna', moustache: 'ninguno', hat: 'ninguno', glasses: 'ninguna', jewel: 'ninguna', accessory: 'ninguno', hairColor: i % 10, ...look } });
+  const t = new Tributo(kit, a);
+  const x = ((i % cols) - (cols - 1) / 2) * sep, z = (Math.floor(i / cols) - (filas - 1) / 2) * sep * 1.25;
+  t.rumbo = giro;
+  t.actualizar({ vx: 0, vy: 0, mira: Math.PI / 2 - giro, arma: 'punos', carga: 0, nada: false, plataforma: true, rodar: 0, rx: 0, ry: 0, aturdido: 0, vuela: 0, clavar: false, agarra: -1, agarradoPor: -1, abriendo: 0, comiendo: 0, bloqueo: 0, lanzadoPor: -1, celebra: false }, 0.4);
+  t.colocar(x, z, 0, [1, 1], 0, false);
+  t.raiz.rotation.y = giro;
+  s.add(t.raiz);
+  return { t, x, z, nombre: look.rasgos ? Object.entries(look.rasgos).map(([k, v]) => k + (v > 0 ? '+' : '−')).join(' ') || 'normal' : Object.values(look).join(' ') };
+});
+const ancho = cols * sep, alto = filas * sep * 1.25;
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.5, 200);
+const d = Math.max(ancho / (2 * Math.tan(15 * Math.PI / 180) * (W / H)), alto / (2 * Math.tan(15 * Math.PI / 180))) * 1.05;
+const inc = (Number(q.get('inc') ?? 22) * Math.PI) / 180;
+cam.position.set(0, 1.4 + Math.sin(inc) * d, Math.cos(inc) * d);
+cam.lookAt(0, 1.0, 0);
+r.render(s, cam);
+const ctx = document.getElementById('t').getContext('2d');
+document.getElementById('t').width = W; document.getElementById('t').height = H;
+ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center';
+for (const { x, z, nombre } of ts) {
+  const p = new THREE.Vector3(x, 0, z).project(cam);
+  const sx = (p.x + 1) / 2 * W, sy = (1 - p.y) / 2 * H + 14;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(sx - 40, sy - 11, 80, 15); ctx.fillStyle = '#fff'; ctx.fillText(nombre, sx, sy);
+}
+window.listo = true;
+</script>
+</body>
+</html>

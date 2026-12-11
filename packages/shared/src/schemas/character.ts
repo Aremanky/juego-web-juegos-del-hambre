@@ -109,6 +109,22 @@ export const LookSchema = z.object({
   buildW: z.number().min(-1).max(1).optional(),
   shoulders: z.number().min(-1).max(1).optional(),
   legs: z.number().min(-1).max(1).optional(),
+  /** 0.11: rasgos continuos de la cara (−1 a 1; 0 es lo normal). Los saca la foto y se retocan a mano; el 3D los usa. */
+  rasgos: z
+    .object({
+      ojosSep: z.number().min(-1).max(1).optional(),
+      ojosTam: z.number().min(-1).max(1).optional(),
+      ojosAlto: z.number().min(-1).max(1).optional(),
+      cejasAlto: z.number().min(-1).max(1).optional(),
+      narizAncho: z.number().min(-1).max(1).optional(),
+      narizLargo: z.number().min(-1).max(1).optional(),
+      bocaAncho: z.number().min(-1).max(1).optional(),
+      bocaAlto: z.number().min(-1).max(1).optional(),
+      caraAncho: z.number().min(-1).max(1).optional(),
+      caraLargo: z.number().min(-1).max(1).optional(),
+      menton: z.number().min(-1).max(1).optional(),
+    })
+    .optional(),
   hairLen: z.number().min(0).max(1).optional(),
   hairVol: z.number().min(0).max(1).optional(),
   hairPart: z.enum(HAIR_PARTS).optional(),

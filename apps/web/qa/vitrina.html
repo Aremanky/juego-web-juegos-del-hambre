@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<!-- Vitrina del editor (solo en `npm run dev`): /qa/vitrina.html?modo=andar|presentar|celebrar|burla&t=1500 -->
+<body style="margin:0;background:#20262a">
+<div id="v" style="display:flex;gap:16px;padding:16px"></div>
+<script type="module">
+import { crearVitrina } from '../src/features/accion/tres/vitrina.ts';
+import { appearanceOf } from '@ceniza/shared';
+const q = new URLSearchParams(location.search);
+const looks = [
+  { hairStyle: 'rizos', glasses: 'redondas', jewel: 'collar' },
+  { hairStyle: 'coleta', hat: 'sombrero', accessory: 'bufanda' },
+  { hairStyle: 'cresta', beard: 'corta', moustache: 'herradura', accessory: 'carcaj' },
+  { hairStyle: 'trenza', hat: 'corona', outfitStyle: 'vestido' },
+];
+const modos = ['andar', 'presentar', 'celebrar', 'burla'];
+const vs = [];
+for (const [i, look] of looks.entries()) {
+  const c = document.createElement('canvas');
+  c.style.width = '220px'; c.style.height = '275px'; c.style.background = '#2c3438';
+  document.getElementById('v').append(c);
+  const v = await crearVitrina(c, 220, 275);
+  v.ponerAspecto(appearanceOf({ portrait: { kind: 'generated', seed: 'v' + i }, color: ['#3f88c5', '#c2263a', '#e0b03f', '#4f7a3a'][i], district: 2 + i, gender: i % 2 ? 'F' : 'M', name: 'V' + i, look }));
+  v.ponerModo(q.get('modo') ?? modos[i]);
+  vs.push(v);
+}
+setTimeout(() => { window.listo = true; }, Number(q.get('t') ?? 1500));
+</script>
+</body>
+</html>
