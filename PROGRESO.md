@@ -24,8 +24,8 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 
 - [x] Muestra de estilo: cabeza propia cerrada con rasgos que se mueven y escalan, paleta por personaje, contorno, 76 animaciones
 - [x] Peinados melena, corto, moño y capucha; barba larga, cejas pobladas, nariz ancha; cuatro trajes; yelmo
-- [ ] Resto de piezas de personalización (peinados, trajes, gorros, gafas, joyas, guantes, barbas, bigotes, bocas, marcas, formas de cara, complexión)
-- [ ] Animaciones propias (rodar, llevar y ser llevado, aturdido, nadar, aspavientos, burlas, poses, victoria)
+- [x] Resto de piezas de personalización (fase 2, bloque 2); faltan las marcas y el pelo paramétrico en 3D
+- [ ] Animaciones propias (llevar y ser llevado, nadar, aspavientos, burlas, poses, victoria): por ahora, las del kit
 - [x] Armas, objetos y escenario (`objetos.glb`)
 - [x] Integración en la partida y rendimiento en móvil (fase 2, bloque 1)
 - [x] Personaje desde una foto y vista 3D en el editor (fase 2, bloque 2)
