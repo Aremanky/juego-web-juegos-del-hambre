@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="es">
+<!--
+  Banco de pruebas visual del 3D (solo en `npm run dev`, no entra en la compilación).
+  /qa/escena3d.html?x=..&y=..&esc=60&n=8&poses=1&calidad=alta&w=1280&h=800
+  - x, y: centro de la cámara en unidades del juego (por defecto, junto al borde para ver el valle).
+  - poses=1: una rejilla de tributos en cada estado (quieto, corre, rueda, golpes, tapar, arco, lanza, aturdido,
+    vuela, agarra y agarrado, nada, abre, come, clavado, caído, chamuscado).
+-->
+<body style="margin:0;background:#000">
+<div style="position:relative;display:inline-block"><canvas id="c"></canvas><canvas id="t" style="position:absolute;left:0;top:0;pointer-events:none"></canvas></div>
+<script type="module">
+import { cargarKit } from '../src/features/accion/tres/kit.ts';
+import { Render3D } from '../src/features/accion/tres/render3d.ts';
+import { Efectos } from '../src/features/accion/efectos.ts';
+import { crearArena } from '@ceniza/accion';
+import { appearanceOf } from '@ceniza/shared';
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') ?? 1280), H = Number(q.get('h') ?? 800);
+const lienzo = document.getElementById('c');
+lienzo.style.width = W + 'px';
+lienzo.style.height = H + 'px';
+const semilla = Number(q.get('semilla') ?? 77);
+const kit = await cargarKit('/modelos/');
+const arena = crearArena(semilla, Number(q.get('n') ?? 8));
+const r3 = new Render3D(lienzo, kit, q.get('calidad') ?? 'alta');
+const POSES = [
+  ['quieto', {}], ['corre', { vx: 4.6 }], ['rueda', { rodar: 0.22, rx: 1, ry: 0 }], ['puño', {}, 'punos'],
+  ['sartén', { arma: 'sarten' }, 'sarten'], ['tapa', { arma: 'sarten', bloqueo: 1 }], ['arco', { arma: 'arco', carga: 0.7 }],
+  ['lanza', { arma: 'lanza', carga: 0.6 }], ['aturdido', { aturdido: 1.2 }], ['vuela', { vuela: 0.5 }], ['agarra', { agarra: 11 }],
+  ['agarrado', { agarradoPor: 10 }], ['abre', { abriendo: 0.3 }], ['come', { comiendo: 0.3 }], ['clavado', { clavar: true }],
+  ['chamuscado', { chamuscado: true }], ['caído', { vivo: false }], ['nada', { nada: true }],
+];
+const poses = q.get('poses') === '1';
+const borde = arena.r - 3;
+let cx = Number(q.get('x') ?? -borde * 0.7);
+let cy = Number(q.get('y') ?? -borde * 0.7);
+// Para la rejilla, el claro más despejado de la arena (lejos de rocas, árboles, cofres, lago y abismo).
+const despejado = () => {
+  let mejor = [0, 0], puntos = Infinity;
+  const aEje = (c, x, y) => { const dx = c.bx - c.ax, dy = c.by - c.ay, L = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((x - c.ax) * dx + (y - c.ay) * dy) / L)); return Math.hypot(x - c.ax - dx * t, y - c.ay - dy * t); };
+  for (let gx = -arena.r; gx <= arena.r; gx += 1.5) for (let gy = -arena.r; gy <= arena.r; gy += 1.5) {
+    if (Math.hypot(gx, gy) > arena.r - 9) continue;
+    let p = 0;
+    for (let x = gx - 7.5; x <= gx + 7.5; x += 1.5) for (let y = gy - 3.5; y <= gy + 4; y += 1.5) {
+      if (aEje(arena.lago, x, y) < arena.lago.r + 1 || aEje(arena.abismo, x, y) < arena.abismo.r + 1) p += 3;
+      for (const o of [...arena.rocas, ...arena.arboles.map((a) => ({ ...a, r: 1.6 })), ...arena.cofres.map((c) => ({ ...c, r: 0.8 }))]) if (Math.hypot(o.x - x, o.y - y) < (o.r ?? 1) + 0.6) p++;
+      if (Math.abs(x - arena.obelisco.x) < arena.obelisco.w && Math.abs(y - arena.obelisco.y) < arena.obelisco.h + 4) p += 3;
+    }
+    if (p < puntos) { puntos = p; mejor = [gx, gy]; }
+  }
+  return mejor;
+};
+if (poses && !q.has('x')) [cx, cy] = despejado();
+// foco=lago|abismo|puente|obelisco: centra la cámara en esa pieza del escenario.
+const mitad = (c) => [(c.ax + c.bx) / 2, (c.ay + c.by) / 2];
+const focos = { lago: () => mitad(arena.lago), abismo: () => mitad(arena.abismo), puente: () => mitad(arena.puente), obelisco: () => [arena.obelisco.x, arena.obelisco.y + 3],
+  cascada: () => { const l = arena.lago, a = Math.atan2(l.by - l.ay, l.bx - l.ax); return [Math.cos(a) * arena.r * 0.9, Math.sin(a) * arena.r * 0.9]; } };
+if (focos[q.get('foco')]) [cx, cy] = focos[q.get('foco')]();
+const n = poses ? POSES.length : Number(q.get('n') ?? 8);
+const COLORES = ['#3f88c5', '#c2263a', '#e0b03f', '#4f7a3a', '#7a4fa0', '#d9832b'];
+const PELOS = ['melena', 'corto', 'mono', 'capucha', 'trenza', 'rizos'];
+const TRAJES = ['tunica', 'cruzada', 'vestido', 'peto', 'capa', 'harapos'];
+const jugadores = Array.from({ length: n }, (_, i) => ({
+  id: 'j' + i, nombre: poses ? POSES[i][0] : 'J' + i, distrito: 1 + (i % 12), color: COLORES[i % 6], bot: true,
+  aspecto: appearanceOf({ portrait: { kind: 'generated', seed: 'q' + i }, color: COLORES[i % 6], district: 1 + (i % 12), gender: i % 2 ? 'F' : 'M', name: 'J' + i,
+    look: { hairStyle: PELOS[i % 6], outfitStyle: TRAJES[(i * 5) % 6], beard: i % 4 === 1 ? 'larga' : 'ninguna', hat: i % 7 === 3 ? 'yelmo' : 'ninguno' } }),
+}));
+r3.iniciar({ episodio: 1, semilla, arena, jugadores, tu: 0 });
+const lago = arena.lago;
+const base = (i, x, y) => ({ idx: i, x, y, vx: 0, vy: 0, mira: Math.PI / 2, hp: 8, vivo: true, nada: false, plataforma: false, chamuscado: false, clavar: false,
+  arma: 'punos', carga: 0, armas: [null, null], activa: 0, flechas: 0, bombas: 0, consumible: null, nConsumible: 0, rodar: 0, rodarCd: 0, inmune: 0,
+  aturdido: 0, vuela: 0, agarra: -1, agarradoPor: -1, abriendo: 0, comiendo: 0, bloqueo: 0, lanzadoPor: -1, rx: 0, ry: 0, bajas: 0, prevB: 0 });
+const js = jugadores.map((_, i) => {
+  if (!poses) return { ...base(i, arena.plataformas[i].x, arena.plataformas[i].y), plataforma: true };
+  const [, extra] = POSES[i];
+  let x = cx + ((i % 6) - 2.5) * 2.4, y = cy + (Math.floor(i / 6) - 1) * 2.6;
+  if (extra.nada) { x = (lago.ax + lago.bx) / 2; y = (lago.ay + lago.by) / 2; }
+  return { ...base(i, x, y), ...extra };
+});
+const esc = { arena, meta: jugadores, tu: 0, fase: poses ? 'juego' : 'plataformas', muro: arena.r, jugadores: js, proyectiles: [], suelo: [],
+  cofres: arena.cofres.map(() => 0), columpios: new Map(), tumbas: [], mira: null, t: 0 };
+const cam = { x: cx, y: cy, esc: Number(q.get('esc') ?? (poses ? 70 : 55)), rot: 0, w: W, h: H, dpr: 1 };
+const fx = new Efectos();
+const pasos = Number(q.get('pasos') ?? 12);
+for (let k = 0; k < pasos; k++) {
+  if (poses && k === pasos - 5) POSES.forEach(([, , golpe], i) => golpe && r3.golpePropio(i, golpe));
+  esc.t = k;
+  r3.dibujar(esc, cam, fx, 1 / 30);
+}
+// Etiquetas encima de cada tributo (solo en la rejilla de poses).
+const t = document.getElementById('t');
+t.width = W; t.height = H;
+const ctx = t.getContext('2d');
+ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
+if (poses) js.forEach((j, i) => { const [sx, sy] = r3.proyectar(j.x, 2.3, j.y); ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(sx - 34, sy - 13, 68, 17); ctx.fillStyle = '#fff'; ctx.fillText(POSES[i][0], sx, sy); });
+window.r3 = r3;
+window.listo = true;
+</script>
+</body>
+</html>

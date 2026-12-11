@@ -7,6 +7,8 @@ export interface JugadorMeta {
   distrito: number;
   color: string;
   bot: boolean;
+  /** Apariencia resuelta (`Appearance` de @ceniza/shared) para dibujar su tributo en 3D; puede faltar. */
+  aspecto?: unknown;
 }
 
 export interface InicioRed {

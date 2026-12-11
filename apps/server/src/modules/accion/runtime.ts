@@ -25,6 +25,8 @@ export interface AccionParticipante {
   color: string;
   /** 0 fácil … 3 experto. */
   dificultad: number;
+  /** Apariencia resuelta del personaje (para el tributo 3D). */
+  aspecto?: unknown;
 }
 
 export interface AccionHost {
@@ -75,7 +77,7 @@ export class AccionRuntime {
     if (this.revanchaTimer) clearTimeout(this.revanchaTimer);
     this.revanchaTimer = null;
     this.ps = this.ps.filter((p) => !p.userId || !this.fuera.has(p.userId));
-    this.meta = this.ps.map((p) => ({ id: p.id, nombre: p.nombre, distrito: p.distrito, color: p.color, bot: p.userId == null }));
+    this.meta = this.ps.map((p) => ({ id: p.id, nombre: p.nombre, distrito: p.distrito, color: p.color, bot: p.userId == null, aspecto: p.aspecto }));
     this.idxUsuario = new Map(this.ps.flatMap((p, i) => (p.userId ? [[p.userId, i] as [string, number]] : [])));
     this.episodio++;
     this.fin = null;

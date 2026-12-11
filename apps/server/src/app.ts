@@ -51,7 +51,8 @@ export async function buildApp(config: AppConfig): Promise<BuiltApp> {
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'blob:'],
         fontSrc: ["'self'", 'data:'],
-        connectSrc: ["'self'", 'ws:', 'wss:'],
+        // blob: para las texturas internas de los modelos 3D (el cargador las lee con fetch).
+        connectSrc: ["'self'", 'ws:', 'wss:', 'blob:'],
         workerSrc: ["'self'", 'blob:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
