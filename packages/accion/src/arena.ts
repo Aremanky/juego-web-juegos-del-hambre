@@ -1,9 +1,10 @@
 import { Azar, aEje, clamp, dentroCapsula } from './geo';
 import type { Arena, Capsula, Circulo } from './tipos';
+import { ARENA } from './config';
 
 /** Radio de la arena según el número de tributos: pequeña y densa para que haya encuentros cada poco. */
 export function radioArena(n: number): number {
-  return Math.round((16 + 1.75 * clamp(n, 1, 24)) * 10) / 10;
+  return Math.round((ARENA.base + ARENA.porJugador * clamp(n, 1, 24)) * 10) / 10;
 }
 
 /**
@@ -23,21 +24,25 @@ export function crearArena(semilla: number, n: number): Arena {
 
   // El lago empieza fuera del anillo de plataformas y sale por el borde: la cascada.
   const aL = az.sig() * Math.PI * 2;
-  const lagoR = Math.max(3.2, 0.17 * r);
+  const lagoR = Math.max(3.2, ARENA.lago * r);
   const la = polar(Math.max(0.38 * r + 0.3 * lagoR, rp + 2.2 + lagoR), aL);
   const lb = polar(r + 3, aL);
   const lago: Capsula = { ax: la.x, ay: la.y, bx: lb.x, by: lb.y, r: lagoR };
 
   // El abismo, más o menos enfrente, con un puente estrecho.
   const aC = aL + Math.PI + az.entre(-0.5, 0.5);
-  const inicioAbismo = Math.max(0.42 * r, rp + 4.1);
+  const abismoR = Math.max(ARENA.abismo, ARENA.abismoProp * r);
+  // Su punta queda siempre fuera del anillo de plataformas, por ancho que sea.
+  const inicioAbismo = Math.max(ARENA.abismoInicio * r, rp + 2.5 + abismoR);
   const ca = polar(inicioAbismo, aC);
   const cb = polar(r + 3, aC);
-  const abismo: Capsula = { ax: ca.x, ay: ca.y, bx: cb.x, by: cb.y, r: 1.6 };
+  const abismo: Capsula = { ax: ca.x, ay: ca.y, bx: cb.x, by: cb.y, r: abismoR };
   const pc = polar(Math.max(0.72 * r, inicioAbismo + 3), aC);
   const px = -Math.sin(aC);
   const py = Math.cos(aC);
-  const puente: Capsula = { ax: pc.x - px * 2.6, ay: pc.y - py * 2.6, bx: pc.x + px * 2.6, by: pc.y + py * 2.6, r: 0.9 };
+  // El puente cruza el abismo entero, sea cual sea su ancho, y apoya algo más de una casilla a cada lado.
+  const mitadPuente = abismoR + 1.2;
+  const puente: Capsula = { ax: pc.x - px * mitadPuente, ay: pc.y - py * mitadPuente, bx: pc.x + px * mitadPuente, by: pc.y + py * mitadPuente, r: 0.9 };
 
   const rocas: Circulo[] = [];
   const arboles: Circulo[] = [];
@@ -83,7 +88,7 @@ export function corriente(a: Arena, x: number, y: number): [number, number] {
   const dx = a.lago.bx - a.lago.ax;
   const dy = a.lago.by - a.lago.ay;
   const l = Math.hypot(dx, dy) || 1;
-  const v = 0.8 + 2.8 * Math.pow(e.t, 1.5);
+  const v = 0.8 + ARENA.corriente * Math.pow(e.t, 1.5);
   return [(dx / l) * v, (dy / l) * v];
 }
 

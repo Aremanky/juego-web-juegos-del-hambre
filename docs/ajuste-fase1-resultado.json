@@ -1,0 +1,385 @@
+{
+ "ajustes": {},
+ "resultados": [
+  {
+   "n": 4,
+   "partidas": 500,
+   "sinTerminar": 0,
+   "duracion": {
+    "p10": 41.8,
+    "mediana": 166.5,
+    "p90": 224.2
+   },
+   "primerGolpe": {
+    "mediana": 2.5,
+    "p90": 6
+   },
+   "pelea": {
+    "p25": 1.6,
+    "mediana": 2.7,
+    "p75": 4.1,
+    "unGolpe": 48,
+    "ko": 2.4,
+    "encuentro": 4.5,
+    "encuentroP75": 7.4,
+    "duelo": 0.1,
+    "duelos": 71
+   },
+   "hueco": {
+    "mediana": 22.7,
+    "p75": 107.3
+   },
+   "golpesHastaCaer": 4,
+   "causas": {
+    "golpe": 32.4,
+    "lanza": 9,
+    "flecha": 21,
+    "muro": 15.8,
+    "abismo": 15.1,
+    "bomba": 1.6,
+    "cascada": 2.7,
+    "lanzado": 2.4
+   },
+   "escenario": 0.36,
+   "muro": 0.16,
+   "vivosAlCerrar": 2.1,
+   "armas": {
+    "flecha": {
+     "golpes": 23,
+     "dano": 28
+    },
+    "sarten": {
+     "golpes": 25,
+     "dano": 30
+    },
+    "punos": {
+     "golpes": 38,
+     "dano": 23
+    },
+    "lanza": {
+     "golpes": 12,
+     "dano": 17
+    },
+    "bomba": {
+     "golpes": 2,
+     "dano": 2
+    }
+   },
+   "msPorPartida": 236,
+   "veredicto": {
+    "primerGolpe": true,
+    "pelea": true,
+    "hueco": true,
+    "golpes": true,
+    "escenario": true,
+    "muro": false,
+    "duracion": true,
+    "terminan": true
+   }
+  },
+  {
+   "n": 8,
+   "partidas": 500,
+   "sinTerminar": 0,
+   "duracion": {
+    "p10": 170.9,
+    "mediana": 212.7,
+    "p90": 256.2
+   },
+   "primerGolpe": {
+    "mediana": 1,
+    "p90": 2.2
+   },
+   "pelea": {
+    "p25": 1.2,
+    "mediana": 2.2,
+    "p75": 3.7,
+    "unGolpe": 52,
+    "ko": 1.9,
+    "encuentro": 4.5,
+    "encuentroP75": 7.5,
+    "duelo": 0,
+    "duelos": 63
+   },
+   "hueco": {
+    "mediana": 23.4,
+    "p75": 73.6
+   },
+   "golpesHastaCaer": 6,
+   "causas": {
+    "abismo": 14.7,
+    "golpe": 33.4,
+    "lanza": 10.4,
+    "muro": 13,
+    "flecha": 20.5,
+    "lanzado": 2.8,
+    "cascada": 3.6,
+    "bomba": 1.8
+   },
+   "escenario": 0.34,
+   "muro": 0.13,
+   "vivosAlCerrar": 2.2,
+   "armas": {
+    "punos": {
+     "golpes": 53,
+     "dano": 36
+    },
+    "lanza": {
+     "golpes": 8,
+     "dano": 13
+    },
+    "sarten": {
+     "golpes": 20,
+     "dano": 27
+    },
+    "flecha": {
+     "golpes": 17,
+     "dano": 23
+    },
+    "bomba": {
+     "golpes": 1,
+     "dano": 1
+    }
+   },
+   "msPorPartida": 236,
+   "veredicto": {
+    "primerGolpe": true,
+    "pelea": true,
+    "hueco": true,
+    "golpes": true,
+    "escenario": true,
+    "muro": true,
+    "duracion": true,
+    "terminan": true
+   }
+  },
+  {
+   "n": 12,
+   "partidas": 350,
+   "sinTerminar": 0,
+   "duracion": {
+    "p10": 217.6,
+    "mediana": 246.5,
+    "p90": 289
+   },
+   "primerGolpe": {
+    "mediana": 0.8,
+    "p90": 1.2
+   },
+   "pelea": {
+    "p25": 1.2,
+    "mediana": 2.1,
+    "p75": 3.5,
+    "unGolpe": 53,
+    "ko": 1.6,
+    "encuentro": 4.7,
+    "encuentroP75": 7.8,
+    "duelo": 0,
+    "duelos": 59
+   },
+   "hueco": {
+    "mediana": 22.9,
+    "p75": 58.2
+   },
+   "golpesHastaCaer": 6,
+   "causas": {
+    "lanza": 12,
+    "bomba": 1.6,
+    "flecha": 21.5,
+    "golpe": 35.6,
+    "abismo": 12.5,
+    "muro": 11.3,
+    "cascada": 3,
+    "lanzado": 2.7
+   },
+   "escenario": 0.29,
+   "muro": 0.11,
+   "vivosAlCerrar": 2.4,
+   "armas": {
+    "punos": {
+     "golpes": 61,
+     "dano": 43
+    },
+    "lanza": {
+     "golpes": 7,
+     "dano": 12
+    },
+    "sarten": {
+     "golpes": 17,
+     "dano": 24
+    },
+    "bomba": {
+     "golpes": 1,
+     "dano": 1
+    },
+    "flecha": {
+     "golpes": 14,
+     "dano": 20
+    }
+   },
+   "msPorPartida": 337,
+   "veredicto": {
+    "primerGolpe": true,
+    "pelea": true,
+    "hueco": true,
+    "golpes": true,
+    "escenario": false,
+    "muro": true,
+    "duracion": true,
+    "terminan": true
+   }
+  },
+  {
+   "n": 16,
+   "partidas": 300,
+   "sinTerminar": 0,
+   "duracion": {
+    "p10": 249.8,
+    "mediana": 278.7,
+    "p90": 320.2
+   },
+   "primerGolpe": {
+    "mediana": 0.7,
+    "p90": 0.8
+   },
+   "pelea": {
+    "p25": 1.1,
+    "mediana": 2,
+    "p75": 3.3,
+    "unGolpe": 54,
+    "ko": 1.2,
+    "encuentro": 4.8,
+    "encuentroP75": 8,
+    "duelo": 0,
+    "duelos": 60
+   },
+   "hueco": {
+    "mediana": 24,
+    "p75": 55.5
+   },
+   "golpesHastaCaer": 6,
+   "causas": {
+    "abismo": 12.3,
+    "lanzado": 2.9,
+    "lanza": 13.1,
+    "golpe": 35.1,
+    "cascada": 3.4,
+    "muro": 9.9,
+    "flecha": 21.8,
+    "bomba": 1.4
+   },
+   "escenario": 0.29,
+   "muro": 0.1,
+   "vivosAlCerrar": 2.3,
+   "armas": {
+    "punos": {
+     "golpes": 66,
+     "dano": 48
+    },
+    "flecha": {
+     "golpes": 12,
+     "dano": 18
+    },
+    "lanza": {
+     "golpes": 6,
+     "dano": 11
+    },
+    "sarten": {
+     "golpes": 15,
+     "dano": 22
+    },
+    "bomba": {
+     "golpes": 1,
+     "dano": 1
+    }
+   },
+   "msPorPartida": 393,
+   "veredicto": {
+    "primerGolpe": true,
+    "pelea": true,
+    "hueco": true,
+    "golpes": true,
+    "escenario": false,
+    "muro": true,
+    "duracion": true,
+    "terminan": true
+   }
+  },
+  {
+   "n": 24,
+   "partidas": 180,
+   "sinTerminar": 0,
+   "duracion": {
+    "p10": 319.9,
+    "mediana": 343.4,
+    "p90": 384.3
+   },
+   "primerGolpe": {
+    "mediana": 0.4,
+    "p90": 0.4
+   },
+   "pelea": {
+    "p25": 1,
+    "mediana": 1.7,
+    "p75": 3,
+    "unGolpe": 56,
+    "ko": 0.8,
+    "encuentro": 5.2,
+    "encuentroP75": 8.5,
+    "duelo": 0,
+    "duelos": 61
+   },
+   "hueco": {
+    "mediana": 26.1,
+    "p75": 61.4
+   },
+   "golpesHastaCaer": 7,
+   "causas": {
+    "abismo": 11.2,
+    "golpe": 37.9,
+    "flecha": 24,
+    "lanza": 11.9,
+    "lanzado": 2.5,
+    "muro": 8.4,
+    "cascada": 2.6,
+    "bomba": 1.4
+   },
+   "escenario": 0.25,
+   "muro": 0.08,
+   "vivosAlCerrar": 2.5,
+   "armas": {
+    "punos": {
+     "golpes": 71,
+     "dano": 54
+    },
+    "flecha": {
+     "golpes": 11,
+     "dano": 17
+    },
+    "sarten": {
+     "golpes": 13,
+     "dano": 19
+    },
+    "lanza": {
+     "golpes": 5,
+     "dano": 9
+    },
+    "bomba": {
+     "golpes": 1,
+     "dano": 1
+    }
+   },
+   "msPorPartida": 655,
+   "veredicto": {
+    "primerGolpe": true,
+    "pelea": true,
+    "hueco": true,
+    "golpes": true,
+    "escenario": false,
+    "muro": true,
+    "duracion": true,
+    "terminan": true
+   }
+  }
+ ]
+}

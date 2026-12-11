@@ -433,7 +433,7 @@ function recibir(est: Estado, atk: Jugador | null, o: Jugador, g: Golpe): boolea
 /** Empujón: cuanto más herido, más lejos sales volando. */
 function empujar(o: Jugador, nx: number, ny: number, f: number): void {
   if (o.inmune > 0 || f <= 0) return;
-  const k = f * (1 + 0.1 * (VIDA - Math.max(o.hp, 0)));
+  const k = f * (1 + AJ.empujePorVida * (VIDA - Math.max(o.hp, 0)));
   o.vx = nx * k;
   o.vy = ny * k;
   o.vuela = AJ.vueloDur;
@@ -774,7 +774,7 @@ function disparar(est: Estado, j: Jugador): void {
   const v = ARCO.velMin + (ARCO.velMax - ARCO.velMin) * c;
   j.flechas--;
   j.cd = ARCO.cd;
-  nuevoProyectil(est, j, 'flecha', v, 1 + Math.round(2 * c), 4 + 8 * c, Math.round((ARCO.alcance / v) * HZ), c);
+  nuevoProyectil(est, j, 'flecha', v, ARCO.danoMin + Math.round((ARCO.danoMax - ARCO.danoMin) * c), 4 + 8 * c, Math.round((ARCO.alcance / v) * HZ), c);
   ev(est, 'disparo', j.x, j.y, j.idx, undefined, c);
 }
 

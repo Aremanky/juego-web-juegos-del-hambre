@@ -592,8 +592,9 @@ export class Escenario {
       this.grupo.add(inst.grupo);
     };
     const area = Math.PI * a.r * a.r;
-    sembrar('hierba', Math.floor(area * (calidad === 'alta' ? 0.7 : 0.35)), [0.75, 1.25], 0.6, true);
-    sembrar('flor', Math.floor(area * (calidad === 'alta' ? 0.05 : 0.02)), [0.9, 1.3], 0.8, true);
+    // Con topes: desde el ajuste de la fase 1 la arena de 24 mide 80 casillas de radio y no hace falta más hierba.
+    sembrar('hierba', Math.min(calidad === 'alta' ? 9000 : 4000, Math.floor(area * (calidad === 'alta' ? 0.7 : 0.35))), [0.75, 1.25], 0.6, true);
+    sembrar('flor', Math.min(calidad === 'alta' ? 1500 : 500, Math.floor(area * (calidad === 'alta' ? 0.05 : 0.02))), [0.9, 1.3], 0.8, true);
     sembrar('arbusto', Math.floor(a.r * 0.6), [0.55, 0.9], 1.2, false);
   }
 

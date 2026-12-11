@@ -1,6 +1,6 @@
 # PROJECT_STATUS — Los Juegos de la Ceniza
 
-**Versión:** 0.12.0 · **Última actualización:** 11/12/2026 (sesión 10: fase 2 del rediseño, bloques 1 y 2, la partida y la personalización en 3D) · **Avance global del juego de siempre: ~97 %** · **Rediseño:** fase 2 de 5, ver [PROGRESO.md](PROGRESO.md)
+**Versión:** 0.12.1 · **Última actualización:** 11/12/2026 (sesión 10: fase 2 del rediseño, bloques 1 y 2, y ajuste de los números de la fase 1) · **Avance global del juego de siempre: ~97 %** · **Rediseño:** fase 2 de 5, ver [PROGRESO.md](PROGRESO.md)
 
 El proyecto es ejecutable: se puede registrar, guardar fotos y personajes, crear salas, invitar por código o
 enlace, preparar la partida con amigos y bots y **jugarla en tiempo real**.
