@@ -2,7 +2,9 @@
 
 **Petición original (Original prompt):** «Adelante haz la fase 1, para los assets te daré acceso a mi ordenador para que descargues o crees. Haz tambien un .md donde se esté viendo el progreso de lo que nos queda y lo que llevamos»
 
-**Última actualización:** 10/12/2026 · versión **0.10.0** · rama `assets-3d-base`
+**Fase 2 (11/12/2026):** «realiza la fase 2». Se entrega por bloques, cada uno con su PR y sus pruebas; el primero, pasar la partida a 3D.
+
+**Última actualización:** 11/12/2026 · versión **0.11.0** · rama `fase2-partida-3d`
 
 El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseño para que sea divertido» (proyecto de Claude, `claude/REDISENO.md`). Este archivo solo sigue lo hecho y lo que falta. El estado del juego de siempre sigue en [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
@@ -10,8 +12,8 @@ El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseñ
 
 | Fase | Qué es | Estado | Avance |
 | --- | --- | --- | --- |
-| 1. Prueba de diversión | El bucle de 30 segundos en caja gris, con teclado y en el móvil | Hecha; falta probarla con amigos y poner los assets | 90 % |
-| 2. El modo normal | Sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | Sin empezar | 0 % |
+| 1. Prueba de diversión | El bucle de 30 segundos, con teclado y en el móvil | Hecha y probada con amigos (gusta) | 100 % |
+| 2. El modo normal | Partida en 3D, personalización en 3D, sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | En curso: bloque 1 de 6 hecho | 15 % |
 | 3. La Arena Reloj y lo social | Seis sectores con química, alianzas, traición, deuda de vida, bayas y seis distritos | Sin empezar | 0 % |
 | 4. El modo Fiesta y las arenas | Repesca, comodín, mutos, contratos y Vasallajes; las otras cuatro arenas y el generador | Sin empezar | 0 % |
 | 5. A la larga | Bots que escuchan y contestan por voz, mando, más armas, distritos y sectores, cosmética y modos | Sin empezar | 0 % |
@@ -24,11 +26,11 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 - [x] Peinados melena, corto, moño y capucha; barba larga, cejas pobladas, nariz ancha; cuatro trajes; yelmo
 - [ ] Resto de piezas de personalización (peinados, trajes, gorros, gafas, joyas, guantes, barbas, bigotes, bocas, marcas, formas de cara, complexión)
 - [ ] Animaciones propias (rodar, llevar y ser llevado, aturdido, nadar, aspavientos, burlas, poses, victoria)
-- [ ] Armas, objetos y escenario
-- [ ] Personaje desde una foto
-- [ ] Integración en el juego y el editor; rendimiento en móvil
+- [x] Armas, objetos y escenario (`objetos.glb`)
+- [x] Integración en la partida y rendimiento en móvil (fase 2, bloque 1)
+- [ ] Personaje desde una foto y vista 3D en el editor (fase 2, bloque 2)
 
-**Global:** fase 1 de 5. La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
+**Global:** fase 2 de 5 (bloque 1 de 6 hecho). La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
 
 ## Cómo probar la fase 1
 
@@ -68,8 +70,8 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 
 ### Falta para cerrar la fase 1
 
-- [ ] **Prueba con amigos (4–8):** mirar dónde os reís y dónde alguien saca el móvil, y medir el primer encuentro (< 40 s), las peleas (3–6 s) y si pedís revancha.
-- [ ] **Assets:** sprites y sonidos de verdad. Hace falta acceso a tu ordenador (en la app de escritorio de Claude: «Añadir carpeta» desde el menú +). Desde aquí no se llega a Kenney, OpenGameArt, Freesound ni SpriteCook.
+- [x] **Prueba con amigos:** hecha; gusta. Lo único que faltaba eran los modelos de verdad (salían las bolas): resuelto en la fase 2, bloque 1.
+- [x] **Assets:** en 3D (fase 2, bloque 1). Los sonidos siguen sintetizados con ZzFX.
 - [ ] **Ajustar los números** tras la prueba (daños, empujes, recargas, tamaño de la arena, velocidad del muro).
 - [ ] **Desplegar la 0.10.0** en el Proxmox cuando se fusione el PR.
 
@@ -79,23 +81,53 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 - Sin correr, trepar, hierba alta, barro, malherido y remate, distritos ni habilidades: llegan en las fases 2 y 3.
 - El muro cierra en círculo; el cierre por sectores es de la Arena Reloj (fase 3).
 - Los bots tienen temperamento, pero aún no las personalidades del diseño (el Cobarde, el Kamikaze…).
-- Se dibuja con Canvas 2D; PixiJS llega con el espectáculo (fase 2).
+- Se dibujaba con Canvas 2D; desde la fase 2 es 3D con Three.js (el 2D queda como opción).
 - Los impactos no rebobinan los 100 ms de retraso: el servidor decide con lo que tiene en ese paso.
 
 ## Fase 2 — El modo normal
+
+Se entrega por bloques, cada uno con su PR y sus pruebas. El diseño decía PixiJS; con el 3D aprobado se usa Three.js.
+
+### Bloque 1 — La partida en 3D (hecho, rama `fase2-partida-3d`, versión 0.11.0)
+
+- [x] **Tributos en 3D** con su apariencia (pelo, traje, barba, cejas, nariz, colores, altura y complexión) y nombre encima. Cada tributo es una sola malla con su paleta y su contorno, así que 24 tributos caben en el móvil.
+- [x] **Animaciones por estado:** quieto, andar, correr, de lado y hacia atrás; rodar; combo de puños (dos puñetazos y patada); sartenazo, tapar con la sartén; tensar y soltar el arco; estocada y lanzamiento de la lanza; lanzar la bomba; abrir cofres, coger y comer; llevar a alguien en alto y ser llevado; aturdido con bamboleo; volar girando; clavado; nadar con el agua al cuello; recibir un golpe; caer; celebrar.
+- [x] **Armas en la mano** (sartén, arco, lanza) y objetos del suelo, flechas, lanzas y bombas en vuelo.
+- [x] **Escenario:** meseta de hierba con briznas y flores, caminos, lago con corriente y espuma que cae por la cascada, abismo con su puente de tablones, borde de roca, rocas, árboles y arbustos, plataformas, cofres que se abren, Obelisco, lápidas y el muro que se cierra. Las copas y el Obelisco se aclaran si te tapan.
+- [x] **Alrededor, el valle:** bosque, río que nace de la cascada y bruma, en vez del negro de antes.
+- [x] **Cámara diagonal** con temblor, zoom y cámara lenta de la última baja; se apunta con el punto del suelo bajo el ratón.
+- [x] **Opción «Gráficos»:** automático (3D si hay gráfica; si WebGL va por el procesador, 2D), 3D alto, 3D ligero y 2D (la caja gris de la fase 1). El 3D se descarga aparte y, si falla, se sigue en 2D.
+- [x] **Rendimiento:** con 24 tributos, unas 60 llamadas de dibujo; en 3D ligero, unos 300 000 triángulos y resolución limitada.
+- [x] **Pruebas:** modelos y piezas (`tres.test.ts`: cada clip, objeto y hueso que se pide existe, y cualquier combinación del editor da un tributo completo) y de punta a punta en Chrome (PC y móvil en 3D). Banco visual en `apps/web/qa/escena3d.html`.
+
+### Bloque 2 — Personalización completa en 3D
+
+- [ ] Todas las piezas del editor en 3D: peinados (trenza, rizos, cresta, rapado, coleta), trajes, gorros, gafas, joyas, guantes, bigotes, bocas, marcas, formas de cara y complexión
+- [ ] Vista 3D en el editor de apariencia
+- [ ] Personaje desde una foto (sin pasar por los prefabricados)
+
+### Bloque 3 — Sala, Cosecha y Entrevista
 
 - [ ] Sala de 1 a 24 con la pregunta «¿rellenar con bots?» al empezar
 - [ ] Sala de espera con patio y galería de tiro (nota de los jueces)
 - [ ] La Cosecha y «¡Me presento voluntario!»
 - [ ] La Entrevista (obligatoria), con votación de la respuesta más graciosa
+
+### Bloque 4 — El episodio completo
+
 - [ ] Plataformas de 20 s, baño de sangre, la caza, dos noches y el Festín
 - [ ] Cielo de los caídos con epitafios
+
+### Bloque 5 — Palco y presentador
+
 - [ ] Palco de Arquitectos: monedas, poderes, regalos y apuestas, con sus límites
 - [ ] Presentador con subtítulos (y voz del navegador opcional) y público enlatado
+
+### Bloque 6 — Ceremonia, temporada y voz
+
 - [ ] Ceremonia: premios, repetición del golpe final y de la vergüenza del episodio
 - [ ] Temporada con puntos y corona del campeón
 - [ ] Voz por cercanía
-- [ ] PixiJS y el tributo cabezón generado desde la foto
 
 ## Fase 3 — La Arena Reloj y lo social
 
@@ -136,7 +168,16 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 
 Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100–240 s; con 16, de 239–305 s. La primera baja llega entre 2 y 46 s después del gong.
 
+## Pruebas de la fase 2, bloque 1 (resultado real, 11/12/2026)
+
+| Suite | Resultado | Cubre |
+| --- | --- | --- |
+| Cliente (`apps/web`) | **122/122 ✔** (6 nuevas) | Cada animación, objeto y hueso que pide el 3D existe en los modelos; con cualquier traje hay cuerpo entero; con cualquier peinado y tocado, como mucho un pelo; la cara siempre completa |
+| Motor de acción y servidor | **17/17 ✔** y **77/77 ✔** | Sin cambios de reglas; la apariencia de cada tributo viaja al empezar el episodio |
+| De punta a punta (Chrome) | **3/3 ✔** (1 nueva) | La partida en 3D en el PC (alto) y en el móvil (ligero) con capturas: plataformas, correr, rodar, puñetazo y peleas entre bots; la prueba de la fase 1 sigue en 2D (sin gráfica, «automático» elige 2D) |
+
 ## Registro
 
 - **10/12/2026 — 0.10.0:** fase 1 implementada en la rama `rediseno-fase-1`. Además se arreglan cuatro fallos que ya estaban en `main` y tenían la integración continua en rojo: la cabecera de los modelos (`setHeader` → `header`), un nombre de usuario no válido en la prueba de la GPU, la prueba de alianza con dos en pie (desde la 0.9.3 no se puede: «Solo puede quedar uno») y la prueba de punta a punta de la sala con el editor de apariencia por pestañas.
 - **10/12/2026 — assets 3D:** estilo aprobado. Se sube la base del kit 3D (script de Blender, .blend, modelos y visor) en la rama `assets-3d-base`.
+- **11/12/2026 — 0.11.0:** fase 2, bloque 1: la partida en 3D. Además se arreglan tres fallos del 3D que no habían llegado a jugarse: el agua del lago no se veía (cara hacia abajo), las armas nunca llegaban a la mano (el cargador cambia «handslot.r» por «handslotr») y las copas que se aclaraban dejaban ver su contorno negro.

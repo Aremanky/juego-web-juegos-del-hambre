@@ -22,6 +22,7 @@ import {
   type RoomConfigPatch,
   type RoomStatus,
   EPITHETS,
+  appearanceOf,
   PLAYER_COLORS,
   pickBotName,
   withoutLockedPieces,
@@ -972,6 +973,7 @@ export class RoomRuntime {
         distrito: p.slotDistrict!,
         color: p.character!.color,
         dificultad: p.bot ? Math.max(0, DIFFICULTY_KEYS.indexOf(p.bot.difficulty)) : 1,
+        aspecto: appearanceOf({ portrait: p.character!.portrait, color: p.character!.color, district: p.slotDistrict!, gender: p.character!.gender, name: p.character!.name, look: p.character!.look }),
       })),
       {
         sockets: () => this.socketUsers.entries(),

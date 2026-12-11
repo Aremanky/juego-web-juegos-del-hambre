@@ -7,7 +7,7 @@ import { emitAck, getSocket } from '../../lib/socket';
 import { errorMessage } from '../../lib/api';
 import { useLobby } from '../../stores/lobby';
 import { toast } from '../../stores/toast';
-import { ClienteAccion, type UiAccion } from './cliente';
+import { ClienteAccion, type Graficos, type UiAccion } from './cliente';
 import { Glifo } from './Glifo';
 import { TactilControles } from './TactilControles';
 import { CAUSA_LARGA, NOMBRE_ARMA, NOMBRE_CONSUMIBLE } from './textos';
@@ -17,16 +17,20 @@ interface Opciones {
   sonido: boolean;
   temblor: number;
   destellos: boolean;
+  graficos: Graficos;
 }
+
+const GRAFICOS: Graficos[] = ['auto', 'alta', 'baja', '2d'];
 
 const CLAVE_OPCIONES = 'ceniza.accion.opciones';
 
 function leerOpciones(): Opciones {
   try {
     const o = JSON.parse(localStorage.getItem(CLAVE_OPCIONES) ?? 'null') as Partial<Opciones> | null;
-    return { sonido: o?.sonido ?? true, temblor: typeof o?.temblor === 'number' ? o.temblor : 1, destellos: o?.destellos ?? true };
+    const graficos = GRAFICOS.includes(o?.graficos as Graficos) ? (o!.graficos as Graficos) : 'auto';
+    return { sonido: o?.sonido ?? true, temblor: typeof o?.temblor === 'number' ? o.temblor : 1, destellos: o?.destellos ?? true, graficos };
   } catch {
-    return { sonido: true, temblor: 1, destellos: true };
+    return { sonido: true, temblor: 1, destellos: true, graficos: 'auto' };
   }
 }
 
@@ -35,13 +39,14 @@ const sinSuscripcion = () => () => undefined;
 /** Pantalla de la prueba de acción (fase 1 del rediseño): lienzo, HUD y controles. */
 export function AccionPage({ lobby }: { lobby: LobbyState }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
+  const lienzo3d = useRef<HTMLCanvasElement>(null);
   const [cliente, setCliente] = useState<ClienteAccion | null>(null);
   const [opciones, setOpciones] = useState<Opciones>(leerOpciones);
   const [tactil, setTactil] = useState(() => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches);
 
   useEffect(() => {
     if (!lienzo.current) return;
-    const c = new ClienteAccion(getSocket(), lienzo.current);
+    const c = new ClienteAccion(getSocket(), lienzo.current, lienzo3d.current);
     c.iniciar();
     setCliente(c);
     const conToque = () => setTactil(true);
@@ -60,6 +65,7 @@ export function AccionPage({ lobby }: { lobby: LobbyState }) {
     if (!cliente) return;
     cliente.sonido.activo = opciones.sonido;
     cliente.efectos.opciones = { temblor: opciones.temblor, destellos: opciones.destellos };
+    cliente.ponerGraficos(opciones.graficos);
     try {
       localStorage.setItem(CLAVE_OPCIONES, JSON.stringify(opciones));
     } catch {
@@ -71,6 +77,7 @@ export function AccionPage({ lobby }: { lobby: LobbyState }) {
 
   return (
     <div className={`accion${tactil ? ' is-tactil' : ''}`}>
+      <canvas ref={lienzo3d} className="accion-lienzo3d" aria-hidden="true" />
       <canvas ref={lienzo} className="accion-lienzo" aria-label="Arena de la prueba de acción" />
       {cliente && ui && (
         <>
@@ -139,6 +146,15 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
             </label>
             <label className="acc-op">
               <input type="checkbox" checked={opciones.destellos} onChange={(e) => setOpciones({ ...opciones, destellos: e.target.checked })} /> Destellos de pantalla
+            </label>
+            <label className="acc-op">
+              Gráficos
+              <select value={opciones.graficos} onChange={(e) => setOpciones({ ...opciones, graficos: e.target.value as Graficos })}>
+                <option value="auto">Automático (3D si hay gráfica)</option>
+                <option value="alta">3D alto</option>
+                <option value="baja">3D ligero</option>
+                <option value="2d">2D (caja gris)</option>
+              </select>
             </label>
             <ConfirmButton className="btn btn-ghost" confirmText="¿Salir de la sala? Pulsa otra vez" onConfirm={() => void salir()}>
               Salir de la sala

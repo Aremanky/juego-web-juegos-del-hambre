@@ -23,6 +23,12 @@ import { Efectos } from './efectos';
 import { Prediccion } from './prediccion';
 import { Sonido, type ClaveSonido } from './sonido';
 import { fraseMuerte, nombreObjeto, TEXTO_CAUSA } from './textos';
+import type { Calidad, Render3D } from './tres/render3d';
+import type { dibujarCapa as DibujarCapa } from './tres/capa';
+import type { ArmaTributo } from './tres/tributo';
+
+/** Cómo se dibuja la partida: 3D (con su calidad) o la caja gris 2D de la fase 1. */
+export type Graficos = 'auto' | 'alta' | 'baja' | '2d';
 
 /** Pasos de retraso de la interpolación de los demás (~117 ms): dos instantáneas y algo de margen. */
 const RETRASO = 3.5;
@@ -69,6 +75,30 @@ export class Tienda<T> {
 }
 
 const lerp = (a: number, b: number, f: number): number => a + (b - a) * f;
+
+/**
+ * ¿Hay WebGL y va por la gráfica? Sin él la partida sigue en la caja gris 2D. Si lo pinta el procesador
+ * (SwiftShader, llvmpipe: gráfica vetada o sin controladores), el 3D iría a tirones: «auto» se queda en 2D.
+ */
+let webglVisto: 'no' | 'lento' | 'si' | null = null;
+export function webgl(): 'no' | 'lento' | 'si' {
+  if (webglVisto) return webglVisto;
+  webglVisto = probarWebgl();
+  return webglVisto;
+}
+function probarWebgl(): 'no' | 'lento' | 'si' {
+  try {
+    const c = document.createElement('canvas');
+    const gl = (c.getContext('webgl2') ?? c.getContext('webgl')) as WebGLRenderingContext | null;
+    if (!gl) return 'no';
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const nombre = String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(nombre) ? 'lento' : 'si';
+  } catch {
+    return 'no';
+  }
+}
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 function lerpAngulo(a: number, b: number, f: number): number {
   let d = b - a;
@@ -125,17 +155,60 @@ export class ClienteAccion {
   private quitar: (() => void)[] = [];
   private ctx: CanvasRenderingContext2D | null;
   private dibujados: JugadorDibujo[] = [];
+  private r3: Render3D | null = null;
+  private capa: typeof DibujarCapa | null = null;
+  private graficos: Graficos = 'auto';
+  private pedido3d = 0;
+  /** Para pruebas y el HUD: '3d' cuando ya se dibuja en 3D. */
+  modo: '2d' | '3d' | 'cargando' = '2d';
 
   constructor(
     private readonly socket: GameSocket,
     private readonly lienzo: HTMLCanvasElement,
+    private readonly lienzo3d: HTMLCanvasElement | null = null,
   ) {
     this.ctx = lienzo.getContext('2d');
     this.controles = new Controles(lienzo, {
       jugadorEnPantalla: () => this.jugadorEnPantalla(),
       activa: () => this.yoUltimo()?.activa ?? 0,
       autoApuntar: () => this.autoApuntar(),
+      apuntar: (x, y) => this.apuntarRaton(x, y),
     });
+  }
+
+  /** Cambia entre 3D (alto o ligero) y la caja gris 2D. Si el 3D no puede cargar, se queda en 2D. */
+  ponerGraficos(g: Graficos): void {
+    if (g === this.graficos && (this.r3 || this.modo === 'cargando' || g === '2d')) return;
+    this.graficos = g;
+    const id = ++this.pedido3d;
+    this.r3?.destruir();
+    this.r3 = null;
+    const gl = g === '2d' || !this.lienzo3d ? 'no' : webgl();
+    if (!this.lienzo3d || gl === 'no' || (g === 'auto' && gl === 'lento')) {
+      this.modo = '2d';
+      if (this.lienzo3d) this.lienzo3d.style.visibility = 'hidden';
+      return;
+    }
+    const tactil = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+    const calidad: Calidad = g === 'alta' || g === 'baja' ? g : tactil ? 'baja' : 'alta';
+    this.modo = 'cargando';
+    const lienzo3d = this.lienzo3d;
+    void import('./tres')
+      .then(async (m) => {
+        const kit = await m.cargarKit();
+        if (id !== this.pedido3d) return;
+        this.capa = m.dibujarCapa;
+        this.r3 = new m.Render3D(lienzo3d, kit, calidad);
+        lienzo3d.style.visibility = 'visible';
+        this.modo = '3d';
+        if (this.inicio) this.r3.iniciar(this.inicio);
+      })
+      .catch((e: unknown) => {
+        if (id !== this.pedido3d) return;
+        console.warn('Sin 3D, se sigue en 2D:', e);
+        this.modo = '2d';
+        lienzo3d.style.visibility = 'hidden';
+      });
   }
 
   iniciar(): void {
@@ -174,6 +247,9 @@ export class ClienteAccion {
   }
 
   destruir(): void {
+    this.pedido3d++;
+    this.r3?.destruir();
+    this.r3 = null;
     cancelAnimationFrame(this.raf);
     if (this.intervalo) clearInterval(this.intervalo);
     for (const q of this.quitar.splice(0)) q();
@@ -187,6 +263,7 @@ export class ClienteAccion {
     const yo = i.tu >= 0 ? v.jugadores[i.tu] : null;
     return JSON.stringify({
       modo: v.fase,
+      graficos: this.modo,
       coordenadas: 'x a la derecha, y hacia abajo; unidades del mundo; centro del Obelisco en (0,0)',
       tick: v.t,
       muro: Math.round(v.muro * 10) / 10,
@@ -221,6 +298,7 @@ export class ClienteAccion {
     this.puesto = null;
     this.feed = [];
     this.camLista = false;
+    this.r3?.iniciar(i);
     this.ui.set({ inicio: i, fin: null, feed: [], fase: 'plataformas', banner: null, yo: null, puesto: null, mirando: null });
   }
 
@@ -268,6 +346,7 @@ export class ClienteAccion {
     if (v.fase === 'juego' && yo.aturdido === 0 && yo.agarradoPor < 0) {
       if (pulsa & B.ATACAR && (yo.arma === 'punos' || yo.arma === 'sarten') && yo.agarra < 0) {
         this.columpios.set(i.tu, { t: 0, arma: yo.arma });
+        this.r3?.golpePropio(i.tu, yo.arma);
         this.sonido.tocar('swing', 0.8);
       }
       if (pulsa & B.RODAR && yo.rodarCd === 0 && yo.rodar === 0) this.sonido.tocar('rodar', 0.7);
@@ -315,7 +394,11 @@ export class ClienteAccion {
 
     const escena = this.escena(i, this.reloj);
     this.camara(escena, dtReal);
-    dibujar(ctx, this.fondo, escena, this.cam, this.efectos);
+    const r3 = this.r3;
+    if (r3 && this.capa) {
+      r3.dibujar(escena, this.cam, this.efectos, dtJuego);
+      this.capa(ctx, escena, this.cam, this.efectos, (idx) => r3.cabeza(idx), (x, h, y) => r3.proyectar(x, h, y));
+    } else dibujar(ctx, this.fondo, escena, this.cam, this.efectos);
 
     this.uiCada -= dtReal;
     if (this.uiCada <= 0) {
@@ -453,6 +536,7 @@ export class ClienteAccion {
   private disparar(e: Evento, ahora: number): void {
     const i = this.inicio!;
     const tu = i.tu;
+    if (e.k !== 'ataque' || e.a !== tu) this.r3?.evento(e, e.k === 'ataque' ? ((e.s as ArmaTributo) ?? 'punos') : undefined);
     const fx = this.efectos;
     const mio = tu >= 0 && (e.a === tu || e.b === tu);
     const d = Math.hypot(e.x - this.camX, e.y - this.camY);
@@ -640,7 +724,23 @@ export class ClienteAccion {
   private jugadorEnPantalla(): { x: number; y: number } | null {
     const p = this.posYo();
     if (!p) return null;
+    if (this.r3) {
+      const [x, y] = this.r3.proyectar(p.x, 0.8, p.y);
+      return { x, y };
+    }
     return { x: this.cam.w / 2 + (p.x - this.cam.x) * this.cam.esc, y: this.cam.h / 2 + (p.y - this.cam.y) * this.cam.esc };
+  }
+
+  /** En 3D, la mira sale del punto del suelo bajo el ratón (la perspectiva engaña si se mide en pantalla). */
+  private apuntarRaton(x: number, y: number): [number, number] | null {
+    if (!this.r3) return null;
+    const p = this.posYo();
+    const s = this.r3.sueloBajo(x, y);
+    if (!p || !s) return null;
+    const dx = s[0] - p.x;
+    const dy = s[1] - p.y;
+    const d = Math.hypot(dx, dy);
+    return d > 0.15 ? [dx / d, dy / d] : null;
   }
 
   /** En el móvil se apunta solo al rival vivo más cercano (hasta 9 unidades). */

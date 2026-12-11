@@ -12,6 +12,8 @@ export interface Muestra {
 export interface ContextoControles {
   /** Posición del tributo propio en la pantalla (píxeles CSS), para apuntar con el ratón. */
   jugadorEnPantalla(): { x: number; y: number } | null;
+  /** Opcional (3D): dirección de la mira desde un punto de la pantalla; null si no se puede. */
+  apuntar?(x: number, y: number): [number, number] | null;
   /** Hueco de arma activo (0 o 1), para que 1 y 2 elijan hueco. */
   activa(): number;
   /** Dirección hacia el rival más cercano (apuntado automático en el móvil). */
@@ -182,8 +184,10 @@ export class Controles {
       const d = Math.hypot(this.apuntarTactil.x, this.apuntarTactil.y);
       if (d > 0.15) a = [this.apuntarTactil.x / d, this.apuntarTactil.y / d];
     } else if (this.modo === 'teclado' && this.raton) {
-      const p = this.ctx.jugadorEnPantalla();
-      if (p) {
+      const a3 = this.ctx.apuntar?.(this.raton.x, this.raton.y) ?? null;
+      const p = a3 ? null : this.ctx.jugadorEnPantalla();
+      if (a3) a = a3;
+      else if (p) {
         const dx = this.raton.x - p.x;
         const dy = this.raton.y - p.y;
         const d = Math.hypot(dx, dy);

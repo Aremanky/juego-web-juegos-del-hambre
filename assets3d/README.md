@@ -8,11 +8,22 @@ Estilo: tributos «cabezones», sombreado de dibujos (toon) con contorno, cámar
 |---|---|
 | `blender/construir_base.py` | Construye el kit desde KayKit Adventurers (CC0): cabeza propia cerrada, rasgos sueltos (ojos, cejas, nariz, boca, orejas), peinados, trajes, sombreros y UV reasignadas a la paleta de roles 8×4. |
 | `blender/personaje.blend` | Escena resultante, para retocar a mano. |
+| `blender/construir_objetos.py` | Construye `objetos.glb`: sartén, pan, cofres, flechas y carcaj de los packs CC0 de KayKit (cocina, mazmorra, aventureros) y, modelados en el script, arco, lanza, bomba, botiquín, plataforma, Obelisco, rocas, árboles (copa aparte para aclararla), arbusto, hierba, flor, puente, mina y lápida. |
+| `blender/objetos.blend` | Escena de los objetos, para retocar a mano. |
 | `blender/ver_glb.py`, `render_vistas.py`, `celdas.py`, `partes.py`, `bordes.py`, `coincide.py` | Inspección y análisis. |
-| `../apps/web/public/modelos/` | Lo que usa el juego: `personaje.glb` (piezas, sin animaciones), `animaciones.glb` (esqueleto + 76 animaciones), `piezas.json` (roles y piezas por hueco/variante). |
+| `../apps/web/public/modelos/` | Lo que usa el juego: `personaje.glb` (piezas, sin animaciones), `animaciones.glb` (esqueleto + 76 animaciones), `piezas.json` (roles y piezas por hueco/variante) y `objetos.glb` (armas, objetos y escenario). |
+| `../apps/web/src/features/accion/tres/` | El 3D de la partida (Three.js): `kit` carga los modelos, `tributo` monta y anima cada tributo, `escenario` construye la arena y el valle, `render3d` lo junta con cámara, sombras y partículas, `capa` dibuja nombres y textos encima. |
+| `../apps/web/qa/escena3d.html` | Banco de pruebas visual con `npm run dev` (rejilla de poses, focos en el lago, la cascada o el puente). |
 | `visor/` | Probador en Three.js: `personaje.js` monta un tributo a partir de un `Look` (paleta por personaje, toon, contorno, rasgos continuos). |
 | `muestras/` | Muestra de estilo aprobada y vídeo de animaciones. |
-| `licencias/` | Licencia del pack base (CC0). |
+| `licencias/` | Licencias de los packs de KayKit usados (todos CC0). |
+
+## Regenerar los objetos
+
+```bash
+KAYKIT_BASE=/ruta/con/los/tres/packs blender -b -P blender/construir_objetos.py -- salida
+cp salida/objetos.glb ../apps/web/public/modelos/
+```
 
 ## Regenerar el kit
 
@@ -35,4 +46,4 @@ Parámetros de `index.html`: `vista=juego|retrato|cenital`, `anim`, `t`, `quien`
 
 ## Pendiente
 
-Resto de peinados, trajes, gorros, gafas, joyas, guantes, barbas y bigotes, bocas, marcas, formas de cara, complexión por huesos, animaciones propias, armas, objetos y escenario, personaje desde foto e integración en el juego y el editor. Detalle en `PROGRESO.md`.
+Resto de peinados, trajes, gorros, gafas, joyas, guantes, barbas y bigotes, bocas, marcas, formas de cara, complexión por huesos, animaciones propias (llevar, nadar, burlas, poses), la vista 3D en el editor y el personaje desde una foto. Detalle en `PROGRESO.md`.
