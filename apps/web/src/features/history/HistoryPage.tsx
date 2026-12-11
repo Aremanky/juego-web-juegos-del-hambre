@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { ACHIEVEMENTS, ACHIEVEMENT_KEYS, CAUSE_LABEL, type HistoryDTO, type HistoryMatchDTO } from '@ceniza/shared';
+import { ACHIEVEMENTS, ACHIEVEMENT_KEYS, EPISODE_CAUSE_LABEL, type HistoryDTO, type HistoryEpisodeDTO } from '@ceniza/shared';
 import { api, errorMessage } from '../../lib/api';
 import { useHistory } from '../../lib/queries';
 import { toast } from '../../stores/toast';
 import { Empty, Spinner } from '../../components/ui';
-import { dateText, durationText, minutesText, pct } from '../results/format';
+import { dateText, durationText, minutesText, pct } from './format';
 
-/** Historial del usuario (GDD §14): totales, récords, logros, relaciones entre partidas y partidas jugadas. */
+/** Historial del usuario en el juego de acción: totales, récords, logros, rivales y episodios jugados. */
 export function HistoryPage() {
   const { data, isLoading, error } = useHistory();
-  const [more, setMore] = useState<HistoryMatchDTO[]>([]);
-  const [end, setEnd] = useState(false);
+  const [extra, setExtra] = useState<HistoryEpisodeDTO[]>([]);
+  const [more, setMore] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(false);
   if (isLoading) return <Spinner label="Cargando tu historial" />;
   if (!data)
@@ -23,13 +23,13 @@ export function HistoryPage() {
       </main>
     );
   const t = data.totals;
-  const list = [...data.matches, ...more];
+  const list = [...data.episodes, ...extra];
   const loadMore = async () => {
     setLoading(true);
     try {
       const page = await api.get<HistoryDTO>(`/api/history?offset=${list.length}`);
-      setMore((m) => [...m, ...page.matches]);
-      if (page.matches.length < 20) setEnd(true);
+      setExtra((m) => [...m, ...page.episodes]);
+      setMore(page.more);
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -44,40 +44,36 @@ export function HistoryPage() {
         <div>
           <h1>Historial</h1>
           <p className="muted" style={{ margin: 0 }}>
-            Tus partidas, tus récords, tus logros y con quién te has cruzado en la arena.
+            Tus episodios, tus récords, tus logros y a quién has tirado (y quién a ti).
           </p>
         </div>
       </div>
 
-      {t.matches === 0 ? (
-        <Empty title="Aún no has jugado ninguna partida">
-          <p>Cuando termines la primera, aquí verás sus resultados y tus estadísticas.</p>
+      {t.episodes === 0 ? (
+        <Empty title="Aún no has jugado ningún episodio">
+          <p>Cuando termines el primero, aquí verás cómo te fue y tus estadísticas.</p>
           <Link className="btn btn-primary" to="/salas/nueva">
             Crear una sala
           </Link>
         </Empty>
       ) : (
         <dl className="hist-tiles">
-          <Tile label="Partidas" value={t.matches} />
-          <Tile label="Victorias" value={t.wins} sub={pct(t.wins, t.matches)} />
-          <Tile label="Entre los tres primeros" value={t.top3} sub={pct(t.top3, t.matches)} />
+          <Tile label="Episodios" value={t.episodes} />
+          <Tile label="Victorias" value={t.wins} sub={pct(t.wins, t.episodes)} />
+          <Tile label="Entre los tres primeros" value={t.top3} sub={pct(t.top3, t.episodes)} />
           <Tile label="Bajas" value={t.kills} />
-          <Tile label="Traiciones" value={t.betrayals} />
+          <Tile label="Al abismo o a la cascada" value={t.abyssKills} />
+          <Tile label="Mejor racha" value={t.bestStreak} sub={t.bestStreak === 1 ? 'victoria' : 'victorias seguidas'} />
           <Tile label="Tiempo medio en la arena" value={minutesText(t.avgSurvivedMs)} />
-          <Tile label="Daño hecho" value={t.dealt} />
-          <Tile label="Objetos fabricados" value={t.crafted} />
-          <Tile label="Casillas recorridas" value={t.distance} />
         </dl>
       )}
 
-      {t.matches > 0 && (
+      {t.episodes > 0 && (
         <section className="hist-section" aria-labelledby="h-records">
           <h2 id="h-records">Récords</h2>
           <ul className="hist-records">
-            <Record label="Más bajas en una partida" r={data.records.kills} fmt={String} />
-            <Record label="Más daño en una partida" r={data.records.dealt} fmt={String} />
+            <Record label="Más bajas en un episodio" r={data.records.kills} fmt={String} />
             <Record label="Más tiempo en la arena" r={data.records.survivedMs} fmt={durationText} />
-            <Record label="Más favor del público" r={data.records.favor} fmt={String} />
           </ul>
         </section>
       )}
@@ -107,32 +103,24 @@ export function HistoryPage() {
         </ul>
       </section>
 
-      {data.relations.length > 0 && (
-        <section className="hist-section" aria-labelledby="h-rel">
-          <h2 id="h-rel">Relaciones entre partidas</h2>
-          <div className="hist-table-wrap" tabIndex={0} role="region" aria-labelledby="h-rel">
+      {data.rivals.length > 0 && (
+        <section className="hist-section" aria-labelledby="h-rivals">
+          <h2 id="h-rivals">Rivales</h2>
+          <div className="hist-table-wrap" tabIndex={0} role="region" aria-labelledby="h-rivals">
             <table className="hist-table">
               <thead>
                 <tr>
                   <th scope="col">Con quién</th>
-                  <th scope="col" className="num">Partidas</th>
-                  <th scope="col" className="num">Aliados</th>
-                  <th scope="col" className="num">Pactos</th>
-                  <th scope="col" className="num">Le traicionaste</th>
-                  <th scope="col" className="num">Te traicionó</th>
-                  <th scope="col" className="num">Le eliminaste</th>
-                  <th scope="col" className="num">Te eliminó</th>
+                  <th scope="col" className="num">Episodios juntos</th>
+                  <th scope="col" className="num">Le tiraste</th>
+                  <th scope="col" className="num">Te tiró</th>
                 </tr>
               </thead>
               <tbody>
-                {data.relations.map((r) => (
+                {data.rivals.map((r) => (
                   <tr key={r.userId ?? 'bots'}>
                     <td>{r.name}</td>
-                    <td className="num">{r.matches}</td>
-                    <td className="num">{r.allied}</td>
-                    <td className="num">{r.pacts}</td>
-                    <td className="num">{r.youBetrayed}</td>
-                    <td className={`num${r.betrayedYou ? ' hist-bad' : ''}`}>{r.betrayedYou}</td>
+                    <td className="num">{r.episodes}</td>
                     <td className="num">{r.youKilled}</td>
                     <td className={`num${r.killedYou ? ' hist-bad' : ''}`}>{r.killedYou}</td>
                   </tr>
@@ -144,49 +132,57 @@ export function HistoryPage() {
       )}
 
       {list.length > 0 && (
-        <section className="hist-section" aria-labelledby="h-matches">
-          <h2 id="h-matches">Partidas</h2>
-          <div className="hist-table-wrap" tabIndex={0} role="region" aria-labelledby="h-matches">
+        <section className="hist-section" aria-labelledby="h-episodes">
+          <h2 id="h-episodes">Episodios</h2>
+          <div className="hist-table-wrap" tabIndex={0} role="region" aria-labelledby="h-episodes">
             <table className="hist-table">
               <thead>
                 <tr>
                   <th scope="col">Sala</th>
                   <th scope="col">Fecha</th>
-                  <th scope="col">Personaje</th>
+                  <th scope="col">Tributo</th>
                   <th scope="col" className="num">Puesto</th>
                   <th scope="col" className="num">Bajas</th>
-                  <th scope="col" className="num">Tiempo</th>
+                  <th scope="col" className="num">Aguantaste</th>
                   <th scope="col">Final</th>
                 </tr>
               </thead>
               <tbody>
                 {list.map((m) => (
-                  <tr key={m.matchId}>
+                  <tr key={m.episodeId}>
                     <td>
-                      <Link to={`/partidas/${m.matchId}`}>{m.roomName}</Link>
+                      <Link to={`/partidas/${m.episodeId}`}>
+                        {m.roomName} <span className="faint">· {m.number}</span>
+                      </Link>
                     </td>
                     <td>{dateText(m.endedAt)}</td>
                     <td>{m.characterName}</td>
                     <td className={`num${m.place === 1 ? ' hist-place-1' : ''}`}>
-                      {m.place ?? '—'} <span className="faint">de {m.of}</span>
+                      {m.place} <span className="faint">de {m.of}</span>
                     </td>
                     <td className="num">{m.kills}</td>
                     <td className="num">{minutesText(m.survivedMs)}</td>
-                    <td>{m.place === 1 ? 'Ganas' : m.cause ? `${CAUSE_LABEL[m.cause]}${m.winnerName ? ` · gana ${m.winnerName}` : ''}` : m.winnerName ? `Gana ${m.winnerName}` : '—'}</td>
+                    <td>{finalText(m)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          {!end && list.length >= 20 && (
+          {(more ?? data.more) && (
             <button className="btn" onClick={() => void loadMore()} disabled={loading}>
-              {loading ? 'Cargando…' : 'Ver más partidas'}
+              {loading ? 'Cargando…' : 'Ver más episodios'}
             </button>
           )}
         </section>
       )}
     </main>
   );
+}
+
+function finalText(m: HistoryEpisodeDTO): string {
+  if (!m.cause) return m.place === 1 ? 'Ganas' : m.winnerName ? `Gana ${m.winnerName}` : '—';
+  const how = `${EPISODE_CAUSE_LABEL[m.cause]}${m.killerName ? ` (${m.killerName})` : ''}`;
+  return m.winnerName ? `${how} · gana ${m.winnerName}` : how;
 }
 
 function Tile({ label, value, sub }: { label: string; value: number | string; sub?: string }) {
@@ -212,7 +208,7 @@ function Record({ label, r, fmt }: { label: string; r: HistoryDTO['records']['ki
     );
   return (
     <li>
-      <Link to={`/partidas/${r.matchId}`}>
+      <Link to={`/partidas/${r.episodeId}`}>
         <span className="small muted">{label}</span>
         <strong className="num">{fmt(r.value)}</strong>
         <span className="small faint">{dateText(r.at)}</span>

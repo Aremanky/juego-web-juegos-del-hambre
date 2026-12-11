@@ -1,11 +1,13 @@
 import {
   HZ,
+  Marcador,
   abandonar,
   codificar,
   crearPartida,
   enLago,
   entradaBot,
   paso,
+  resultadoEpisodio,
   type Entrada,
   type EntradaRed,
   type Estado,
@@ -13,7 +15,9 @@ import {
   type FinRed,
   type InicioRed,
   type JugadorMeta,
+  type ResultadoEpisodio,
 } from '@ceniza/accion';
+import type { EpisodeCardDTO, EpisodeSavedDTO } from '@ceniza/shared';
 
 /** Prueba de acción del rediseño (fase 1): partida en memoria, a 30 pasos por segundo. */
 export interface AccionParticipante {
@@ -27,13 +31,26 @@ export interface AccionParticipante {
   dificultad: number;
   /** Apariencia resuelta del personaje (para el tributo 3D). */
   aspecto?: unknown;
+  /** Cómo se ve en el historial (retrato del momento). */
+  ficha?: EpisodeCardDTO;
+}
+
+/** Lo que sabe el servidor de un episodio que acaba de terminar (para guardarlo). */
+export interface FinEpisodio {
+  episodio: number;
+  semilla: number;
+  empezado: Date;
+  ganador: string | null;
+  participantes: AccionParticipante[];
+  resultado: ResultadoEpisodio;
 }
 
 export interface AccionHost {
   sockets(): Iterable<[string, string]>;
   isOnline(userId: string): boolean;
   emit(socketId: string, event: string, payload: unknown): void;
-  onFin(ganador: string | null, episodio: number): void;
+  /** Al terminar: se guarda y devuelve el id del episodio y los logros nuevos de cada usuario. */
+  onFin(fin: FinEpisodio): Promise<{ id: string; logros: Map<string, string[]> } | null>;
 }
 
 const PASO_MS = 1000 / HZ;
@@ -51,6 +68,9 @@ export class AccionRuntime {
   private eventos: Evento[] = [];
   private fuera = new Set<string>();
   private fin: FinRed | null = null;
+  private marcador = new Marcador(0);
+  private empezado = new Date();
+  private guardado: { episodio: number; id: string; logros: Map<string, string[]> } | null = null;
   private revanchaAt = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
   private revanchaTimer: ReturnType<typeof setTimeout> | null = null;
@@ -81,6 +101,9 @@ export class AccionRuntime {
     this.idxUsuario = new Map(this.ps.flatMap((p, i) => (p.userId ? [[p.userId, i] as [string, number]] : [])));
     this.episodio++;
     this.fin = null;
+    this.guardado = null;
+    this.marcador = new Marcador(this.ps.length);
+    this.empezado = new Date();
     this.eventos = [];
     this.colas = this.ps.map(() => []);
     this.ultima = this.ps.map(() => undefined);
@@ -106,6 +129,7 @@ export class AccionRuntime {
     if (!ini) return;
     this.host.emit(socketId, 'accion:inicio', ini);
     if (this.fin) this.host.emit(socketId, 'accion:fin', this.finAhora());
+    if (this.fin && this.guardado?.episodio === this.episodio) this.host.emit(socketId, 'accion:guardado', this.guardadoPara(userId));
   }
 
   input(userId: string, e: EntradaRed): void {
@@ -176,6 +200,7 @@ export class AccionRuntime {
     }
     paso(est, entradas);
     if (est.eventos.length) {
+      this.marcador.observar(est.eventos);
       this.eventos.push(...est.eventos);
       est.eventos.length = 0;
     }
@@ -204,12 +229,26 @@ export class AccionRuntime {
       revanchaEn: this.revanchaMs,
     };
     for (const [sid] of this.host.sockets()) this.host.emit(sid, 'accion:fin', this.fin);
-    this.host.onFin(est.ganador >= 0 ? this.meta[est.ganador].nombre : null, this.episodio);
+    const episodio = this.episodio;
+    void this.host
+      .onFin({ episodio, semilla: est.semilla, empezado: this.empezado, ganador: est.ganador >= 0 ? this.meta[est.ganador].nombre : null, participantes: [...this.ps], resultado: resultadoEpisodio(est, this.marcador) })
+      .then((g) => {
+        // Si ya ha empezado otro episodio, el aviso llega tarde y no se manda.
+        if (!g || this.episodio !== episodio || !this.fin) return;
+        this.guardado = { episodio, ...g };
+        for (const [sid, uid] of this.host.sockets()) this.host.emit(sid, 'accion:guardado', this.guardadoPara(uid));
+      })
+      .catch(() => undefined);
     this.revanchaTimer = setTimeout(() => {
       this.revanchaTimer = null;
       // Sin nadie conectado no se gasta CPU en partidas de bots solos.
       if (this.ps.some((p) => p.userId && this.host.isOnline(p.userId))) this.empezar();
     }, this.revanchaMs);
+  }
+
+  private guardadoPara(userId: string): EpisodeSavedDTO {
+    const g = this.guardado!;
+    return { episodio: g.episodio, id: g.id, achievements: g.logros.get(userId) ?? [] };
   }
 
   private finAhora(): FinRed {

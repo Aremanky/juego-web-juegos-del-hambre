@@ -29,7 +29,8 @@ import {
 } from '@ceniza/shared';
 import type { ComputeCaps, ComputeResult, PieceOrder } from '@ceniza/shared';
 import { readFile } from 'node:fs/promises';
-import { AccionRuntime } from '../accion/runtime';
+import { AccionRuntime, type FinEpisodio } from '../accion/runtime';
+import type { EpisodeRepository } from '../episodes/repository';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 import { SerialQueue } from '../../lib/util';
 import type { SessionUser } from '../auth/service';
@@ -61,6 +62,8 @@ export interface RuntimeDeps {
   io: RoomIO;
   log: { warn(obj: unknown, msg?: string): void; error(obj: unknown, msg?: string): void };
   matches: MatchRepository;
+  /** 0.13: episodios del juego de acción (historial y logros). */
+  episodes: EpisodeRepository;
   timings: MatchTimings;
   hostOfflineTransferMs?: number;
 }
@@ -974,12 +977,13 @@ export class RoomRuntime {
         color: p.character!.color,
         dificultad: p.bot ? Math.max(0, DIFFICULTY_KEYS.indexOf(p.bot.difficulty)) : 1,
         aspecto: appearanceOf({ portrait: p.character!.portrait, color: p.character!.color, district: p.slotDistrict!, gender: p.character!.gender, name: p.character!.name, look: p.character!.look }),
+        ficha: { name: p.character!.name, color: p.character!.color, district: p.slotDistrict!, frame: p.character!.frame, portrait: p.character!.portrait ?? null, look: p.character!.look ?? null },
       })),
       {
         sockets: () => this.socketUsers.entries(),
         isOnline: (userId) => this.isOnline(userId),
         emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
-        onFin: (ganador, episodio) => void this.system(ganador ? `${ganador} gana el episodio ${episodio}.` : `Episodio ${episodio}: no queda nadie en pie.`),
+        onFin: (fin) => this.episodioTerminado(fin),
       },
       this.deps.timings.revanchaMs ?? 15_000,
       this.deps.timings.plataformasMs,
@@ -989,6 +993,42 @@ export class RoomRuntime {
     this.accion.empezar(this.config.seed ? semillaTexto(this.config.seed) : undefined);
     void this.system('¡Empieza la prueba de acción! Todos a sus plataformas.');
     this.scheduleBroadcast();
+  }
+
+  /** Guarda el episodio que acaba de terminar (historial y logros) y lo cuenta en el chat de la sala. */
+  private async episodioTerminado(fin: FinEpisodio): Promise<{ id: string; logros: Map<string, string[]> } | null> {
+    void this.system(fin.ganador ? `${fin.ganador} gana el episodio ${fin.episodio}.` : `Episodio ${fin.episodio}: no queda nadie en pie.`);
+    try {
+      const r = fin.resultado;
+      const g = await this.deps.episodes.save({
+        roomId: this.id,
+        number: fin.episodio,
+        seed: fin.semilla,
+        startedAt: fin.empezado,
+        durationMs: r.duracionMs,
+        winnerName: fin.ganador,
+        players: fin.participantes.map((p, i) => {
+          const j = r.jugadores[i]!;
+          return {
+            idx: i,
+            participantId: p.id,
+            kind: p.userId ? 'human' : 'bot',
+            userId: p.userId,
+            card: p.ficha ?? { name: p.nombre, color: p.color, district: p.distrito, frame: 'sencillo', portrait: null, look: null },
+            place: j.puesto,
+            kills: j.bajas,
+            cause: j.causa,
+            killerIdx: j.asesino >= 0 ? j.asesino : null,
+            survivedMs: j.sobrevivioMs,
+            stats: { killsBy: j.stats.bajasPor, chests: j.stats.cofres, weapons: j.stats.armas, firstBlood: j.stats.primeraSangre },
+          };
+        }),
+      });
+      return { id: g.id, logros: g.achievements };
+    } catch (e) {
+      this.deps.log.error({ err: e }, 'no se pudo guardar el episodio');
+      return null;
+    }
   }
 
   requireAccion(): AccionRuntime {

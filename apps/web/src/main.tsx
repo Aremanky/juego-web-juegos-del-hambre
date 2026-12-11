@@ -9,6 +9,7 @@ import './styles/app.css';
 import './styles/pages.css';
 import './styles/match.css';
 import './styles/results.css';
+import './styles/history.css';
 import { queryClient } from './lib/queries';
 import { Empty, Toasts } from './components/ui';
 import { AppShell } from './components/AppShell';
@@ -21,7 +22,7 @@ import { CharacterEditPage, CharactersPage } from './features/characters/Charact
 import { CreateRoomPage, JoinRoomPage } from './features/rooms/RoomPages';
 import { LobbyPage } from './features/lobby/LobbyPage';
 import { HistoryPage } from './features/history/HistoryPage';
-import { MatchResultsPage } from './features/results/MatchResultsPage';
+import { EpisodePage } from './features/history/EpisodePage';
 import { AdminPage } from './features/admin/AdminPage';
 
 function NotFound() {
@@ -54,7 +55,7 @@ const router = createBrowserRouter([
       { path: '/r/:code', element: <JoinRoomPage /> },
       { path: '/sala/:code', element: <LobbyPage /> },
       { path: '/historial', element: <HistoryPage /> },
-      { path: '/partidas/:id', element: <MatchResultsPage /> },
+      { path: '/partidas/:id', element: <EpisodePage /> },
       { path: '/admin', element: <AdminPage /> },
     ],
   },

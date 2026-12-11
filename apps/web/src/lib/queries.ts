@@ -1,5 +1,5 @@
 import { QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AchievementOwnedDTO, AdminFeedbackDTO, AdminMatchDTO, MatchFeedback, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, PieceDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
+import type { AchievementOwnedDTO, AdminEpisodeDTO, AdminFeedbackDTO, EpisodeFeedback, EpisodeSummaryDTO, AdminOverviewDTO, AdminRoomDTO, AdminUsersPageDTO, Character, HistoryDTO, MatchSummaryDTO, PhotoDTO, PieceDTO, RoomPreviewDTO, ServerInfoDTO, TemplateDTO, UserDTO } from '@ceniza/shared';
 import { api, ApiFailure } from './api';
 
 export const queryClient = new QueryClient({
@@ -16,7 +16,8 @@ export const keys = {
   myRooms: ['rooms', 'mine'] as const,
   room: (code: string) => ['rooms', code] as const,
   summary: (id: string) => ['match-summary', id] as const,
-  feedback: (id: string) => ['match-feedback', id] as const,
+  episode: (id: string) => ['episode', id] as const,
+  feedback: (id: string) => ['episode-feedback', id] as const,
   history: ['history'] as const,
   achievements: ['achievements'] as const,
   pieces: ['pieces'] as const,
@@ -104,6 +105,18 @@ export function useMatchSummary(id: string | null, enabled = true) {
   });
 }
 
+/** Resumen de un episodio terminado (se guarda al acabar: si se pide justo entonces puede tardar un momento). */
+export function useEpisodeSummary(id: string | null) {
+  return useQuery({
+    queryKey: keys.episode(id ?? ''),
+    queryFn: async () => (await api.get<{ summary: EpisodeSummaryDTO }>(`/api/episodes/${id}`)).summary,
+    enabled: !!id,
+    retry: (n, e) => e instanceof ApiFailure && e.status === 404 && n < 5,
+    retryDelay: 1000,
+    staleTime: Infinity,
+  });
+}
+
 export function useHistory() {
   return useQuery({ queryKey: keys.history, queryFn: () => api.get<HistoryDTO>('/api/history'), staleTime: 10_000 });
 }
@@ -131,29 +144,29 @@ export function useAdminRooms() {
   return useQuery({ queryKey: keys.admin('rooms'), queryFn: async () => (await api.get<{ rooms: AdminRoomDTO[] }>('/api/admin/rooms')).rooms, staleTime: 5_000 });
 }
 
-export function useAdminMatches() {
-  return useQuery({ queryKey: keys.admin('matches'), queryFn: async () => (await api.get<{ matches: AdminMatchDTO[] }>('/api/admin/matches')).matches, staleTime: 5_000 });
+export function useAdminEpisodes() {
+  return useQuery({ queryKey: keys.admin('episodes'), queryFn: async () => (await api.get<{ episodes: AdminEpisodeDTO[] }>('/api/admin/episodes')).episodes, staleTime: 5_000 });
 }
 
-// ------------------------------------------------------------------ 0.9.3: encuesta al terminar
-export function useMatchFeedback(matchId: string, enabled: boolean) {
+// ------------------------------------------------------------------ encuesta al terminar un episodio
+export function useEpisodeFeedback(episodeId: string, enabled: boolean) {
   return useQuery({
-    queryKey: keys.feedback(matchId),
-    queryFn: async () => (await api.get<{ feedback: MatchFeedback | null }>(`/api/matches/${matchId}/feedback`)).feedback,
+    queryKey: keys.feedback(episodeId),
+    queryFn: async () => (await api.get<{ feedback: EpisodeFeedback | null }>(`/api/episodes/${episodeId}/feedback`)).feedback,
     enabled,
     retry: false,
     staleTime: Infinity,
   });
 }
 
-export function useSendFeedback(matchId: string) {
+export function useSendFeedback(episodeId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (f: MatchFeedback) => {
-      await api.post(`/api/matches/${matchId}/feedback`, f);
+    mutationFn: async (f: EpisodeFeedback) => {
+      await api.post(`/api/episodes/${episodeId}/feedback`, f);
       return f;
     },
-    onSuccess: (f) => qc.setQueryData(keys.feedback(matchId), f),
+    onSuccess: (f) => qc.setQueryData(keys.feedback(episodeId), f),
   });
 }
 

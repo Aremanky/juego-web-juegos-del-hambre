@@ -1,55 +1,48 @@
 import { and, desc, eq, isNotNull, sql } from 'drizzle-orm';
-import { aggregateFeedback, type AdminFeedbackDTO, type MatchFeedback } from '@ceniza/shared';
+import { aggregateFeedback, type AdminFeedbackDTO, type EpisodeCause, type EpisodeFeedback } from '@ceniza/shared';
 import type { DB } from '../../db/client';
-import { matchFeedback, matchParticipants, matches } from '../../db/schema';
+import { episodeFeedback, episodePlayers, episodes } from '../../db/schema';
 
-/** Partidas terminadas que entran en el agregado (las más recientes). */
-const RECENT = 100;
+/** Episodios que entran en los datos de la administración (los más recientes). */
+const RECENT = 200;
 
-/** Encuesta al terminar una partida y métricas de diversión (0.9.3). */
+/** Encuesta al terminar un episodio y datos de diversión para la administración. */
 export class FeedbackRepository {
   constructor(private readonly db: DB) {}
 
-  /** Solo responde quien jugó la partida (humano) y cuando ya ha terminado. */
-  async canAnswer(matchId: string, userId: string): Promise<'ok' | 'no-jugo' | 'sin-terminar'> {
-    const [row] = await this.db
-      .select({ status: matches.status, n: sql<number>`count(${matchParticipants.userId})::int` })
-      .from(matches)
-      .leftJoin(matchParticipants, and(eq(matchParticipants.matchId, matches.id), eq(matchParticipants.userId, userId)))
-      .where(eq(matches.id, matchId))
-      .groupBy(matches.status);
-    if (!row || !row.n) return 'no-jugo';
-    return row.status === 'terminada' ? 'ok' : 'sin-terminar';
-  }
-
-  async save(matchId: string, userId: string, f: MatchFeedback): Promise<void> {
+  async save(episodeId: string, userId: string, f: EpisodeFeedback): Promise<void> {
     await this.db
-      .insert(matchFeedback)
-      .values({ matchId, userId, ...f })
-      .onConflictDoUpdate({ target: [matchFeedback.matchId, matchFeedback.userId], set: { ...f, createdAt: new Date() } });
+      .insert(episodeFeedback)
+      .values({ episodeId, userId, ...f })
+      .onConflictDoUpdate({ target: [episodeFeedback.episodeId, episodeFeedback.userId], set: { ...f, createdAt: new Date() } });
   }
 
-  async mine(matchId: string, userId: string): Promise<MatchFeedback | null> {
+  async mine(episodeId: string, userId: string): Promise<EpisodeFeedback | null> {
     const [row] = await this.db
-      .select({ favorite: matchFeedback.favorite, bored: matchFeedback.bored, understood: matchFeedback.understood, decisions: matchFeedback.decisions, again: matchFeedback.again })
-      .from(matchFeedback)
-      .where(and(eq(matchFeedback.matchId, matchId), eq(matchFeedback.userId, userId)));
+      .select({ favorite: episodeFeedback.favorite, bored: episodeFeedback.bored, understood: episodeFeedback.understood, duration: episodeFeedback.duration, again: episodeFeedback.again })
+      .from(episodeFeedback)
+      .where(and(eq(episodeFeedback.episodeId, episodeId), eq(episodeFeedback.userId, userId)));
     return row ?? null;
   }
 
   async aggregate(): Promise<AdminFeedbackDTO> {
     const answers = await this.db
-      .select({ favorite: matchFeedback.favorite, bored: matchFeedback.bored, understood: matchFeedback.understood, decisions: matchFeedback.decisions, again: matchFeedback.again, createdAt: matchFeedback.createdAt })
-      .from(matchFeedback)
-      .orderBy(desc(matchFeedback.createdAt))
+      .select({ favorite: episodeFeedback.favorite, bored: episodeFeedback.bored, understood: episodeFeedback.understood, duration: episodeFeedback.duration, again: episodeFeedback.again, createdAt: episodeFeedback.createdAt })
+      .from(episodeFeedback)
+      .orderBy(desc(episodeFeedback.createdAt))
       .limit(1000);
     const recent = await this.db
-      .select({ summary: matches.summary })
-      .from(matches)
-      .where(and(eq(matches.status, 'terminada'), isNotNull(matches.summary)))
-      .orderBy(desc(matches.endedAt))
+      .select({
+        durationMs: episodes.durationMs,
+        kills: sql<number>`coalesce(sum(${episodePlayers.kills}), 0)::int`,
+        causes: sql<(EpisodeCause | null)[]>`coalesce(array_agg(${episodePlayers.cause}), '{}')`,
+      })
+      .from(episodes)
+      .leftJoin(episodePlayers, eq(episodePlayers.episodeId, episodes.id))
+      .groupBy(episodes.id)
+      .orderBy(desc(episodes.endedAt))
       .limit(RECENT);
-    // Repetición: jugadores humanos con alguna partida terminada y cuántos tienen más de una.
+    // Repetición: jugadores humanos con algún episodio y cuántos tienen más de uno.
     const [rep] = await this.db
       .select({
         players: sql<number>`count(*)::int`,
@@ -57,16 +50,15 @@ export class FeedbackRepository {
       })
       .from(
         this.db
-          .select({ userId: matchParticipants.userId, n: sql<number>`count(*)::int`.as('n') })
-          .from(matchParticipants)
-          .innerJoin(matches, eq(matches.id, matchParticipants.matchId))
-          .where(and(isNotNull(matchParticipants.userId), eq(matches.status, 'terminada')))
-          .groupBy(matchParticipants.userId)
+          .select({ userId: episodePlayers.userId, n: sql<number>`count(*)::int`.as('n') })
+          .from(episodePlayers)
+          .where(isNotNull(episodePlayers.userId))
+          .groupBy(episodePlayers.userId)
           .as('per_user'),
       );
     return aggregateFeedback(
-      answers.map(({ createdAt, ...a }) => ({ ...a, at: createdAt.toISOString() })),
-      recent.flatMap((r) => (r.summary ? [r.summary] : [])),
+      answers.map(({ createdAt, ...a }: (typeof answers)[number]) => ({ ...a, at: createdAt.toISOString() })),
+      recent,
       { players: rep?.players ?? 0, repeaters: rep?.repeaters ?? 0 },
     );
   }

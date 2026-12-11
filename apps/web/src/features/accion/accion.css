@@ -213,6 +213,8 @@
 .acc-bajas { grid-area: b; color: var(--ceniza); font-size: var(--fs-0); font-variant-numeric: tabular-nums; }
 .acc-causa { grid-area: c; color: var(--ceniza-2); font-size: var(--fs-0); }
 .acc-fin-revancha { margin: 0.9rem 0 0.6rem; color: var(--hueso); }
+.acc-fin-guardado { display: grid; gap: 0.6rem; margin-top: 0.9rem; text-align: left; }
+.acc-fin-enlaces { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .acc-fin-botones { display: flex; flex-wrap: wrap; gap: 0.6rem; }
 
 /* Controles táctiles. */

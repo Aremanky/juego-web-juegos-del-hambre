@@ -16,6 +16,7 @@ import {
   type ProyectilVista,
   type SueloVista,
 } from '@ceniza/accion';
+import type { EpisodeSavedDTO } from '@ceniza/shared';
 import { emitAck, type GameSocket } from '../../lib/socket';
 import { Controles } from './controles';
 import { PALETA, crearFondo, dibujar, type Camara, type Escena, type Fondo, type JugadorDibujo } from './dibujo';
@@ -55,6 +56,8 @@ export interface UiAccion {
   feed: EntradaFeed[];
   fin: FinRed | null;
   finRecibido: number;
+  /** El episodio ya está guardado: su id (para el resumen y la encuesta) y tus logros nuevos. */
+  guardado: EpisodeSavedDTO | null;
   banner: { texto: string; id: number; tono: 'oro' | 'ascua' | 'hueso' } | null;
 }
 
@@ -99,6 +102,7 @@ export class ClienteAccion {
     feed: [],
     fin: null,
     finRecibido: 0,
+    guardado: null,
     banner: null,
   });
   readonly efectos = new Efectos();
@@ -194,13 +198,18 @@ export class ClienteAccion {
     const alInicio = (i: InicioRed) => this.alInicio(i);
     const alEstado = (e: EstadoRed) => this.alEstado(e);
     const alFin = (f: FinRed) => this.alFin(f);
+    const alGuardado = (g: EpisodeSavedDTO) => {
+      if (this.inicio && g.episodio === this.inicio.episodio) this.ui.set({ guardado: g });
+    };
     s.on('accion:inicio', alInicio);
     s.on('accion:estado', alEstado);
     s.on('accion:fin', alFin);
+    s.on('accion:guardado', alGuardado);
     this.quitar.push(() => {
       s.off('accion:inicio', alInicio);
       s.off('accion:estado', alEstado);
       s.off('accion:fin', alFin);
+      s.off('accion:guardado', alGuardado);
     });
     this.quitar.push(this.controles.conectar());
     const gesto = () => this.sonido.desbloquear();
@@ -277,7 +286,7 @@ export class ClienteAccion {
     this.feed = [];
     this.camLista = false;
     this.r3?.iniciar(i);
-    this.ui.set({ inicio: i, fin: null, feed: [], fase: 'plataformas', banner: null, yo: null, puesto: null, mirando: null });
+    this.ui.set({ inicio: i, fin: null, guardado: null, feed: [], fase: 'plataformas', banner: null, yo: null, puesto: null, mirando: null });
   }
 
   private alEstado(r: EstadoRed): void {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { VIDA, type JugadorVista } from '@ceniza/accion';
 import type { LobbyState } from '@ceniza/shared';
 import { ConfirmButton } from '../../components/ui';
@@ -10,6 +10,8 @@ import { toast } from '../../stores/toast';
 import { ClienteAccion, type Graficos, type UiAccion } from './cliente';
 import { Glifo } from './Glifo';
 import { TactilControles } from './TactilControles';
+import { Survey } from '../history/Survey';
+import { Unlocked } from '../history/Unlocked';
 import { CAUSA_LARGA, NOMBRE_ARMA, NOMBRE_CONSUMIBLE } from './textos';
 import './accion.css';
 
@@ -237,6 +239,35 @@ function Inventario({ yo }: { yo: JugadorVista }) {
   );
 }
 
+/** Ya guardado: tus logros nuevos, el enlace al resumen y la encuesta (plegada: es opcional). */
+function FinGuardado({ ui }: { ui: UiAccion }) {
+  const g = ui.guardado!;
+  const tu = ui.inicio?.tu ?? -1;
+  const [encuesta, setEncuesta] = useState(false);
+  const puesto = ui.fin?.resultados.find((r) => r.i === tu)?.puesto ?? null;
+  return (
+    <div className="acc-fin-guardado">
+      <Unlocked keys={g.achievements} />
+      <div className="acc-fin-enlaces">
+        <Link className="btn btn-sm btn-ghost" to={`/partidas/${g.id}`} target="_blank" rel="noopener">
+          Ver el resumen
+        </Link>
+        {tu >= 0 && !encuesta && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEncuesta(true)}>
+            Encuesta (medio minuto)
+          </button>
+        )}
+      </div>
+      {tu >= 0 && encuesta && (
+        <>
+          <Survey episodeId={g.id} fell={puesto !== 1} compact />
+          <p className="small faint">Si empieza la revancha antes, puedes acabarla desde el historial.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Resultados({ ui, lobby }: { ui: UiAccion; lobby: LobbyState }) {
   const fin = ui.fin!;
   const js = ui.inicio?.jugadores ?? [];
@@ -278,6 +309,7 @@ function Resultados({ ui, lobby }: { ui: UiAccion; lobby: LobbyState }) {
             );
           })}
         </ol>
+        {ui.guardado && <FinGuardado ui={ui} />}
         <p className="acc-fin-revancha">{resta != null ? (resta > 0 ? `Revancha en ${resta} s…` : 'Preparando la revancha…') : 'Revancha en pausa: nadie conectado.'}</p>
         {lobby.me.isHost ? (
           <div className="acc-fin-botones">

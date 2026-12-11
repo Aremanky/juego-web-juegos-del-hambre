@@ -41,5 +41,5 @@ export function registerAdminRoutes(app: FastifyInstance, ctx: AppContext) {
     await admin.closeRoom(id);
     return { ok: true };
   });
-  app.get('/api/admin/matches', opts, async () => ({ matches: await admin.matches() }));
+  app.get('/api/admin/episodes', opts, async () => ({ episodes: await admin.episodes() }));
 }

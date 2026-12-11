@@ -4,7 +4,6 @@ import { Portrait } from '../../components/ui';
 import { MapPin } from 'lucide-react';
 import { TIMELINE_FILTERS, clockText, dateText, durationText, filterTimeline, pct, type TimelineFilter } from './format';
 import { TimelineMap } from './TimelineMap';
-import { Survey } from './Survey';
 import { entryKey, isLocated, placeOf, summaryMap } from './mapMarks';
 
 type Tab = 'clasificacion' | 'cronologia';
@@ -19,7 +18,6 @@ export function ResultsView({ summary, me, actions }: { summary: MatchSummaryDTO
   const byId = useMemo(() => new Map(summary.participants.map((p) => [p.id, p])), [summary]);
   const winners = summary.participants.filter((p) => p.place === 1);
   const mine = (me && summary.achievements?.[me]?.filter(isAchievementKey)) || [];
-  const meP = me ? byId.get(me) : undefined;
 
   const pick = (id: string | null) => {
     setSelected(id);
@@ -96,7 +94,6 @@ export function ResultsView({ summary, me, actions }: { summary: MatchSummaryDTO
 
       {summary.predictions && summary.predictions.length > 0 && <PredictionsResult summary={summary} byId={byId} me={me} />}
 
-      {meP?.kind === 'human' && <Survey matchId={summary.matchId} fell={meP.place !== 1} />}
 
       <div className="tabs rv-tabs" role="tablist" aria-label="Detalle de la partida">
         <button role="tab" aria-selected={tab === 'clasificacion'} onClick={() => setTab('clasificacion')}>

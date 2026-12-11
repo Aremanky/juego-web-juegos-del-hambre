@@ -7,6 +7,7 @@ import type { Ack, ChatMessageDTO } from './api.js';
 import type { Gender } from '../game/districts.js';
 import type { PredictionStateDTO, Act, MatchEventDTO, MatchFrame, MatchSnapshot, MovePayload, ResumePayload, VotePayload } from './match.js';
 import type { EntradaRed, EstadoRed, FinRed, InicioRed } from '@ceniza/accion';
+import type { EpisodeSavedDTO } from './episode.js';
 import type { ComputeCaps, ComputeJobDTO, ComputeResult, ComputeStatusDTO, PieceDoneDTO, PieceOrder } from '../game/botLines.js';
 
 export const BotSettingsSchema = z.object({
@@ -139,4 +140,5 @@ export interface ServerToClientEvents {
   'accion:inicio': (i: InicioRed) => void;
   'accion:estado': (e: EstadoRed) => void;
   'accion:fin': (f: FinRed) => void;
+  'accion:guardado': (g: EpisodeSavedDTO) => void;
 }

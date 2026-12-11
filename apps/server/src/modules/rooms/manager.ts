@@ -69,6 +69,13 @@ export class RoomManager {
     await Promise.all([...this.byId.values()].map((rt) => rt.dispose().catch(() => undefined)));
   }
 
+  /** Salas con un episodio del juego de acción en marcha ahora mismo. */
+  get liveEpisodes(): number {
+    let n = 0;
+    for (const rt of this.byId.values()) if (rt.accion?.est && !rt.accion.terminada) n++;
+    return n;
+  }
+
   /** Las salas cargadas en memoria (para la administración). */
   loaded(): RoomRuntime[] {
     return [...this.byId.values()];

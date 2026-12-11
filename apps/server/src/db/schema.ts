@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigserial, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { AgainKey, BoredKey, BotSettings, Character, Crop, MatchSummaryDTO, ResultStatsDTO, RoomConfig, UnderstoodKey } from '@ceniza/shared';
+import { bigint, bigserial, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { AgainKey, BoredKey, BotSettings, Character, Crop, DurationKey, EpisodeCardDTO, EpisodeCause, EpisodeStatsDTO, MatchSummaryDTO, ResultStatsDTO, RoomConfig, UnderstoodKey } from '@ceniza/shared';
 import type { WorldJSON } from '@ceniza/engine';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
@@ -202,7 +202,73 @@ export const matchEvents = pgTable(
   (t) => [index('me_match_idx').on(t.matchId, t.id)],
 );
 
-/** Fase 10: logros de cada usuario (uno de cada, el de la primera vez). */
+// ─────────────────────────── episodios del juego de acción (0.13) ───────────────────────────
+/** Un episodio terminado: la partida en sí vive en memoria; aquí queda su resultado. */
+export const episodes = pgTable(
+  'episodes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    roomId: uuid('room_id')
+      .notNull()
+      .references(() => rooms.id, { onDelete: 'cascade' }),
+    /** Número de episodio dentro de la tanda de la sala. */
+    number: integer('number').notNull(),
+    seed: bigint('seed', { mode: 'number' }).notNull(),
+    startedAt: ts('started_at').notNull(),
+    endedAt: ts('ended_at').notNull().defaultNow(),
+    durationMs: integer('duration_ms').notNull(),
+    players: smallint('players').notNull(),
+    winnerName: text('winner_name'),
+  },
+  (t) => [index('episodes_room_idx').on(t.roomId), index('episodes_ended_idx').on(t.endedAt)],
+);
+
+/** Resultado de cada participante en un episodio (también los bots, para el resumen). */
+export const episodePlayers = pgTable(
+  'episode_players',
+  {
+    episodeId: uuid('episode_id')
+      .notNull()
+      .references(() => episodes.id, { onDelete: 'cascade' }),
+    /** Índice del jugador en el motor (para saber quién tiró a quién). */
+    idx: smallint('idx').notNull(),
+    /** Participante de la sala (sin clave ajena: los bots que se quitan desaparecen de la sala, no del historial). */
+    participantId: uuid('participant_id').notNull(),
+    kind: text('kind').$type<'human' | 'bot'>().notNull(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    card: jsonb('card').$type<EpisodeCardDTO>().notNull(),
+    place: smallint('place').notNull(),
+    kills: smallint('kills').notNull(),
+    cause: text('cause').$type<EpisodeCause | null>(),
+    killerIdx: smallint('killer_idx'),
+    survivedMs: integer('survived_ms').notNull(),
+    stats: jsonb('stats').$type<EpisodeStatsDTO>().notNull(),
+  },
+  (t) => [uniqueIndex('episode_players_pk').on(t.episodeId, t.idx), index('episode_players_user_idx').on(t.userId)],
+);
+
+/** Encuesta de cinco preguntas al terminar un episodio (una respuesta por episodio y usuario). */
+export const episodeFeedback = pgTable(
+  'episode_feedback',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    episodeId: uuid('episode_id')
+      .notNull()
+      .references(() => episodes.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    favorite: text('favorite').notNull().default(''),
+    bored: text('bored').$type<BoredKey>().notNull(),
+    understood: text('understood').$type<UnderstoodKey>().notNull(),
+    duration: text('duration').$type<DurationKey>().notNull(),
+    again: text('again').$type<AgainKey>().notNull(),
+    createdAt: ts('created_at').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('episode_feedback_uq').on(t.episodeId, t.userId)],
+);
+
+/** Logros de cada usuario (uno de cada, el de la primera vez). */
 export const userAchievements = pgTable(
   'user_achievements',
   {
@@ -211,6 +277,7 @@ export const userAchievements = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     key: text('key').notNull(),
     matchId: uuid('match_id').references(() => matches.id, { onDelete: 'set null' }),
+    episodeId: uuid('episode_id').references(() => episodes.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('ua_pk').on(t.userId, t.key)],

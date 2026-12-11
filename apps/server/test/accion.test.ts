@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { abandonar, decodificar, type EstadoRed, type FinRed, type InicioRed } from '@ceniza/accion';
-import type { LobbyState } from '@ceniza/shared';
+import type { EpisodeSavedDTO, EpisodeSummaryDTO, HistoryDTO, LobbyState } from '@ceniza/shared';
 import { api, character, connect, register, resetDatabase, sleep, startServer, type Client, type TestServer, type TestUser } from './helpers';
 
 /** Prueba de acción del rediseño (fase 1): sala con `gameEngine: 'accion'`. */
@@ -10,6 +10,7 @@ const TIMINGS = { lobbyCountdownMs: 300, presentationMs: 400, countdownMs: 400, 
 let srv: TestServer;
 let host: TestUser;
 let guest: TestUser;
+let outsider: TestUser;
 let H: Client;
 let G: Client;
 let roomId = '';
@@ -18,6 +19,7 @@ interface Espejo {
   inicios: InicioRed[];
   estados: EstadoRed[];
   fines: FinRed[];
+  guardados: EpisodeSavedDTO[];
   esperar(pred: () => boolean, ms?: number): Promise<void>;
 }
 
@@ -26,6 +28,7 @@ function espejo(c: Client): Espejo {
     inicios: [],
     estados: [],
     fines: [],
+    guardados: [],
     async esperar(pred, ms = 5000) {
       const fin = Date.now() + ms;
       while (!pred()) {
@@ -37,6 +40,7 @@ function espejo(c: Client): Espejo {
   c.socket.on('accion:inicio', (i: InicioRed) => e.inicios.push(i));
   c.socket.on('accion:estado', (s: EstadoRed) => e.estados.push(s));
   c.socket.on('accion:fin', (f: FinRed) => e.fines.push(f));
+  c.socket.on('accion:guardado', (g: EpisodeSavedDTO) => e.guardados.push(g));
   return e;
 }
 
@@ -45,6 +49,7 @@ beforeAll(async () => {
   srv = await startServer({ matchTimings: TIMINGS });
   host = await register(srv.url, 'anfitriona');
   guest = await register(srv.url, 'invitado');
+  outsider = await register(srv.url, 'ajena');
 });
 
 afterAll(async () => {
@@ -144,6 +149,73 @@ describe('prueba de acción', () => {
     expect(i2.jugadores).toHaveLength(3);
     expect(i2.jugadores.some((p) => p.nombre === 'Nara')).toBe(false);
     expect(i2.jugadores[i2.tu].nombre).toBe('Kael');
+  });
+
+  it('guarda el episodio y da los logros; el resumen solo lo ve quien estuvo en la sala', async () => {
+    await EH.esperar(() => EH.guardados.some((g) => g.episodio === 1), 3000);
+    const g = EH.guardados.find((x) => x.episodio === 1)!;
+    const res = await api<{ summary: EpisodeSummaryDTO }>(srv.url, `/api/episodes/${g.id}`, { cookie: host.cookie });
+    expect(res.status).toBe(200);
+    const sum = res.body.summary;
+    expect(sum).toMatchObject({ number: 1, roomName: 'Prueba de acción', winnerName: 'Kael' });
+    expect(sum.players.map((p) => p.place)).toEqual([1, 2, 3, 4]);
+    const me = sum.players[0];
+    expect(me).toMatchObject({ name: 'Kael', kind: 'human', userId: host.id, kills: 0, cause: null });
+    expect(sum.players.find((p) => p.name === 'Nara')).toMatchObject({ kind: 'human', cause: 'abandono' });
+    expect(sum.players.filter((p) => p.kind === 'bot')).toHaveLength(2);
+    // Gana sin bajas (a los bots se les ha tumbado a mano): Campeón y Sombra; A puño limpio si no cogió armas.
+    expect(g.achievements).toEqual(expect.arrayContaining(['campeon', 'sombra']));
+    expect(g.achievements.includes('punoLimpio')).toBe(!me.stats.weapons);
+    expect(sum.achievements[host.id]?.sort()).toEqual([...g.achievements].sort());
+    // Nara se fue de la sala, pero estuvo: lo ve. Quien no estuvo, no.
+    expect((await api(srv.url, `/api/episodes/${g.id}`, { cookie: guest.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/episodes/${g.id}`, { cookie: outsider.cookie })).status).toBe(403);
+    // La anfitriona es administradora: uno que no existe da 404.
+    expect((await api(srv.url, `/api/episodes/${randomUUID()}`, { cookie: host.cookie })).status).toBe(404);
+  });
+
+  it('encuesta: responde quien jugó, se puede cambiar y la administración ve el agregado', async () => {
+    const id = EH.guardados.find((x) => x.episodio === 1)!.id;
+    const answer = { favorite: 'Cuando Nara se fue', bored: 'nunca', understood: 'nocai', duration: 'bien', again: 'si' };
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { body: answer, cookie: outsider.cookie })).status).toBe(403);
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { body: { ...answer, duration: 'eterna' }, cookie: host.cookie })).status).toBe(400);
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { cookie: host.cookie })).body).toEqual({ feedback: null });
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { body: answer, cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { body: { ...answer, duration: 'corta' }, cookie: host.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { body: { ...answer, understood: 'si', again: 'quiza' }, cookie: guest.cookie })).status).toBe(200);
+    expect((await api(srv.url, `/api/episodes/${id}/feedback`, { cookie: host.cookie })).body.feedback).toMatchObject({ duration: 'corta', again: 'si' });
+    const agg = await api(srv.url, '/api/admin/feedback', { cookie: host.cookie });
+    expect(agg.status).toBe(200);
+    expect(agg.body.feedback).toMatchObject({ responses: 2, duration: { corta: 1, bien: 1, larga: 0 }, again: { si: 1, quiza: 1, no: 0 }, players: 2 });
+    expect(agg.body.feedback.metrics.episodes).toBeGreaterThanOrEqual(1);
+    expect(agg.body.feedback.metrics.causes.abandono).toBe(100);
+    expect((await api(srv.url, '/api/admin/feedback', { cookie: guest.cookie })).status).toBe(403);
+  });
+
+  it('el historial suma el episodio, los rivales y los logros; la administración lo lista', async () => {
+    const id = EH.guardados.find((x) => x.episodio === 1)!.id;
+    const h = await api<HistoryDTO>(srv.url, '/api/history', { cookie: host.cookie });
+    expect(h.status).toBe(200);
+    expect(h.body.totals).toMatchObject({ wins: 1, kills: 0, bestStreak: 1 });
+    expect(h.body.episodes.at(-1)).toMatchObject({ episodeId: id, place: 1, of: 4, characterName: 'Kael', winnerName: 'Kael', cause: null });
+    expect(h.body.rivals.find((r) => r.userId === guest.id)).toMatchObject({ name: 'invitado', episodes: 1, youKilled: 0, killedYou: 0 });
+    expect(h.body.rivals.find((r) => r.userId === null)).toMatchObject({ name: 'Los bots' });
+    expect(h.body.achievements.map((a) => a.key)).toEqual(expect.arrayContaining(['campeon', 'sombra']));
+    const gh = await api<HistoryDTO>(srv.url, '/api/history', { cookie: guest.cookie });
+    expect(gh.body.totals).toMatchObject({ episodes: 1, wins: 0 });
+    expect(gh.body.episodes[0]).toMatchObject({ cause: 'abandono', characterName: 'Nara' });
+    const a = await api(srv.url, '/api/admin/episodes', { cookie: host.cookie });
+    expect(a.body.episodes.find((e: { id: string }) => e.id === id)).toMatchObject({ number: 1, players: 4, winnerName: 'Kael' });
+    expect((await api(srv.url, '/api/admin/episodes', { cookie: guest.cookie })).status).toBe(403);
+  });
+
+  it('una pieza de logro solo la lleva quien lo tiene', async () => {
+    const look = { hat: 'corona' as const };
+    const denied = await api(srv.url, '/api/characters', { body: { data: character({ name: 'Coronada', look }) }, cookie: guest.cookie });
+    expect(denied.status).toBe(400);
+    expect(denied.body.error.message).toMatch(/Campeón/);
+    const ok = await api(srv.url, '/api/characters', { body: { data: character({ name: 'Coronado', look }) }, cookie: host.cookie });
+    expect(ok.status).toBe(201);
   });
 
   it('quien vuelve a conectarse recibe el inicio; «volver a la sala» devuelve la sala a la preparación', async () => {

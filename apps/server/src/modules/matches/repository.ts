@@ -1,9 +1,9 @@
-import { careerAchievements, matchAchievements, type EliminationCause, type MatchSummaryDTO } from '@ceniza/shared';
+import { type EliminationCause, type MatchSummaryDTO } from '@ceniza/shared';
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { Character, MatchPhase, RoomConfig } from '@ceniza/shared';
 import { restoreWorld, summarizeMatch, type World, type WorldEvent, type WorldJSON } from '@ceniza/engine';
 import type { DB } from '../../db/client';
-import { matchEvents, matchParticipants, matches, roomParticipants, rooms, userAchievements } from '../../db/schema';
+import { matchEvents, matchParticipants, matches, roomParticipants, rooms } from '../../db/schema';
 
 /** Eventos del registro que entran en el resumen (los demás no cambian nada de la pantalla final). */
 const SUMMARY_EVENTS = ['fase', 'etapa', 'zona', 'evento', 'eliminado', 'alianza', 'traicion', 'pacto', 'respuesta', 'fin'];
@@ -123,25 +123,8 @@ export class MatchRepository {
           .where(and(eq(matchParticipants.matchId, id), eq(matchParticipants.participantId, p.id)));
       }
     });
-    // Logros: los de la partida y los de carrera (con esta ya contada). Cada usuario gana cada uno una vez.
-    for (const p of summary.participants) {
-      if (p.kind !== 'human' || !p.userId) continue;
-      const [career] = await this.db
-        .select({ n: sql<number>`count(*)::int`, wins: sql<number>`(count(*) filter (where ${matchParticipants.place} = 1))::int` })
-        .from(matchParticipants)
-        .innerJoin(matches, eq(matches.id, matchParticipants.matchId))
-        .where(and(eq(matchParticipants.userId, p.userId), eq(matches.status, 'terminada')));
-      const keys = [...matchAchievements(summary, p.id), ...careerAchievements({ matches: career?.n ?? 0, wins: career?.wins ?? 0 })];
-      if (keys.length) await this.db.insert(userAchievements).values(keys.map((key) => ({ userId: p.userId!, key, matchId: id }))).onConflictDoNothing();
-    }
-    // Los que se estrenan en esta partida (así da igual cuántas veces se calcule).
-    const won = await this.db.select({ userId: userAchievements.userId, key: userAchievements.key }).from(userAchievements).where(eq(userAchievements.matchId, id));
-    const achievements: Record<string, string[]> = {};
-    for (const a of won as { userId: string; key: string }[]) {
-      const p = summary.participants.find((x) => x.userId === a.userId);
-      if (p) (achievements[p.id] ??= []).push(a.key);
-    }
-    summary.achievements = achievements;
+    // 0.13: el juego antiguo ya no da logros (los dan los episodios del juego de acción).
+    summary.achievements = {};
     await this.db.update(matches).set({ summary }).where(eq(matches.id, id));
     return summary;
   }

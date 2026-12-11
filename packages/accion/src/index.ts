@@ -6,3 +6,4 @@ export * from './arena';
 export * from './sim';
 export * from './bots';
 export * from './red';
+export * from './resumen';

@@ -11,6 +11,7 @@ import { RoomRepository } from './modules/rooms/repository';
 import { RoomManager } from './modules/rooms/manager';
 import { MatchRepository } from './modules/matches/repository';
 import { HistoryRepository } from './modules/history/repository';
+import { EpisodeRepository } from './modules/episodes/repository';
 import { FeedbackRepository } from './modules/feedback/repository';
 import { ChatService } from './modules/chat/service';
 import { makeRoomIO, type AppServer } from './realtime/io';
@@ -36,6 +37,8 @@ export interface AppContext {
   roomManager: RoomManager;
   /** Fase 10: partidas (resúmenes) e historial. */
   matches: MatchRepository;
+  /** 0.13: episodios del juego de acción. */
+  episodes: EpisodeRepository;
   history: HistoryRepository;
   feedback: FeedbackRepository;
   io: AppServer | null;
@@ -49,6 +52,7 @@ export function createContext(config: AppConfig, log: FastifyBaseLogger): AppCon
   const rooms = new RoomRepository(db);
   const chat = new ChatService(db);
   const matches = new MatchRepository(db);
+  const episodes = new EpisodeRepository(db);
   const ctx = {
     config,
     db,
@@ -62,10 +66,11 @@ export function createContext(config: AppConfig, log: FastifyBaseLogger): AppCon
     rooms,
     chat,
     matches,
+    episodes,
     history: new HistoryRepository(db),
     feedback: new FeedbackRepository(db),
     io: null,
   } as Omit<AppContext, 'roomManager'> as AppContext;
-  ctx.roomManager = new RoomManager({ repo: rooms, matches, timings: config.matchTimings, templates, photos, pieces, chat, io: makeRoomIO(() => ctx.io), log });
+  ctx.roomManager = new RoomManager({ repo: rooms, matches, episodes, timings: config.matchTimings, templates, photos, pieces, chat, io: makeRoomIO(() => ctx.io), log });
   return ctx;
 }
