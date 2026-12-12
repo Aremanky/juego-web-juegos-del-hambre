@@ -58,7 +58,7 @@ Se mantienen las configuraciones de Caddy y Nginx de `deploy/` (las dos). Las sa
 
 ### Hecho
 
-- [x] **Motor de acción nuevo** (`packages/accion`): puro y determinista, 30 pasos por segundo, geometría con círculos y cápsulas, azar con semilla. No toca el motor de siempre.
+- [x] **Motor de acción nuevo** (`packages/accion`): puro y determinista, 30 pasos por segundo, geometría con círculos y cápsulas, azar con semilla. Entonces convivía con el motor antiguo, que se quitó en la 0.13.
 - [x] **Moverse:** 5 unidades por segundo, acelerar y frenar en unos 0,1 s, nadar al 60 %.
 - [x] **Rodar:** 0,35 s, invulnerable los primeros 0,2 s y recarga de 1,5 s; esquiva golpes y flechas.
 - [x] **Puños:** combo de tres, el tercero empuja mucho.
@@ -79,7 +79,7 @@ Se mantienen las configuraciones de Caddy y Nginx de `deploy/` (las dos). Las sa
 - [x] **Jugo:** parón de 45–70 ms en tus golpes, temblor por trauma, destellos, estirones, partículas, textos (¡PARADA!, ¡PLAF!, ¡A VOLAR!…), cámara lenta y zoom en la última baja, y sonidos sintetizados con ZzFX (sin archivos de audio).
 - [x] **Pantalla:** vivos, reloj, muro, marcador de bajas con verbos, inventario, cuenta atrás, rótulos, modo espectador (sigue a quien te tumbó) y tabla de resultados.
 - [x] **Opciones:** sonido, temblor de cámara (normal, suave o nada) y destellos; se guardan en el navegador.
-- [x] **Sala:** opción «Juego» en Configurar; el resumen de la sala lo indica.
+- [x] **Sala:** opción «Juego» en Configurar; el resumen de la sala lo indica. Desde la 0.13 ya no existe: solo queda este juego.
 - [x] **Pruebas:** motor, cliente, servidor por el socket y de punta a punta en Chrome (PC y móvil). Ver abajo.
 
 ### Falta para cerrar la fase 1
@@ -95,7 +95,7 @@ Se mantienen las configuraciones de Caddy y Nginx de `deploy/` (las dos). Las sa
 - Sin correr, trepar, hierba alta, barro, malherido y remate, distritos ni habilidades: llegan en las fases 2 y 3.
 - El muro cierra en círculo; el cierre por sectores es de la Arena Reloj (fase 3).
 - Los bots tienen temperamento, pero aún no las personalidades del diseño (el Cobarde, el Kamikaze…).
-- Se dibujaba con Canvas 2D; desde la fase 2 es 3D con Three.js (el 2D queda como opción).
+- Se dibujaba con Canvas 2D; desde la fase 2 es 3D con Three.js (desde la 0.13, el 2D queda solo para las pruebas y como reserva).
 - Los impactos no rebobinan los 100 ms de retraso: el servidor decide con lo que tiene en ese paso.
 
 ## Fase 2 — El modo normal
@@ -110,7 +110,7 @@ Se entrega por bloques, cada uno con su PR y sus pruebas. El diseño decía Pixi
 - [x] **Escenario:** meseta de hierba con briznas y flores, caminos, lago con corriente y espuma que cae por la cascada, abismo con su puente de tablones, borde de roca, rocas, árboles y arbustos, plataformas, cofres que se abren, Obelisco, lápidas y el muro que se cierra. Las copas y el Obelisco se aclaran si te tapan.
 - [x] **Alrededor, el valle:** bosque, río que nace de la cascada y bruma, en vez del negro de antes.
 - [x] **Cámara diagonal** con temblor, zoom y cámara lenta de la última baja; se apunta con el punto del suelo bajo el ratón.
-- [x] **Opción «Gráficos»:** automático (3D si hay gráfica; si WebGL va por el procesador, 2D), 3D alto, 3D ligero y 2D (la caja gris de la fase 1). El 3D se descarga aparte y, si falla, se sigue en 2D.
+- [x] **Opción «Gráficos»:** automático (3D si hay gráfica; si WebGL va por el procesador, 2D), 3D alto, 3D ligero y 2D (la caja gris de la fase 1). El 3D se descarga aparte y, si falla, se sigue en 2D. Desde la 0.13 el 2D ya no sale en el menú: queda para las pruebas y como reserva, con aviso.
 - [x] **Rendimiento:** con 24 tributos, unas 60 llamadas de dibujo; en 3D ligero, unos 300 000 triángulos y resolución limitada.
 - [x] **Pruebas:** modelos y piezas (`tres.test.ts`: cada clip, objeto y hueso que se pide existe, y cualquier combinación del editor da un tributo completo) y de punta a punta en Chrome (PC y móvil en 3D). Banco visual en `apps/web/qa/escena3d.html`.
 
@@ -228,4 +228,4 @@ Con el juego antiguo fuera hay muchas menos pruebas: las suyas se borraron con �
 - **11/12/2026 — 0.11.0:** fase 2, bloque 1: la partida en 3D. Además se arreglan tres fallos del 3D que no habían llegado a jugarse: el agua del lago no se veía (cara hacia abajo), las armas nunca llegaban a la mano (el cargador cambia «handslot.r» por «handslotr») y las copas que se aclaraban dejaban ver su contorno negro.
 - **11/12/2026 — 0.12.0:** fase 2, bloque 2: toda la personalización en 3D, vista 3D en el editor y rasgos continuos desde la foto o a mano.
 - **11/12/2026 — 0.12.1:** fase 1 cerrada: números ajustados con unos 14 000 episodios simulados (`docs/ajuste-fase1.md`). El despliegue se aplaza al final de la fase 4.
-- **12/12/2026 — 0.13.0:** limpieza: fuera el juego de supervivencia antiguo y lo que solo servía para él (tablas, herramientas, documentos y 17 ramas ya fusionadas). El historial, los logros y la encuesta pasan al juego nuevo. Rama `limpieza-juego-antiguo`.
+- **12/12/2026 — 0.13.0:** limpieza: fuera el juego de supervivencia antiguo y lo que solo servía para él (tablas, herramientas y documentos). El historial, los logros y la encuesta pasan al juego nuevo. Rama `limpieza-juego-antiguo`.
