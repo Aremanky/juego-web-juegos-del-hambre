@@ -31,6 +31,8 @@ export interface AccionParticipante {
   aspecto?: unknown;
   /** Cómo se ve en el historial (retrato del momento). */
   ficha?: EpisodeCardDTO;
+  /** Favor ganado en la ceremonia (nota de los jueces, voluntario y entrevista): lo gastará el palco. */
+  favor?: number;
 }
 
 /** Lo que sabe el servidor de un episodio que acaba de terminar (para guardarlo). */
@@ -49,6 +51,11 @@ export interface AccionHost {
   emit(socketId: string, event: string, payload: unknown): void;
   /** Al terminar: se guarda y devuelve el id del episodio y los logros nuevos de cada usuario. */
   onFin(fin: FinEpisodio): Promise<{ id: string; logros: Map<string, string[]> } | null>;
+  /**
+   * Antes de cada episodio (Cosecha y Entrevista): recibe a los que siguen y devuelve cómo quedan (distritos y favor).
+   * Si falla (se cancela), el episodio no empieza.
+   */
+  preludio?(ps: AccionParticipante[], episodio: number): Promise<AccionParticipante[]>;
 }
 
 /** Opciones de la sala que usa el juego de acción. */
@@ -89,6 +96,10 @@ export class AccionRuntime {
   private antes = 0;
   /** Desde cuándo está desconectado cada humano (para «cae pasados unos minutos»). */
   private sinConexion = new Map<string, number>();
+  /** Hay una ceremonia en marcha (el número sirve para descartar la que se cancela). */
+  enPreludio = false;
+  private preludioN = 0;
+  private cerrado = false;
 
   constructor(
     participantes: AccionParticipante[],
@@ -103,6 +114,36 @@ export class AccionRuntime {
 
   get terminada(): boolean {
     return this.fin != null;
+  }
+
+  /** Ceremonia (si la hay) y después el episodio, con los que siguen en la sala. */
+  async siguiente(semilla?: number): Promise<void> {
+    if (this.enPreludio || this.cerrado) return;
+    this.parar();
+    if (this.revanchaTimer) clearTimeout(this.revanchaTimer);
+    this.revanchaTimer = null;
+    if (this.host.preludio) {
+      const n = ++this.preludioN;
+      this.enPreludio = true;
+      try {
+        const ps = await this.host.preludio(
+          this.ps.filter((p) => !p.userId || !this.fuera.has(p.userId)),
+          this.episodio + 1,
+        );
+        if (n !== this.preludioN || this.cerrado) return;
+        this.ps = ps;
+      } catch {
+        return;
+      } finally {
+        if (n === this.preludioN) this.enPreludio = false;
+      }
+    }
+    this.empezar(semilla);
+  }
+
+  /** ¿Se ha ido de la sala? (no vuelve a jugar). */
+  haSalido(userId: string): boolean {
+    return this.fuera.has(userId);
   }
 
   /** Empieza un episodio nuevo con los que siguen en la sala (los que se fueron no vuelven). */
@@ -165,10 +206,12 @@ export class AccionRuntime {
   }
 
   revancha(): void {
-    this.empezar();
+    void this.siguiente();
   }
 
   dispose(): void {
+    this.cerrado = true;
+    this.preludioN++;
     this.parar();
     if (this.revanchaTimer) clearTimeout(this.revanchaTimer);
     this.revanchaTimer = null;
@@ -269,7 +312,7 @@ export class AccionRuntime {
     this.revanchaTimer = setTimeout(() => {
       this.revanchaTimer = null;
       // Sin nadie conectado no se gasta CPU en partidas de bots solos.
-      if (this.ps.some((p) => p.userId && this.host.isOnline(p.userId))) this.empezar();
+      if (this.ps.some((p) => p.userId && this.host.isOnline(p.userId))) void this.siguiente();
     }, this.revanchaMs);
   }
 

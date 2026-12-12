@@ -5,7 +5,7 @@ import type { EpisodeSavedDTO, EpisodeSummaryDTO, HistoryDTO, LobbyState } from 
 import { api, character, connect, register, resetDatabase, sleep, startServer, type Client, type TestServer, type TestUser } from './helpers';
 
 /** El juego de acción: episodios en memoria, resultados guardados, encuesta, historial y logros. */
-const TIMINGS = { lobbyCountdownMs: 300, revanchaMs: 1200, plataformasMs: 600 };
+const TIMINGS = { lobbyCountdownMs: 300, revanchaMs: 1200, plataformasMs: 600, ceremoniaEscala: 0.01 };
 
 let srv: TestServer;
 let host: TestUser;
@@ -63,7 +63,7 @@ describe('juego de acción', () => {
   let EG: Espejo;
 
   it('arranca en memoria con humanos y bots, cada uno con su índice', async () => {
-    const r = await api(srv.url, '/api/rooms', { body: { name: 'Prueba de acción', config: { arena: 'pequena' } }, cookie: host.cookie });
+    const r = await api(srv.url, '/api/rooms', { body: { name: 'Prueba de acción', config: { arena: 'pequena', fill: 'nunca' } }, cookie: host.cookie });
     expect(r.status).toBe(201);
     const code = r.body.room.code as string;
     H = await connect(srv.url, host.cookie);

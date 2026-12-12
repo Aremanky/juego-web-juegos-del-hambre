@@ -34,6 +34,9 @@ export default defineConfig({
       LOG_LEVEL: 'warn',
       MATCH_LOBBY_COUNTDOWN_MS: '1500',
       ACCION_PLATAFORMAS_MS: '4000',
+      // La Cosecha y la Entrevista, más cortas (las pruebas responden y votan al momento).
+      CEREMONIA_ESCALA: '0.4',
+      PATIO_GALERIA_MS: '6000',
     },
   },
 });

@@ -22,7 +22,7 @@ function ev(est: Estado, k: TipoEvento, x: number, y: number, a?: number, b?: nu
 }
 
 function nuevoJugador(p: JugadorInicial, idx: number): Jugador {
-  return {
+  const j: Jugador = {
     idx,
     id: p.id,
     nombre: p.nombre,
@@ -78,6 +78,34 @@ function nuevoJugador(p: JugadorInicial, idx: number): Jugador {
     ack: 0,
     mem: null,
   };
+  if (p.muneco) j.muneco = true;
+  return j;
+}
+
+/** Patio y galería: alguien nuevo entra en la arena ya empezada (va al final de la lista). */
+export function anadirJugador(est: Estado, p: JugadorInicial, x: number, y: number): Jugador {
+  const j = nuevoJugador(p, est.jugadores.length);
+  j.x = x;
+  j.y = y;
+  j.mira = Math.atan2(-y, -x);
+  est.jugadores.push(j);
+  return j;
+}
+
+/** Patio y galería: el tributo vuelve como nuevo (sin nada) en otro sitio; conserva sus bajas. */
+export function reaparecer(est: Estado, idx: number, x: number, y: number): void {
+  const o = est.jugadores[idx];
+  const j = nuevoJugador({ id: o.id, nombre: o.nombre, bot: o.bot, dificultad: o.dificultad, muneco: o.muneco }, idx);
+  j.bajas = o.bajas;
+  j.x = x;
+  j.y = y;
+  j.mira = Math.atan2(-y, -x);
+  est.jugadores[idx] = j;
+}
+
+/** Deja un objeto en el suelo (la galería reparte flechas). */
+export function ponerEnSuelo(est: Estado, tipo: TipoSuelo, x: number, y: number, n: number): void {
+  soltarObjeto(est, tipo, x, y, n);
 }
 
 /** Crea un episodio: arena, tributos en sus plataformas y cuenta atrás. */
@@ -245,7 +273,7 @@ export function paso(est: Estado, entradas: (Entrada | undefined)[]): void {
   }
   if (est.fase === 'juego') est.muro = radioMuro(est.tick - est.tGong, est.jugadores.length, est.arena.r, est.ritmoMuro);
   const es = est.jugadores.map((j) => entradas[j.idx] ?? { ...QUIETO, b: j.prevB });
-  for (const j of est.jugadores) if (j.vivo) actuar(est, j, es[j.idx]);
+  for (const j of est.jugadores) if (j.vivo && !j.muneco) actuar(est, j, es[j.idx]);
   for (const j of est.jugadores) {
     if (!j.vivo) continue;
     const e = es[j.idx];
@@ -514,6 +542,7 @@ export function abandonar(est: Estado, idx: number): void {
   const j = est.jugadores[idx];
   if (j?.vivo && est.fase !== 'fin') {
     morir(est, j, 'abandono', -1);
+    if (est.modo === 'patio') j.fuera = true;
     comprobarFin(est);
   }
 }
@@ -712,6 +741,7 @@ function abrirCofre(est: Estado, j: Jugador): void {
   j.cofre = -1;
   if (!c) return;
   c.estado = 2;
+  c.abiertoT = est.tick;
   const tabla = c.bueno ? BOTIN_BUENO : BOTIN_NORMAL;
   const total = tabla.reduce((s, t) => s + t[1], 0);
   const cuantos = c.bueno ? 3 : 2;
@@ -972,7 +1002,8 @@ function peligros(est: Estado): void {
 }
 
 function comprobarFin(est: Estado): void {
-  if (est.fase !== 'juego') return;
+  // El patio y la galería no terminan por bajas (la galería acaba por tiempo).
+  if (est.fase !== 'juego' || (est.modo && est.modo !== 'partida')) return;
   const vivos = est.jugadores.filter((j) => j.vivo);
   const n = est.jugadores.length;
   if (n === 1 ? vivos.length > 0 : vivos.length > 1) return;

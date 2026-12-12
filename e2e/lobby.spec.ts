@@ -149,6 +149,10 @@ test('dos amigos preparan una sala juntos en tiempo real y empieza el juego', as
   await a.getByRole('button', { name: 'Estoy listo' }).click();
   await expect(a.getByText(/Empieza en/)).toBeVisible();
   await expect(b.getByText(/Empieza en/)).toBeVisible();
+  // Quedan huecos (la sala es de 12): el anfitrión decide si se rellenan con bots; aquí, que no.
+  await expect(a.getByRole('heading', { name: '¿Rellenamos con bots?' })).toBeVisible({ timeout: 10_000 });
+  await a.getByRole('button', { name: 'No, jugar con 4' }).click();
+  await expect(a.getByRole('heading', { name: 'La Cosecha' })).toBeVisible({ timeout: 10_000 });
   await expect(a.locator('.accion-lienzo')).toBeVisible({ timeout: 15_000 });
   await expect(b.locator('.accion-lienzo')).toBeVisible({ timeout: 15_000 });
   await a.waitForTimeout(800);

@@ -38,6 +38,10 @@ const EnvSchema = z.object({
   // Juego de acción: cuenta atrás en las plataformas y espera hasta la revancha (solo para pruebas).
   ACCION_PLATAFORMAS_MS: z.coerce.number().int().min(200).optional(),
   ACCION_REVANCHA_MS: z.coerce.number().int().min(500).optional(),
+  /** Multiplica los tiempos de la Cosecha y la Entrevista (las pruebas los acortan). */
+  CEREMONIA_ESCALA: z.coerce.number().min(0.001).max(10).default(1),
+  /** Duración de la galería de tiro (las pruebas la acortan). */
+  PATIO_GALERIA_MS: z.coerce.number().int().min(1000).optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
@@ -67,8 +71,10 @@ export const config = {
   adminUsernames: new Set(env.ADMIN_USERNAMES.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)),
   extraOrigins: new Set(env.EXTRA_ALLOWED_ORIGINS.split(',').map((s) => s.trim()).filter(Boolean)),
   sessionTtlMs: env.SESSION_TTL_DAYS * 24 * 3600 * 1000,
-  matchTimings: <{ lobbyCountdownMs: number; plataformasMs?: number; revanchaMs?: number }>{
+  matchTimings: <{ lobbyCountdownMs: number; plataformasMs?: number; revanchaMs?: number; ceremoniaEscala?: number; galeriaMs?: number; fillQuestionMs?: number }>{
+    galeriaMs: env.PATIO_GALERIA_MS,
     lobbyCountdownMs: env.MATCH_LOBBY_COUNTDOWN_MS,
+    ceremoniaEscala: env.CEREMONIA_ESCALA,
     plataformasMs: env.ACCION_PLATAFORMAS_MS,
     revanchaMs: env.ACCION_REVANCHA_MS,
   },

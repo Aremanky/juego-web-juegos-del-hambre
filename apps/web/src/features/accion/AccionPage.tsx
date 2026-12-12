@@ -86,6 +86,7 @@ export function AccionPage({ lobby }: { lobby: LobbyState }) {
           <Hud ui={ui} lobby={lobby} cliente={cliente} opciones={opciones} setOpciones={setOpciones} tactil={tactil} />
           {tactil && ui.yo?.vivo && !ui.fin && <TactilControles controles={cliente.controles} yo={ui.yo} />}
           {ui.fin && <Resultados ui={ui} lobby={lobby} />}
+          {ui.modo === 'patio' && <NotaGaleria />}
           {ui.sin3d && <AvisoSin3d motivo={ui.sin3d} />}
         </>
       )}
@@ -137,8 +138,30 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
   const min = Math.floor(ui.segundos / 60);
   const seg = Math.floor(ui.segundos % 60);
 
+  const practica = ui.modo !== 'partida';
   return (
-    <div className="acc-hud">
+    <div className={`acc-hud is-${ui.modo}`}>
+      {ui.modo === 'patio' ? (
+        <div className="acc-estado acc-patio">
+          <span className="acc-vivos">
+            <strong>Patio</strong> · {total} {total === 1 ? 'tributo' : 'tributos'}
+          </span>
+          <button type="button" className="btn btn-sm btn-gold" onClick={() => void emitAck('patio:galeria').catch((e) => toast.error(errorMessage(e)))}>
+            Galería de tiro (30 s)
+          </button>
+          <button type="button" className="btn btn-sm" onClick={() => void emitAck('patio:leave').catch(() => undefined)}>
+            Volver a la sala
+          </button>
+        </div>
+      ) : ui.modo === 'galeria' ? (
+        <div className="acc-estado acc-galeria" aria-live="polite">
+          <span className="acc-vivos">
+            <strong>Galería de tiro</strong>
+          </span>
+          <span className="acc-reloj">{ui.fase === 'plataformas' ? 'Prepárate' : `0:${String(Math.ceil(ui.galeria?.segundos ?? 0)).padStart(2, '0')}`}</span>
+          <span className="acc-puntos num">{ui.galeria?.puntos ?? 0} puntos</span>
+        </div>
+      ) : (
       <div className="acc-estado">
         <span className="acc-vivos">
           <strong>{ui.vivos}</strong>/{total} en pie
@@ -147,6 +170,7 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
         {ui.muroCerrando && <span className="acc-muro">El muro se cierra</span>}
         <span className="acc-episodio">Episodio {ui.inicio?.episodio ?? 1} · {lobby.room.name}</span>
       </div>
+      )}
 
       <div className="acc-arriba-der">
         <button type="button" className="acc-icono" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label="Opciones">
@@ -176,6 +200,11 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
                 <option value="baja">3D ligero</option>
               </select>
             </label>
+            {practica && (
+              <button type="button" className="btn btn-ghost" onClick={() => void emitAck('patio:leave').catch(() => undefined)}>
+                Volver a la sala
+              </button>
+            )}
             <ConfirmButton className="btn btn-ghost" confirmText="¿Salir de la sala? Pulsa otra vez" onConfirm={() => void salir()}>
               Salir de la sala
             </ConfirmButton>
@@ -195,7 +224,7 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
           <span key={cuenta} className="acc-cuenta-n">
             {cuenta}
           </span>
-          <span className="acc-cuenta-txt">Quieto en tu plataforma: si te bajas antes del gong, explota.</span>
+          <span className="acc-cuenta-txt">{ui.modo === 'galeria' ? 'Muñecos a la vista: cada golpe suma; tirarlos al agua o al abismo, más.' : 'Quieto en tu plataforma: si te bajas antes del gong, explota.'}</span>
         </div>
       )}
 
@@ -205,7 +234,7 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
         </div>
       )}
 
-      {ui.yo && !ui.yo.vivo && !ui.fin && (
+      {ui.yo && !ui.yo.vivo && !ui.fin && !practica && (
         <div className="acc-espectador">
           Has caído{ui.puesto ? ` (puesto ${ui.puesto})` : ''}.{ui.mirando ? ` Mirando a ${ui.mirando}.` : ''}
         </div>
@@ -218,6 +247,39 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
           <b>WASD</b> moverse · <b>ratón</b> apuntar · <b>clic</b> atacar (mantén para cargar el arco o la lanza) · <b>clic derecho</b> tapar con la sartén · <b>espacio</b> rodar · <b>E</b> coger, abrir o agarrar · <b>Q</b> comer · <b>R</b> bomba · <b>1/2</b> o <b>rueda</b> cambiar de arma
         </div>
       )}
+    </div>
+  );
+}
+
+/** Resultado de la galería de tiro: la nota de los jueces, grande. */
+function NotaGaleria() {
+  const g = useLobby((s) => s.galeria);
+  const cerrar = useLobby((s) => s.cerrarGaleria);
+  if (!g) return null;
+  return (
+    <div className="acc-nota" role="dialog" aria-label="Nota de los jueces">
+      <span className="acc-nota-tit">Nota de los jueces</span>
+      <strong className="acc-nota-n num">{g.nota}</strong>
+      <span className="muted">
+        {g.puntos} puntos · {g.golpes} golpes · {g.derribos} {g.derribos === 1 ? 'muñeco derribado' : 'muñecos derribados'}
+        {g.escenario ? ` (${g.escenario} con el escenario)` : ''}
+      </span>
+      <span className="small">{g.mejor > g.nota ? `Te quedas con tu mejor nota: ${g.mejor}.` : 'Es tu mejor nota: sale en la Cosecha y te da favor.'}</span>
+      <div className="row" style={{ gap: '0.5rem', justifyContent: 'center' }}>
+        <button
+          type="button"
+          className="btn btn-gold"
+          onClick={() => {
+            cerrar();
+            void emitAck('patio:galeria').catch((e) => toast.error(errorMessage(e)));
+          }}
+        >
+          Otra vez
+        </button>
+        <button type="button" className="btn" onClick={cerrar}>
+          Seguir en el patio
+        </button>
+      </div>
     </div>
   );
 }

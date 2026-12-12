@@ -612,6 +612,16 @@ export class Tributo {
     if (!this.encimaNombre) this.ponerEncima('Interact', { una: true, velocidad: 2, reiniciar: true });
   }
 
+  /** Patio y galería: vuelve a estar de pie (tras caer). */
+  revivir(): void {
+    this.muerto = false;
+    this.muerteT = 0;
+    this.raiz.visible = true;
+    this.raiz.rotation.set(0, 0, 0);
+    this.ponerEncima(null);
+    this.ponerBase('Idle', 1, true, 0.1);
+  }
+
   morir(): void {
     this.muerto = true;
     this.muerteT = 0;

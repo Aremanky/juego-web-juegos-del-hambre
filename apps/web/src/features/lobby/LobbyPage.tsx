@@ -14,13 +14,14 @@ import { CharacterEditor } from '../characters/CharacterEditor';
 import { RoomConfigForm } from '../rooms/RoomConfigForm';
 import { act, BotEditor, DistrictBoard, HumanCard, ParticipantList } from './LobbyParts';
 import { AccionPage } from '../accion/AccionPage';
+import { Ceremonia } from '../ceremonia/Ceremonia';
 
 type MobileTab = 'sala' | 'personaje' | 'chat';
 
 export function LobbyPage() {
   const { code = '' } = useParams();
   const navigate = useNavigate();
-  const { state, status, error, roomChat, join, leave } = useLobby();
+  const { state, status, error, roomChat, join, leave, ceremonia } = useLobby();
   const conn = useConnection((s) => s.status);
   const [open, setOpen] = useState<LobbyParticipant | null>(null);
   const [editing, setEditing] = useState(false);
@@ -55,7 +56,13 @@ export function LobbyPage() {
     );
   }
 
-  if (state.room.status === 'in_game') return <AccionPage lobby={state} />;
+  if (state.room.status === 'in_game')
+    return (
+      <>
+        <AccionPage key="partida" lobby={state} />
+        {ceremonia && <Ceremonia c={ceremonia} />}
+      </>
+    );
   // Las salas del juego antiguo que terminaron se quedan así: su historia ya no se guarda.
   if (state.room.status === 'finished')
     return (
@@ -70,6 +77,8 @@ export function LobbyPage() {
     );
 
   const me = state.participants.find((p) => p.id === state.me.participantId) ?? null;
+  // Sala de espera: el patio (y la galería de tiro) se juegan en la misma pantalla que la partida.
+  if (me?.inPatio) return <AccionPage key="patio" lobby={state} />;
   const openParticipant = (p: LobbyParticipant) => (p.id === me?.id ? setEditing(true) : setOpen(p));
   // El participante abierto siempre se toma del estado más reciente.
   const live = open ? state.participants.find((p) => p.id === open.id) ?? null : null;
@@ -172,6 +181,17 @@ export function LobbyPage() {
           <section className="panel" data-section="personaje">
             <MyCharacter me={me} onEdit={() => setEditing(true)} />
           </section>
+          <section className="panel patio-panel" data-section="personaje">
+            <div className="stack">
+              <button className="btn btn-lg btn-gold" onClick={() => void act('patio:enter', {})} disabled={!me?.character}>
+                Salir al patio
+              </button>
+              <span className="hint">
+                Muévete, pégate con los demás y prueba armas mientras esperáis. En la galería de tiro (30 s) los jueces te ponen nota.
+                {me?.nota != null && <> Tu nota: <strong className="num">{me.nota}</strong>.</>}
+              </span>
+            </div>
+          </section>
           <section className="panel ready-panel" data-section="personaje">
             <ReadyBox
               me={me}
@@ -204,6 +224,7 @@ export function LobbyPage() {
       {live && live.kind === 'human' && live.id !== me?.id && <HumanCard p={live} onClose={() => setOpen(null)} />}
       {editing && me && <MyEditor me={me} onClose={() => setEditing(false)} />}
       {settings && <SettingsModal onClose={() => setSettings(false)} />}
+      {state.start.fillQuestion && state.me.isHost && <FillQuestion q={state.start.fillQuestion} total={state.participants.length} />}
     </main>
   );
 }
@@ -300,7 +321,11 @@ function ReadyBox({ me, start, autoStart, humans, readyCount }: { me: LobbyParti
         </span>{' '}
         <span className="muted small">humanos preparados</span>
       </div>
-      {start.countdownEndsAt ? (
+      {start.fillQuestion ? (
+        <p className="start-ok">
+          {start.fillQuestion.slots} {start.fillQuestion.slots === 1 ? 'hueco libre' : 'huecos libres'}: el anfitrión decide si se rellenan con bots.
+        </p>
+      ) : start.countdownEndsAt ? (
         <p className="start-ok">
           Todos preparados. Empieza en <SecondsLeft to={start.countdownEndsAt} /> s.
         </p>
@@ -322,6 +347,37 @@ function ReadyBox({ me, start, autoStart, humans, readyCount }: { me: LobbyParti
         </div>
       )}
     </div>
+  );
+}
+
+/** Al empezar con huecos: el anfitrión decide si se rellenan con bots (sin respuesta, se rellenan). */
+function FillQuestion({ q, total }: { q: { slots: number; endsAt: number }; total: number }) {
+  const [busy, setBusy] = useState(false);
+  const answer = async (fill: boolean) => {
+    setBusy(true);
+    await act('lobby:fill', { fill });
+    setBusy(false);
+  };
+  return (
+    <Modal
+      title="¿Rellenamos con bots?"
+      onClose={() => void answer(false)}
+      width={480}
+      footer={
+        <>
+          <button className="btn btn-ghost" onClick={() => void answer(false)} disabled={busy}>
+            No, jugar {total === 1 ? 'solo' : `con ${total}`}
+          </button>
+          <button className="btn btn-primary" onClick={() => void answer(true)} disabled={busy}>
+            Sí, añadir {q.slots} {q.slots === 1 ? 'bot' : 'bots'}
+          </button>
+        </>
+      }
+    >
+      <p>
+        Quedan <strong>{q.slots}</strong> {q.slots === 1 ? 'plaza libre' : 'plazas libres'} en la arena. Si no contestas en <SecondsLeft to={q.endsAt} /> s, se rellenan con bots.
+      </p>
+    </Modal>
   );
 }
 

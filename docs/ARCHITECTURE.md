@@ -1,8 +1,9 @@
 # Arquitectura técnica
 
-> Versión 0.13 · El juego es la arena de acción en tiempo real (el rediseño). El juego de supervivencia antiguo se quitó
+> Versión 0.14 · El juego es la arena de acción en tiempo real (el rediseño). El juego de supervivencia antiguo se quitó
 > en la 0.13: lo que queda es la web (cuentas, fotos, personajes, salas, chat, historial y administración) y el juego
-> de acción con su 3D. El progreso y lo que falta están en `PROGRESO.md`.
+> de acción con su 3D. Desde la 0.14, la sala de espera tiene patio y galería de tiro, y cada episodio empieza con la
+> Cosecha y la Entrevista. El progreso y lo que falta están en `PROGRESO.md`.
 
 ## Visión general
 
@@ -31,8 +32,8 @@ para que se sienta inmediato, pero lo que vale es la instantánea del servidor.
 
 | Paquete | Contenido |
 |---|---|
-| `packages/accion` | Motor del juego de acción, puro y determinista, sin dependencias: arena con semilla (`arena.ts`), paso a 30 Hz (`sim.ts`), bots (`bots.ts`), red compacta (`red.ts`) y el resumen de un episodio para el historial y los logros (`resumen.ts`). Lo usan el servidor (autoridad) y el cliente (predicción y decodificación). Banco de ajuste: `packages/accion/scripts/ajustar.ts`. |
-| `packages/shared` | Contratos y reglas que no son de la simulación: esquemas zod (personaje, sala, lobby, episodios, encuesta, administración), apariencia y retratos SVG, distritos, nombres, fábrica de bots, logros y catálogo de modelos de la GPU. Se usa como TypeScript fuente en servidor y cliente. |
+| `packages/accion` | Motor del juego de acción, puro y determinista, sin dependencias: arena con semilla (`arena.ts`), paso a 30 Hz (`sim.ts`), bots (`bots.ts`), red compacta (`red.ts`), el resumen de un episodio para el historial y los logros (`resumen.ts`) y la sala de espera (`practica.ts`: patio y galería de tiro con la nota de los jueces). Lo usan el servidor (autoridad) y el cliente (predicción y decodificación). Banco de ajuste: `packages/accion/scripts/ajustar.ts`. |
+| `packages/shared` | Contratos y reglas que no son de la simulación: esquemas zod (personaje, sala, lobby, episodios, encuesta, administración), apariencia y retratos SVG, distritos, nombres, fábrica de bots, logros, la ceremonia (`game/ceremonia.ts`: tiempos, favor, preguntas de la Entrevista y respuestas de los bots) y catálogo de modelos de la GPU. Se usa como TypeScript fuente en servidor y cliente. |
 | `apps/server` | Fastify + Socket.IO + Drizzle. Módulos independientes en `src/modules/*`. |
 | `apps/web` | SPA React. `src/features/*` por pantalla, `src/components` comunes, `src/styles` sistema visual, `src/gpu` modelos en el navegador, `qa/` bancos visuales del 3D. |
 | `assets3d/` | Scripts de Blender que construyen los modelos 3D (kit KayKit CC0 retocado), muestras de estilo y licencias. |
@@ -48,7 +49,9 @@ para que se sienta inmediato, pero lo que vale es la instantánea del servidor.
 | Fotografías | `modules/photos` | Subida, validación, normalización, recortes, servido protegido |
 | Personajes | `modules/characters` | Plantillas; las piezas de logros solo las lleva quien tiene el logro |
 | Salas | `modules/rooms` | Repositorio SQL, `RoomRuntime` en memoria (cola serie por sala), `RoomManager` |
-| Juego de acción | `modules/accion/runtime.ts` | `AccionRuntime`: bucle a 30 Hz, entradas, bots, desconexiones, fin, revancha y guardado del episodio |
+| Juego de acción | `modules/accion/runtime.ts` | `AccionRuntime`: bucle a 30 Hz, entradas, bots, desconexiones, fin, revancha y guardado del episodio; antes de cada episodio llama al `preludio` de la sala (la ceremonia) |
+| Ceremonia | `modules/ceremonia/runtime.ts` | `CeremoniaRuntime`: la Cosecha (distritos uno a uno y «¡Me presento voluntario!») y la Entrevista (responder, votar y resultado); devuelve distritos y favor |
+| Sala de espera | `modules/patio/runtime.ts` | `PatioRuntime`: el patio compartido y la galería de tiro de cada uno, a 30 Hz solo mientras hay alguien; la nota de los jueces |
 | Episodios | `modules/episodes` | Guarda cada episodio y reparte los logros; resumen de un episodio |
 | Historial | `modules/history` | Totales, récords, episodios, rivales y logros de un usuario |
 | Encuesta | `modules/feedback` | Encuesta al terminar un episodio y su agregado para la administración |
@@ -73,7 +76,8 @@ para que se sienta inmediato, pero lo que vale es la instantánea del servidor.
 
 ## Opciones de sala
 
-`RoomConfig` (`packages/shared/src/schemas/room.ts`): participantes (2–24), tamaño de la arena (pequeña, normal,
+`RoomConfig` (`packages/shared/src/schemas/room.ts`): participantes (1–24), qué hacer con los huecos al empezar
+(`fill`: preguntar al anfitrión, rellenar siempre con bots o jugar con los que haya), tamaño de la arena (pequeña, normal,
 grande: escala el radio que sale del número de jugadores), muro de fuego (rápido, normal, lento o sin muro: estira o
 encoge la espera y el cierre), quién añade bots y cuántos, prioridad humana, desconexión (un bot lleva el tributo o
 cae pasados `disconnectGraceMin` minutos), inicio automático y semilla. `mergeRoomConfig` traduce las salas guardadas
@@ -109,6 +113,31 @@ apps/web/src/features/accion
 - **Gráficos:** «Automático» usa el 3D si hay gráfica que lo acelere; si no (o si el 3D no carga), avisa y juega en 2D.
   «3D alto» y «3D ligero» fuerzan el 3D. La vista 2D no sale en el menú.
 
+## Sala de espera y ceremonia (0.14)
+
+```
+Sala (lobby) ── «Salir al patio» ──► PatioRuntime: patio compartido (sin final; quien cae vuelve a los 2 s)
+                                      └─ «Galería de tiro» ─► 30 s contra 4 muñecos ─► nota 1–12 (se queda la mejor)
+   │ Empezar (cuenta atrás o «Empezar ya»)
+   ├─ ¿huecos? fill=preguntar → `start.fillQuestion` al anfitrión (15 s; sin respuesta, se rellena) → `lobby:fill`
+   ▼
+in_game: AccionRuntime.siguiente() → preludio → CeremoniaRuntime
+   Cosecha: un distrito cada 0,9 s + 8 s de voluntarios (mismo género; se cambian el distrito y se guarda)
+   Entrevista: responder 30 s → votar 20 s (si hay ≥2 humanos conectados) → resultado 7 s (sale en el chat)
+   └─► empezar(): episodio con los distritos nuevos y el favor de cada uno
+```
+
+- El patio y la galería usan el motor de siempre en otro modo (`Estado.modo`: `patio` o `galeria`) y los mismos
+  mensajes (`accion:inicio` con `modo`, `accion:estado` con `g` = puntos y pasos que quedan, `accion:input`). La sala
+  manda las entradas al patio mientras está en `lobby` y a la partida en `in_game`.
+- La galería puntúa 1 por medio corazón quitado a un muñeco, 3 por derribo y 4 más si es con el escenario. Los
+  tramos de la nota (`NOTA_TRAMOS`) salen de 240 galerías de bots: el normal saca un 6 y el experto un 7.
+- **Favor** del episodio: la nota (de 1 a 4), presentarse voluntario (2), cada voto (1) y la más votada (2 más); con un
+  solo humano no se vota y responder da 1. Viaja en `AccionParticipante.favor` para el palco (bloque 5).
+- Las notas y las preguntas usadas viven en memoria de la sala. Los bots sacan una nota al azar (3–9) la primera vez.
+- Las pruebas acortan los tiempos con `CEREMONIA_ESCALA` (multiplica los de la ceremonia), `PATIO_GALERIA_MS` y
+  `fillQuestionMs`.
+
 ## Episodios, logros e historial
 
 Al terminar un episodio, `AccionRuntime` llama a `RoomRuntime.episodioTerminado`, que guarda el episodio con
@@ -139,7 +168,9 @@ Los eventos cliente → servidor llevan confirmación: `Ack<T> = { ok: true, dat
 | `room:join {code}` / `room:leave` | Entrar o reconectar (devuelve `LobbyState`) / abandonar |
 | `lobby:setCharacter` / `lobby:applyTemplate` / `lobby:setSlot` / `lobby:setReady` | Personaje propio, plaza y preparación |
 | `lobby:addBot` / `lobby:updateBot` / `lobby:rerollBot` / `lobby:removeBot` | Bots: añadir (al azar), editar, «Otro al azar» y quitar |
-| `lobby:kick` / `lobby:transferHost` / `lobby:updateConfig` / `lobby:forceStart` | Anfitrión |
+| `lobby:kick` / `lobby:transferHost` / `lobby:updateConfig` / `lobby:forceStart` / `lobby:fill {fill}` | Anfitrión (la última responde a «¿rellenar con bots?») |
+| `patio:enter` / `patio:leave` / `patio:galeria` | Sala de espera: patio y galería de tiro |
+| `ceremonia:sync` / `ceremonia:volunteer {tributeId}` / `ceremonia:answer {text}` / `ceremonia:vote {answerId}` | Cosecha y Entrevista |
 | `chat:send {channel, body}` / `chat:history {channel}` | Chat global y de sala |
 | `accion:input` / `accion:sync` / `accion:control` | Juego de acción |
 
@@ -148,7 +179,9 @@ Los eventos cliente → servidor llevan confirmación: `Ack<T> = { ok: true, dat
 | `lobby:state` | Estado completo filtrado (versión creciente) |
 | `room:kicked`, `room:closed` | Fin de la membresía |
 | `chat:message`, `notify` | Mensajes y avisos |
-| `accion:inicio`, `accion:estado`, `accion:fin`, `accion:guardado` | Juego de acción |
+| `accion:inicio`, `accion:estado`, `accion:fin`, `accion:guardado` | Juego de acción (también el patio y la galería) |
+| `ceremonia:estado` | Estado de la ceremonia filtrado por destinatario (`null` al terminar) |
+| `patio:galeria` | Resultado de tu galería de tiro (puntos, nota y mejor nota) |
 
 Límite por socket: cubo de 25 fichas (10/s), chat 5 (1,2/s) y entradas del juego 90 (45/s). Carga máxima por mensaje:
 256 KB.
@@ -202,10 +235,10 @@ que el juego ya no usa.
 
 | Nivel | Dónde | Cómo |
 |---|---|---|
-| Motor (simulación, arena, opciones de la sala, resumen del episodio) | `packages/accion/src/*.test.ts` | `npm test -w @ceniza/accion` |
-| Contratos y reglas (personaje, sala, bots, logros, encuesta, modelos) | `packages/shared/src/**/*.test.ts` | `npm test -w @ceniza/shared` |
+| Motor (simulación, arena, opciones de la sala, resumen del episodio, patio y galería) | `packages/accion/src/*.test.ts` | `npm test -w @ceniza/accion` |
+| Contratos y reglas (personaje, sala, bots, logros, encuesta, ceremonia, modelos) | `packages/shared/src/**/*.test.ts` | `npm test -w @ceniza/shared` |
 | Cliente (predicción, formatos, análisis de la cara, GPU) | `apps/web/src/**/*.test.ts` | `npm test -w @ceniza/web` |
-| Integración (BD real + varios sockets: sala, juego, episodios, encuesta, historial, administración) | `apps/server/test` | `npm test -w @ceniza/server` (usa `ceniza_test`) |
+| Integración (BD real + varios sockets: sala, relleno de bots, patio y galería, ceremonia, juego, episodios, encuesta, historial, administración) | `apps/server/test` | `npm test -w @ceniza/server` (usa `ceniza_test`) |
 | Extremo a extremo (Chrome, varios usuarios, escritorio + móvil, 2D y 3D, final de episodio) | `e2e/` | `npm run build -w @ceniza/web && npm run test:e2e` |
 | Ajuste del juego (miles de episodios de bots) | `packages/accion/scripts/ajustar.ts` → `docs/ajuste-fase1.md` | `npx tsx packages/accion/scripts/ajustar.ts` |
 

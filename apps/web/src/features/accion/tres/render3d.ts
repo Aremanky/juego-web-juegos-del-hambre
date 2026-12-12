@@ -386,6 +386,10 @@ export class Render3D {
       const antes = this.vivos.get(idx) ?? true;
       if (antes && !j.vivo) {
         if (!this.caidas.has(idx)) t.morir();
+      } else if (!antes && j.vivo) {
+        // Patio y galería: quien cae vuelve.
+        this.caidas.delete(idx);
+        t.revivir();
       }
       this.vivos.set(idx, j.vivo);
       if (!j.vivo) this.dibujarCaido(t, idx, j, dt);

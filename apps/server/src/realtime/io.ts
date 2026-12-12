@@ -4,7 +4,11 @@ import fastifyCookie from '@fastify/cookie';
 import { z, type ZodType } from 'zod';
 import {
   AddBotPayload,
+  AnswerPayload,
   ApplyTemplatePayload,
+  FillPayload,
+  VolunteerPayload,
+  VotePayload,
   ChatSendSchema,
   JoinRoomPayload,
   KickPayload,
@@ -150,10 +154,26 @@ export function createRealtime(app: FastifyInstance, ctx: AppContext): AppServer
     socket.on('accion:input', (raw: unknown) => {
       if (!inputBucket.take()) return;
       const e = entradaValida(raw);
-      if (e) ctx.roomManager.get(socket.data.roomId)?.accion?.input(socket.data.user.id, e);
+      if (!e) return;
+      const rt = ctx.roomManager.get(socket.data.roomId);
+      // En la sala de espera las entradas son del patio o de la galería de tiro.
+      if (rt?.status === 'lobby') rt.patio.input(socket.data.user.id, e);
+      else rt?.accion?.input(socket.data.user.id, e);
     });
-    on('accion:sync', z.object({}), async () => room().requireAccion().inicioPara(socket.data.user.id));
+    on('accion:sync', z.object({}), async () => {
+      const rt = room();
+      if (rt.status === 'lobby') return rt.patio.inicioPara(socket.data.user.id);
+      return rt.accion?.inicioPara(socket.data.user.id) ?? null;
+    });
     on('accion:control', z.object({ cmd: z.enum(['revancha', 'sala']) }), async ({ cmd }) => room().accionControl(socket.data.user, cmd));
+    on('lobby:fill', FillPayload, async ({ fill }) => room().answerFill(socket.data.user, fill));
+    on('patio:enter', z.object({}), async () => room().patioEnter(socket.data.user));
+    on('patio:leave', z.object({}), async () => room().patioLeave(socket.data.user));
+    on('patio:galeria', z.object({}), async () => room().patioGaleria(socket.data.user));
+    on('ceremonia:sync', z.object({}), async () => room().ceremonia?.estadoPara(socket.data.user.id) ?? null);
+    on('ceremonia:volunteer', VolunteerPayload, async ({ tributeId }) => room().volunteer(socket.data.user, tributeId));
+    on('ceremonia:answer', AnswerPayload, async ({ text }) => room().answer(socket.data.user, text));
+    on('ceremonia:vote', VotePayload, async ({ answerId }) => room().vote(socket.data.user, answerId));
 
     on('chat:send', ChatSendSchema, async ({ channel, body }) => {
       if (!chatBucket.take()) throw new AppError('rate_limited', 'Vas muy rápido. Espera un segundo.');
