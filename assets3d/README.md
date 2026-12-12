@@ -14,8 +14,7 @@ Estilo: tributos «cabezones», sombreado de dibujos (toon) con contorno, cámar
 | `blender/ver_glb.py`, `render_vistas.py`, `celdas.py`, `partes.py`, `bordes.py`, `coincide.py` | Inspección y análisis. |
 | `../apps/web/public/modelos/` | Lo que usa el juego: `personaje.glb` (piezas, sin animaciones), `animaciones.glb` (esqueleto + 76 animaciones), `piezas.json` (roles y piezas por hueco/variante) y `objetos.glb` (armas, objetos y escenario). |
 | `../apps/web/src/features/accion/tres/` | El 3D de la partida (Three.js): `kit` carga los modelos, `tributo` monta y anima cada tributo, `escenario` construye la arena y el valle, `render3d` lo junta con cámara, sombras y partículas, `capa` dibuja nombres y textos encima. |
-| `../apps/web/qa/escena3d.html` | Banco de pruebas visual con `npm run dev` (rejilla de poses, focos en el lago, la cascada o el puente). |
-| `visor/` | Probador en Three.js: `personaje.js` monta un tributo a partir de un `Look` (paleta por personaje, toon, contorno, rasgos continuos). |
+| `../apps/web/qa/` | Bancos de pruebas visuales con `npm run dev`: `escena3d.html` (rejilla de poses, focos en el lago, la cascada o el puente), `piezas3d.html` (todas las piezas del editor) y `vitrina.html` (la vista previa del editor). |
 | `muestras/` | Muestra de estilo aprobada y vídeo de animaciones. |
 | `licencias/` | Licencias de los packs de KayKit usados (todos CC0). |
 
@@ -35,15 +34,12 @@ KAYKIT_DIR=/ruta/kaykit-character-pack-adventures-1.0 \
 cp salida/{personaje.glb,animaciones.glb,piezas.json} ../apps/web/public/modelos/
 ```
 
-## Probar el visor
+## Probar en el navegador
 
 ```bash
-cd visor && npm install && npm run preparar
-npx serve .   # o cualquier servidor estático; abrir index.html
-npm run foto  # captura sin ventana (usa Playwright del monorepo)
+npm run dev -w @ceniza/web
+# y abrir http://localhost:5173/qa/escena3d.html (o piezas3d.html, vitrina.html)
 ```
-
-Parámetros de `index.html`: `vista=juego|retrato|cenital`, `anim`, `t`, `quien`, `giro`, `sinluz`.
 
 ## Pendiente
 

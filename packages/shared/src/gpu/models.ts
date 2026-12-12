@@ -1,5 +1,5 @@
 /**
- * Modelos de la GPU de los jugadores (GDD §17). Se descargan una vez en la instalación a `MODELS_DIR` (servido en
+ * Modelos de la GPU de los jugadores. Se descargan una vez en la instalación a `MODELS_DIR` (servido en
  * `/models/`) y el navegador los guarda en su caché. Nada sale a servicios externos al jugar: la biblioteca
  * (transformers.js) y ONNX Runtime Web también van ahí, con sus `.wasm`.
  *

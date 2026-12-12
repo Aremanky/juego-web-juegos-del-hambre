@@ -48,7 +48,7 @@ export function CharactersPage() {
       {isLoading && <Spinner />}
       {!isLoading && !templates?.length && (
         <Empty title="Aún no tienes personajes">
-          <p>Crea uno con tu foto, reparte sus atributos y elige sus habilidades. La próxima vez que entres en una sala se cargará solo.</p>
+          <p>Crea uno con tu foto y dale su aspecto en 3D. La próxima vez que entres en una sala se cargará solo.</p>
           <Link to="/personajes/nuevo" className="btn btn-primary">
             Crear mi personaje
           </Link>

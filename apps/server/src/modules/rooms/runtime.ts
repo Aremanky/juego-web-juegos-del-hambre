@@ -758,7 +758,7 @@ export class RoomRuntime {
     await this.createMatch();
   }
 
-  /** El anfitrión empieza sin esperar a que todos se preparen (GDD §15). */
+  /** El anfitrión empieza sin esperar a que todos se preparen. */
   forceStart(user: SessionUser): Promise<void> {
     return this.queue.run(async () => {
       this.assertLobby();

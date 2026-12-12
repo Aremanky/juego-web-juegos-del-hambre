@@ -11,7 +11,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: backend, changeOrigin: false },
       '/socket.io': { target: backend, ws: true, changeOrigin: false },
-      // Modelos de la GPU (GDD §17): los sirve el servidor desde MODELS_DIR.
+      // Modelos de la GPU: los sirve el servidor desde MODELS_DIR.
       '/models': { target: backend, changeOrigin: false },
     },
   },

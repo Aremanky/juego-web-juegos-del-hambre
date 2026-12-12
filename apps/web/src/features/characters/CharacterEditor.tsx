@@ -156,7 +156,7 @@ function IdentityTab({ c, set, mode }: { c: Character; set: <K extends keyof Cha
       </div>
 
       <label className="field">
-        <span>Presentación (se lee al empezar la partida)</span>
+        <span>Presentación (la ven los demás en la sala)</span>
         <textarea className="textarea" value={c.bio} maxLength={240} onChange={(e) => set('bio', e.target.value)} placeholder="Una frase que te defina en la arena." />
       </label>
 

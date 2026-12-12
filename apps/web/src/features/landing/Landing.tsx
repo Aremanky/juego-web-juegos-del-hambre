@@ -60,7 +60,7 @@ export function Landing() {
             <br />
             de la Ceniza
           </h1>
-          <p className="hero-sub">Juego de supervivencia para tus amigos y bots, en el móvil o en el ordenador. Gana quien siga vivo al final.</p>
+          <p className="hero-sub">Arena de acción en tiempo real para tus amigos y bots, en el móvil o en el ordenador: puñetazos, sartenazos y empujones al abismo. Gana quien siga en pie.</p>
           <div className="hero-actions">
             <Link className="btn btn-primary btn-lg" to="/registro">
               Crear cuenta

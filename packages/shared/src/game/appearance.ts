@@ -1,5 +1,5 @@
 /**
- * Apariencia del personaje animado del mapa (GDD §5.9). En el mapa nunca va la foto: va una figura con
+ * Apariencia del personaje animado del mapa. En el mapa nunca va la foto: va una figura con
  * piel, pelo, ropa y complementos. Lo que el jugador no elige en el editor de apariencia se deriva de
  * forma determinista de su retrato: el peinado coincide con el de su camafeo, la ropa lleva su color de
  * jugador y el ribete el de su distrito.
@@ -249,7 +249,7 @@ export function resolveMarks(marks: readonly Mark[] | undefined, skinShade: stri
 }
 
 /**
- * Complementos de un bot nuevo, coherentes con su semilla (GDD §5.9): barba, gafas, sombrero, guantes, joya o
+ * Complementos de un bot nuevo, coherentes con su semilla: barba, gafas, sombrero, guantes, joya o
  * una marca de vez en cuando. Nunca piezas de logros. Su propio azar: no cambia nada más del bot.
  */
 export function botLook(seed: string, gender: Gender): Look {

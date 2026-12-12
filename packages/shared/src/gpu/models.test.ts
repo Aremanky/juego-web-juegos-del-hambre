@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODEL_CATALOG, MODEL_GROUPS, groupsToInstall, hfUrl, installedIds, integrityHex, localPath, npmTarballUrl } from './models.js';
 
-describe('modelos de la GPU (GDD §17)', () => {
+describe('modelos de la GPU', () => {
   it('cada archivo tiene su sitio en /models y ninguno se pisa', () => {
     const seen = new Set<string>();
     for (const m of MODEL_CATALOG)

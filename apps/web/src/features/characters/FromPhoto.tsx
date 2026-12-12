@@ -9,7 +9,7 @@ import { useGpuCaps } from '../../gpu/useCaps';
 import { loadPixels, lookFromPixels } from './photoLook';
 
 /**
- * «Crear desde una foto» (GDD §5.9). Con la GPU (o por WASM), el modelo de partes de la cara da los puntos de la cara
+ * «Crear desde una foto». Con la GPU (o por WASM), el modelo de partes de la cara da los puntos de la cara
  * y los rasgos: forma, ojos, cejas, nariz, boca, orejas, pelo con su largo, volumen y flequillo, barba, gafas, gorro y
  * joyas. Sin modelos, el análisis básico de la 0.9 (piel, pelo y barba).
  */

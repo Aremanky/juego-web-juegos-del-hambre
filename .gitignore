@@ -12,4 +12,3 @@ coverage/
 /playwright-report/
 /e2e/.artifacts/
 *.tsbuildinfo
-apps/web/dist-bench/

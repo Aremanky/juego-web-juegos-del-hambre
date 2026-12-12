@@ -26,7 +26,6 @@ const EnvSchema = z.object({
   MAX_UPLOAD_MB: z.coerce.number().min(1).max(50).default(12),
   MAX_PHOTOS_PER_USER: z.coerce.number().int().min(1).max(500).default(40),
   MAX_TEMPLATES_PER_USER: z.coerce.number().int().min(1).max(500).default(30),
-  MAX_PIECES_PER_USER: z.coerce.number().int().min(1).max(200).default(24),
   MODELS_DIR: z.string().default('./var/models'),
   REGISTRATION_CODE: z.string().optional(),
   ADMIN_USERNAMES: z.string().default(''),

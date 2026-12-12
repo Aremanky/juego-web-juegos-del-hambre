@@ -13,7 +13,7 @@ import { FromPhoto } from './FromPhoto';
 import { Preview3D, type PreviewMode } from './Preview3D';
 
 /**
- * Apariencia del personaje (GDD §5.9): cuerpo y ropa, cara, vello y marcas, complementos y poses. Lo que no
+ * Apariencia del personaje: cuerpo y ropa, cara, vello y marcas, complementos y poses. Lo que no
  * se toca sale de su retrato; «Como su retrato» lo devuelve todo a eso. Las piezas de los logros solo se
  * pueden poner si se tiene el logro (los bots no las llevan).
  */
@@ -285,7 +285,7 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
               <Segmented label="Arrugas" value={resolved.wrinkles} options={[0, 1, 2].map((n) => ({ value: n, label: ['Ninguna', 'Algunas', 'Muchas'][n] }))} onChange={(n) => put({ wrinkles: n })} />
             </Field>
           </div>
-          <p className="hint">La cara se ve sobre todo en el camafeo; en el mapa, los ojos y su color.</p>
+          <p className="hint">La cara se ve sobre todo en el camafeo; en la partida, los ojos, su color y los rasgos.</p>
         </>
       )}
 
@@ -351,7 +351,7 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
               setPreview('burla');
             }} />
           </Field>
-          <p className="hint">La de presentación se ve al empezar la partida; la de victoria, si ganas. El gesto de burla lo haces en la partida con «Burlarse», y lo ve quien te ve.</p>
+          <p className="hint">Se guardan para cuando el juego tenga sus animaciones propias: de momento, quien gana lo celebra igual con cualquiera.</p>
         </>
       )}
     </div>

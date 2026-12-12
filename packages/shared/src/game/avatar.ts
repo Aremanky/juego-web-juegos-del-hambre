@@ -4,7 +4,7 @@ import type { BeardStyle, BrowStyle, EarStyle, EyeShape, FaceShape, Fringe, Glas
 /**
  * Retratos procedurales para bots y participantes sin foto: camafeos de perfil.
  *
- * Dirección de arte (ver GDD §1): un relieve tallado en hueso sobre una concha del
+ * Dirección de arte: un relieve tallado en hueso sobre una concha del
  * color del jugador, como los camafeos con los que la Ciudadela registra a los
  * participantes. Todos miran a la derecha y la luz llega de arriba a la derecha.
  * La identidad la lleva la silueta (peinado, nariz, mentón, cuello), que es lo

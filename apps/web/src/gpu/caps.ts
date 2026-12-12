@@ -1,5 +1,5 @@
 /**
- * Qué puede hacer la GPU de este navegador (GDD §17): WebGPU, media precisión (f16), tamaño máximo de búfer y
+ * Qué puede hacer la GPU de este navegador: WebGPU, media precisión (f16), tamaño máximo de búfer y
  * memoria, más qué modelos hay instalados en el servidor (`/models/manifest.json`). Con eso se elige, para cada
  * trabajo, WebGPU, WASM o nada (y se dice por qué).
  */

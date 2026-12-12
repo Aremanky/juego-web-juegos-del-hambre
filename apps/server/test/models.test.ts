@@ -22,7 +22,7 @@ afterAll(async () => {
   await srv.close();
 });
 
-describe('modelos de la GPU en /models (GDD §17)', () => {
+describe('modelos de la GPU en /models', () => {
   it('solo con sesión; el manifiesto se revalida y los .wasm van con su tipo', async () => {
     expect((await fetch(`${srv.url}/models/manifest.json`)).status).toBe(401);
     const m = await fetch(`${srv.url}/models/manifest.json`, { headers: { cookie: ana.cookie } });

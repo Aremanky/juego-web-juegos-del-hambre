@@ -44,7 +44,7 @@ export function MainMenu() {
           <section className="panel menu-create">
             <div>
               <h2>Crear sala</h2>
-              <p className="muted">Elige ritmo, reglas y bots. Después comparte el código o el enlace con tus amigos.</p>
+              <p className="muted">Elige la arena, el muro y los bots. Después comparte el código o el enlace con tus amigos.</p>
             </div>
             <Link className="btn btn-primary btn-lg" to="/salas/nueva">
               Crear sala
@@ -109,7 +109,7 @@ export function MainMenu() {
               </div>
               <div>
                 <strong>Tus fotos</strong>
-                <div className="muted small">{photos?.length ? `${photos.length} en tu biblioteca` : 'Sube una foto para el mapa'}</div>
+                <div className="muted small">{photos?.length ? `${photos.length} en tu biblioteca` : 'Sube una foto para tu personaje'}</div>
               </div>
             </Link>
             <Link to="/historial" className="shelf-item">
@@ -118,7 +118,7 @@ export function MainMenu() {
               </div>
               <div>
                 <strong>Historial y logros</strong>
-                <div className="muted small">Tus partidas, tus récords y con quién te has cruzado</div>
+                <div className="muted small">Tus episodios, tus récords y tus rivales</div>
               </div>
             </Link>
           </section>

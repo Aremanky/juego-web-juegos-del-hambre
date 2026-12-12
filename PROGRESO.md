@@ -4,11 +4,13 @@
 
 **Fase 2 (11/12/2026):** «realiza la fase 2». Se entrega por bloques, cada uno con su PR y sus pruebas; el primero, pasar la partida a 3D.
 
-**Última actualización:** 11/12/2026 · versión **0.12.1** · rama `fase1-ajuste`
+**Limpieza (11/12/2026):** «elimina la jugabilidad anterior … y haz una limpieza de lo que no necesitamos en el proyecto». Se decidió todo pregunta a pregunta; el resultado, en «Limpieza del juego antiguo (0.13.0)».
+
+**Última actualización:** 12/12/2026 · versión **0.13.0** · rama `limpieza-juego-antiguo`
 
 **Despliegue:** no se despliega en el Proxmox hasta terminar la fase 4 (decisión del 11/12/2026).
 
-El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseño para que sea divertido» (proyecto de Claude, `claude/REDISENO.md`). Este archivo solo sigue lo hecho y lo que falta. El estado del juego de siempre sigue en [PROJECT_STATUS.md](PROJECT_STATUS.md).
+El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseño para que sea divertido» (proyecto de Claude, `claude/REDISENO.md`). Este archivo solo sigue lo hecho y lo que falta. La arquitectura está en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). El juego de supervivencia antiguo se quitó en la 0.13.
 
 ## De un vistazo
 
@@ -36,11 +38,21 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 
 ## Cómo probar la fase 1
 
-1. Crea una sala y, en **Configurar**, elige **Juego: Prueba de acción (nuevo)**. Del resto de opciones solo cuenta el número de participantes.
+1. Crea una sala. En **Configurar** puedes cambiar el número de participantes, el tamaño de la arena, el muro de fuego (rápido, normal, lento o sin muro), los bots y qué pasa si alguien se desconecta.
 2. Añade bots si sois pocos (de 1 a 24 en total) y pulsad «Estoy listo».
 3. **PC:** WASD para moverte, ratón para apuntar, clic para atacar (mantén para cargar el arco o lanzar la lanza), clic derecho para tapar con la sartén, espacio para rodar, E para coger, abrir o agarrar, Q para comer, R para la bomba, 1/2 o la rueda para cambiar de arma.
 4. **Móvil:** joystick donde pongas el pulgar izquierdo; a la derecha, Atacar (un toque apunta solo al más cercano; arrastrar desde el botón apunta a mano), Rodar, Coger, Tapar, Bomba, Comer y Cambiar.
-5. Al acabar cada episodio sale la tabla y la revancha empieza sola a los 15 s. El anfitrión puede pulsar «Revancha ya» o «Volver a la sala». El juego de siempre sigue en la opción «El de ahora».
+5. Al acabar cada episodio sale la tabla con tus logros nuevos, el enlace al resumen y la encuesta (plegada), y la revancha empieza sola a los 15 s. El anfitrión puede pulsar «Revancha ya» o «Volver a la sala». Cada episodio queda en el **Historial**.
+
+## Limpieza del juego antiguo (0.13.0)
+
+Hecho en la rama `limpieza-juego-antiguo`, en tres bloques (un commit cada uno):
+
+1. **Historial, logros y encuesta del juego nuevo.** Cada episodio se guarda (puesto, bajas, cómo cayó, quién le tiró, cuánto aguantó). 12 logros nuevos, uno por pieza: Primera sangre, Campeón, Racha, Leyenda, Sombra, A puño limpio, Al abismo, Dinamitero, Ojo de halcón, Cazador, Saqueador y Veterano. Encuesta de cinco preguntas (la de «decisiones» pasa a «duración» hasta que el juego tenga decisiones). Página de resumen por episodio, historial con rivales y administración con episodios y datos de diversión (duración media, bajas por episodio, cómo se cae).
+2. **Fuera el juego antiguo.** Motor antiguo, partida y resultados antiguos, frases de bots con Qwen («Prestar GPU»), piezas generadas con SD-Turbo, pestañas Atributos, Habilidades, Estrategia y Prueba del editor, reglas viejas y ventajas de los distritos. Opciones de sala del juego nuevo (arena, muro, desconexión…); bots al azar con «Otro al azar», «Editar» y «Quitar». La vista 2D sale del menú: queda para las pruebas y como reserva con aviso si el navegador no puede con el 3D. Migración 0006: borra las tablas antiguas y los logros antiguos.
+3. **Limpieza de archivos y documentos.** Herramientas y bancos del juego antiguo, el visor de `assets3d` (las muestras se quedan), `GDD.md`, `BALANCE.md`, `PARTIDAS.md`, `LOAD.md`, `docs/superpowers` y `PROJECT_STATUS.md`. `docs/ARCHITECTURE.md` reescrito; textos de la portada, el menú y el editor al día.
+
+Se mantienen las configuraciones de Caddy y Nginx de `deploy/` (las dos). Las salas que terminaron con el juego antiguo se quedan cerradas; sus partidas e historial antiguos se borran.
 
 ## Fase 1 — Prueba de diversión
 
@@ -197,6 +209,18 @@ Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100�
 | Compartido, motores y servidor | **67/67**, **17/17**, **144/144** y **77/77 ✔** | El esquema admite los rasgos y las apariencias antiguas siguen valiendo |
 | De punta a punta (Chrome) | **3/3 ✔** | La sala y el editor de apariencia con la vista 3D; la partida en 3D en PC y móvil |
 
+## Pruebas de la limpieza (resultado real, 12/12/2026)
+
+Con el juego antiguo fuera hay muchas menos pruebas: las suyas se borraron con él. Tipos (`npm run typecheck`) y compilación (`npm run build`) sin errores.
+
+| Suite | Resultado | Cubre |
+| --- | --- | --- |
+| Compartido (`packages/shared`) | **30/30 ✔** | Los 12 logros (cada uno con su pieza; los bots no ganan), la encuesta y su resumen, personajes y salas de antes de la 0.13 que siguen valiendo, bots al azar, apariencia y modelos de la GPU |
+| Motor de acción (`packages/accion`) | **22/22 ✔** | El resumen del episodio cuadra con el motor (bajas, puestos, primera sangre, tiempos, cofres y armas); tamaño de arena y ritmo del muro, con «sin muro»; las reglas de siempre (movimiento, combate, escenario y bots) |
+| Cliente (`apps/web`) | **37/37 ✔** | Predicción, jugo y controles de la partida; modelos y piezas del 3D; personaje desde la foto; formato del historial; qué hace la GPU de cada equipo (cara y retrato) |
+| Servidor (`apps/server`) | **50/50 ✔** | Cada episodio se guarda con sus logros y el resumen solo lo ve quien estuvo en la sala; encuesta (solo quien jugó); historial con rivales; administración con episodios; piezas de logro; las dos reglas de desconexión y las opciones de arena y muro; sala, chat, cuentas y fotos como antes |
+| De punta a punta (Chrome) | **4/4 ✔** (1 nueva) | La sala con los botones nuevos de los bots y el editor (Identidad y Apariencia); el aviso del 2D; al acabar un episodio: logros, resumen, encuesta e historial; la partida en 3D en PC y móvil |
+
 ## Registro
 
 - **10/12/2026 — 0.10.0:** fase 1 implementada en la rama `rediseno-fase-1`. Además se arreglan cuatro fallos que ya estaban en `main` y tenían la integración continua en rojo: la cabecera de los modelos (`setHeader` → `header`), un nombre de usuario no válido en la prueba de la GPU, la prueba de alianza con dos en pie (desde la 0.9.3 no se puede: «Solo puede quedar uno») y la prueba de punta a punta de la sala con el editor de apariencia por pestañas.
@@ -204,3 +228,4 @@ Ritmo en simulación (solo bots): con 4, episodios de 26–157 s; con 8, de 100�
 - **11/12/2026 — 0.11.0:** fase 2, bloque 1: la partida en 3D. Además se arreglan tres fallos del 3D que no habían llegado a jugarse: el agua del lago no se veía (cara hacia abajo), las armas nunca llegaban a la mano (el cargador cambia «handslot.r» por «handslotr») y las copas que se aclaraban dejaban ver su contorno negro.
 - **11/12/2026 — 0.12.0:** fase 2, bloque 2: toda la personalización en 3D, vista 3D en el editor y rasgos continuos desde la foto o a mano.
 - **11/12/2026 — 0.12.1:** fase 1 cerrada: números ajustados con unos 14 000 episodios simulados (`docs/ajuste-fase1.md`). El despliegue se aplaza al final de la fase 4.
+- **12/12/2026 — 0.13.0:** limpieza: fuera el juego de supervivencia antiguo y lo que solo servía para él (tablas, herramientas, documentos y 17 ramas ya fusionadas). El historial, los logros y la encuesta pasan al juego nuevo. Rama `limpieza-juego-antiguo`.

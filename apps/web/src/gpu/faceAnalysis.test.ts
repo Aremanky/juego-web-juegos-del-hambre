@@ -64,7 +64,7 @@ function face(o: Face = {}): { map: LabelMap; img: RGBAImage } {
   return { map: { width: S, height: S, labels }, img: { width: S, height: S, data } };
 }
 
-describe('puntos de la cara y rasgos con el modelo de partes (GDD §5.9)', () => {
+describe('puntos de la cara y rasgos con el modelo de partes', () => {
   it('los puntos caen donde están las partes', () => {
     const { map } = face();
     const p = facePoints(map);

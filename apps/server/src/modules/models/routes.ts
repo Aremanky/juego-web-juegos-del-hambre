@@ -5,7 +5,7 @@ import type { AppContext } from '../../context';
 import { SESSION_COOKIE } from '../auth/routes';
 
 /**
- * Modelos de la GPU de los jugadores (GDD §17): `MODELS_DIR` servido en `/models/`. Los baja la instalación
+ * Modelos de la GPU de los jugadores: `MODELS_DIR` servido en `/models/`. Los baja la instalación
  * (`npm run models`). Solo para usuarios con sesión (son unos gigas: que no los descargue cualquiera). El navegador los
  * guarda en su caché; `manifest.json` siempre se revalida, porque dice qué hay instalado.
  */
