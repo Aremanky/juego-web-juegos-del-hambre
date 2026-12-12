@@ -10,7 +10,7 @@ import type { Pixels } from '../../gpu/protocol';
 import { useGpuCaps } from '../../gpu/useCaps';
 
 /**
- * Retrato estilizado (GDD §17): la foto pintada con un modelo pequeño (unos 9 MB) en la GPU del jugador, o por WASM.
+ * Retrato estilizado: la foto pintada con un modelo pequeño (unos 9 MB) en la GPU del jugador, o por WASM.
  * El resultado se guarda como una foto nueva de la biblioteca: se usa igual que las demás (retrato, victoria…).
  */
 export function StylizePortrait({ photo }: { photo: PhotoDTO }) {

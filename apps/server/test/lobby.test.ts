@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { summarizeBuild, type LobbyState } from '@ceniza/shared';
+import type { LobbyState } from '@ceniza/shared';
 import { api, character, connect, cookieFrom, register, resetDatabase, sleep, startServer, type Client, type TestServer, type TestUser } from './helpers';
 
 let srv: TestServer;
@@ -56,13 +56,13 @@ describe('lobby en tiempo real', () => {
     expect(sG.room.code).toBe(code);
   });
 
-  it('aplica la última plantilla al entrar y oculta la build a los demás humanos', async () => {
+  it('aplica la última plantilla al entrar y oculta la foto de victoria a los demás humanos', async () => {
     const sG = await G.waitFor((s) => !!me(s)?.character);
     expect(me(sG).character!.name).toBe('Nara');
     expect(me(sG).slot).toEqual({ district: 7, gender: 'F' });
     const sH = H.last();
     const naraForHost = sH.participants.find((p) => p.userId === guest.id)!;
-    expect(naraForHost.character).toBeNull(); // build privada
+    expect(naraForHost.character).toBeNull(); // personaje completo, solo para uno mismo
     expect(naraForHost.publicCharacter?.name).toBe('Nara');
   });
 
@@ -106,13 +106,13 @@ describe('lobby en tiempo real', () => {
     const perUser = new Map<string, number>();
     for (const b of bots(s)) perUser.set(b.addedBy!.userId, (perUser.get(b.addedBy!.userId) ?? 0) + 1);
     for (const n of perUser.values()) expect(n).toBeLessThanOrEqual(3);
-    // todos los bots tienen identidad, plaza única y build válida para la sala
+    // todos los bots tienen identidad, aspecto y plaza única
     const slots = new Set(s.participants.filter((p) => p.slot.district).map((p) => `${p.slot.district}${p.slot.gender}`));
     expect(slots.size).toBe(s.participants.filter((p) => p.slot.district).length);
     for (const b of bots(s)) {
       expect(b.character).not.toBeNull();
       expect(b.addedBy).not.toBeNull();
-      expect(summarizeBuild(b.character!, 28).valid).toBe(true);
+      expect(b.character!.look).toBeTruthy();
     }
     expect(s.bots.canAdd).toBe(false);
   });
@@ -131,41 +131,43 @@ describe('lobby en tiempo real', () => {
   it('cualquiera edita bots; solo quien lo añadió o el anfitrión lo retiran', async () => {
     const s = H.last();
     const hostBot = bots(s).find((b) => b.addedBy!.userId === host.id)!;
-    const edited = { ...hostBot.character!, name: 'Bot Editado', abilities: ['golpeBrutal', 'carrera'] as ['golpeBrutal', 'carrera'], attributes: { potencia: 8, reflejos: 6, aguante: 5, instinto: 4, sigilo: 3, ingenio: 2, carisma: 2 } };
-    const r = await G.emit('lobby:updateBot', { botId: hostBot.id, character: edited, settings: { difficulty: 'experto', personality: 'traicionero', playstyle: 'cazador' } });
+    // Editar: identidad y apariencia; las piezas de logros no se ganan para un bot (se quitan).
+    const edited = { ...hostBot.character!, name: 'Bot Editado', look: { ...(hostBot.character!.look ?? {}), hat: 'corona' as const } };
+    const r = await G.emit('lobby:updateBot', { botId: hostBot.id, character: edited });
     expect(r.ok).toBe(true);
     const after = await H.waitFor((st) => st.participants.some((p) => p.character?.name === 'Bot Editado'));
     const b = after.participants.find((p) => p.id === hostBot.id)!;
-    expect(b.bot).toEqual({ difficulty: 'experto', personality: 'traicionero', playstyle: 'cazador' });
     expect(b.lastEditedBy).toBe('invitada');
-    // build inválida rechazada
-    const bad = await G.emit('lobby:updateBot', { botId: hostBot.id, character: { ...edited, attributes: { ...edited.attributes, potencia: 10, reflejos: 10 } } });
+    expect(b.character!.look?.hat).toBeUndefined();
+    // nombre repetido rechazado
+    const bad = await G.emit('lobby:updateBot', { botId: hostBot.id, character: { ...edited, name: 'Nara' } });
     expect(bad.ok).toBe(false);
     // la invitada no puede retirar un bot del anfitrión; el anfitrión sí puede retirar uno de ella
     expect((await G.emit('lobby:removeBot', { botId: hostBot.id })).ok).toBe(false);
     const guestBot = bots(H.last()).find((x) => x.addedBy!.userId === guest.id)!;
     expect((await H.emit('lobby:removeBot', { botId: guestBot.id })).ok).toBe(true);
     await H.waitFor((st) => bots(st).length === 4);
-    expect((await G.emit('lobby:rerollBot', { botId: hostBot.id, what: 'all' })).ok).toBe(true);
+    // «Otro al azar»: cambia de nombre y aspecto y conserva su plaza.
+    const plaza = bots(H.last()).find((x) => x.id === hostBot.id)!.slot;
+    expect((await G.emit('lobby:rerollBot', { botId: hostBot.id })).ok).toBe(true);
+    const otro = await H.waitFor((st) => st.participants.find((p) => p.id === hostBot.id)?.character?.name !== 'Bot Editado');
+    expect(otro.participants.find((p) => p.id === hostBot.id)!.slot).toEqual(plaza);
   });
 
-  it('prepararse exige personaje válido; cambiar la configuración resetea y reequilibra', async () => {
+  it('prepararse exige personaje; cambiar la configuración obliga a prepararse otra vez', async () => {
     expect((await G.emit('lobby:setReady', { ready: true })).ok).toBe(true);
     expect((await H.emit('lobby:setReady', { ready: true })).ok).toBe(true);
     const ready = await H.waitFor((s) => s.participants.filter((p) => p.kind === 'human').every((p) => p.ready));
     expect(ready.start.canStart).toBe(true);
     // un invitado no puede tocar la configuración
-    expect((await G.emit('lobby:updateConfig', { patch: { attributePoints: 24 } })).ok).toBe(false);
-    expect((await H.emit('lobby:updateConfig', { patch: { attributePoints: 24 }, name: 'Arena renombrada' })).ok).toBe(true);
-    const s = await G.waitFor((st) => st.room.config.attributePoints === 24);
+    expect((await G.emit('lobby:updateConfig', { patch: { muro: 'lento' } })).ok).toBe(false);
+    expect((await H.emit('lobby:updateConfig', { patch: { muro: 'lento', arena: 'grande' }, name: 'Arena renombrada' })).ok).toBe(true);
+    const s = await G.waitFor((st) => st.room.config.muro === 'lento');
     expect(s.room.name).toBe('Arena renombrada');
+    expect(s.room.config.arena).toBe('grande');
     expect(s.participants.filter((p) => p.kind === 'human').every((p) => !p.ready)).toBe(true);
-    for (const b of bots(s)) expect(summarizeBuild(b.character!, 24).valid).toBe(true);
-    // los humanos con 28 puntos ya no son válidos y no pueden prepararse
-    expect(me(s).buildValid).toBe(false);
-    const r = await G.emit('lobby:setReady', { ready: true });
-    expect(r.ok === false && r.error.code).toBe('invalid_state');
     expect(s.start.canStart).toBe(false);
+    expect((await H.emit('lobby:updateConfig', { patch: { muro: 'turbo' } })).ok).toBe(false);
   });
 
   it('multidispositivo: dos sockets del mismo usuario comparten participante y presencia', async () => {

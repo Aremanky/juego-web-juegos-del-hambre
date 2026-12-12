@@ -58,21 +58,19 @@ build_release() {
   BUILT_RELEASE=$rel
 }
 
-# Modelos de la GPU de los jugadores (GDD §17): se bajan una vez a $DATA_DIR/models y en cada actualización solo lo
-# que falte. Si no se puede (sin Internet, poco disco), el juego funciona igual: se avisa y se sigue.
-# CENIZA_MODELOS_SIN_DIFUSION=1 deja fuera SD-Turbo (unos 2,6 GB).
+# Modelos de la GPU de los jugadores (de la foto al personaje y el retrato pintado): se bajan una vez a
+# $DATA_DIR/models y en cada actualización solo lo que falte (y se borran los que el juego ya no usa). Si no se
+# puede (sin Internet, poco disco), el juego funciona igual: se avisa y se sigue.
 install_models() {
   local rel=$1
-  local extra=""
-  [[ ${CENIZA_MODELOS_SIN_DIFUSION:-0} == 1 ]] && extra="--sin-difusion"
   install -d -o ceniza -g ceniza -m 750 "$DATA_DIR/models"
   # Instalaciones de antes de la 0.9.1: el servidor tiene que saber dónde están (sirve lo que haya sin reiniciar).
   if [[ -f $ENV_FILE ]] && ! grep -q '^MODELS_DIR=' "$ENV_FILE"; then
     printf '\nMODELS_DIR=%s\n' "$DATA_DIR/models" >> "$ENV_FILE"
     systemctl restart ceniza.service || true
   fi
-  log "Modelos de la GPU de los jugadores en $DATA_DIR/models (la primera vez, unos 3,4 GB)…"
-  if sudo -u ceniza -H bash -c "cd '$rel' && npm run --silent models -- --dest '$DATA_DIR/models' $extra"; then
+  log "Modelos de la GPU de los jugadores en $DATA_DIR/models (la primera vez, unos 370 MB)…"
+  if sudo -u ceniza -H bash -c "cd '$rel' && npm run --silent models -- --dest '$DATA_DIR/models'"; then
     ok "Modelos al día"
   else
     printf '\033[33m!\033[0m %s\n' "No se han podido bajar todos los modelos. Se puede repetir con: sudo -u ceniza bash -c \"cd $APP_LINK && npm run models -- --dest $DATA_DIR/models\"" >&2

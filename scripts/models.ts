@@ -1,7 +1,8 @@
 /**
- * Descarga los modelos de la GPU de los jugadores (GDD §17) a `MODELS_DIR`, una vez, en la instalación.
+ * Descarga los modelos de la GPU de los jugadores (de la foto al personaje y el retrato pintado) a `MODELS_DIR`, una vez,
+ * en la instalación.
  *
- *   npx tsx scripts/models.ts [--dest DIR] [--grupos base,cara,estilo,difusion,lenguaje] [--sin-difusion] [--comprobar]
+ *   npx tsx scripts/models.ts [--dest DIR] [--grupos base,cara,estilo] [--comprobar]
  *
  * - Hugging Face: cada archivo se comprueba con su sha256 (el que da Hugging Face para los grandes, y el fijado en el
  *   catálogo cuando lo hay). Se guarda al lado un `.sha256` para no volver a bajarlo ni a calcularlo.
@@ -21,20 +22,21 @@ import { pipeline } from 'node:stream/promises';
 import { spawnSync } from 'node:child_process';
 import { MODEL_CATALOG, groupsToInstall, hfUrl, integrityHex, localPath, npmTarballUrl, type HfAsset, type InstalledModels, type ModelEntry, type NpmAsset } from '../packages/shared/src/gpu/models.ts';
 
+/** Modelos que el juego ya no usa (0.13: piezas con SD-Turbo y frases de los bots): si quedan, se borran. */
+const RETIRADOS = ['schmuell/sd-turbo-ort-web', 'Xenova/clip-vit-base-patch16', 'onnx-community/Qwen2.5-0.5B-Instruct'];
+
 interface Args {
   dest: string;
   grupos: string | null;
-  sinDifusion: boolean;
   comprobar: boolean;
 }
 
 export function parseArgs(argv: string[], env: Record<string, string | undefined> = process.env): Args {
-  const a: Args = { dest: env.MODELS_DIR || 'var/models', grupos: null, sinDifusion: false, comprobar: false };
+  const a: Args = { dest: env.MODELS_DIR || 'var/models', grupos: null, comprobar: false };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
     if (k === '--dest') a.dest = argv[++i] ?? a.dest;
     else if (k === '--grupos') a.grupos = argv[++i] ?? null;
-    else if (k === '--sin-difusion') a.sinDifusion = true;
     else if (k === '--comprobar') a.comprobar = true;
     else throw new Error(`Opción desconocida: ${k}`);
   }
@@ -169,9 +171,15 @@ async function main() {
   const manifestPath = join(dest, 'manifest.json');
   const prev: InstalledModels | null = existsSync(manifestPath) ? JSON.parse(await readFile(manifestPath, 'utf8')) : null;
   const out: InstalledModels = { v: 1, at: new Date().toISOString(), models: {} };
-  // Lo que ya estaba de otros grupos se queda (si sus archivos siguen ahí).
+  for (const r of RETIRADOS) {
+    if (!existsSync(join(dest, r))) continue;
+    await rm(join(dest, r), { recursive: true, force: true });
+    console.log(`Borrado ${r}: el juego ya no lo usa.`);
+  }
+  // Lo que ya estaba de otros grupos se queda (si sigue en el catálogo y sus archivos siguen ahí).
+  const known = new Set<string>(MODEL_CATALOG.map((m) => m.id));
   for (const [id, m] of Object.entries(prev?.models ?? {}) as [ModelEntry['id'], NonNullable<InstalledModels['models'][ModelEntry['id']]>][]) {
-    if (!groups.includes(m.group) && m.files.every((f) => existsSync(join(dest, f.path)))) out.models[id] = m;
+    if (known.has(id) && !groups.includes(m.group) && m.files.every((f) => existsSync(join(dest, f.path)))) out.models[id] = m;
   }
   for (const m of chosen) {
     console.log(`\n${m.title} [${m.group}] — ${m.license}`);

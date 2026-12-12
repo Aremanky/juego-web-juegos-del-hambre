@@ -1,7 +1,7 @@
 import type { Arma } from './tipos';
 
 /**
- * Ajustes de la prueba de acción. Afinados el 11/12/2026 con miles de episodios de bots
+ * Ajustes del juego de acción. Afinados el 11/12/2026 con miles de episodios de bots
  * (`packages/accion/scripts/ajustar.ts`, informe en `docs/ajuste-fase1.md`).
  */
 export const HZ = 30;
@@ -89,9 +89,14 @@ export const ARENA = { base: 25, porJugador: 2.3, lago: 0.27, abismo: 3, abismoP
 export const MURO = { espera: 45, esperaPorJugador: 2, cierre: 110, cierrePorJugador: 6, fin: 5.5, finFinal: 2.2, apreton: 40 };
 
 /** Radio del muro de fuerza que cierra, según los ticks desde el gong. */
-export function radioMuro(t: number, n: number, r: number): number {
-  const ini = seg(MURO.espera + MURO.esperaPorJugador * n);
-  const dur = seg(MURO.cierre + MURO.cierrePorJugador * n);
+/**
+ * Radio del muro de fuego `t` pasos después del gong. `ritmo` estira o encoge la espera y el cierre (opción de la sala:
+ * rápido, normal o lento); con `Infinity` no hay muro.
+ */
+export function radioMuro(t: number, n: number, r: number, ritmo = 1): number {
+  if (!Number.isFinite(ritmo)) return r + 1;
+  const ini = seg((MURO.espera + MURO.esperaPorJugador * n) * ritmo);
+  const dur = seg((MURO.cierre + MURO.cierrePorJugador * n) * ritmo);
   const fin = MURO.fin;
   if (t < ini) return r + 1;
   if (t < ini + dur) return r + 1 - (r + 1 - fin) * ((t - ini) / dur);

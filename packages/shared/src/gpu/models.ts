@@ -1,13 +1,13 @@
 /**
- * Modelos de la GPU de los jugadores (GDD §17). Se descargan una vez en la instalación a `MODELS_DIR` (servido en
+ * Modelos de la GPU de los jugadores. Se descargan una vez en la instalación a `MODELS_DIR` (servido en
  * `/models/`) y el navegador los guarda en su caché. Nada sale a servicios externos al jugar: la biblioteca
  * (transformers.js) y ONNX Runtime Web también van ahí, con sus `.wasm`.
  *
  * Este catálogo lo usan el script de descarga (`scripts/models.ts`) y la web (qué hay instalado y dónde).
  */
 
-/** Grupos: se pueden instalar por separado. `difusion` es el grande (unos 2,6 GB). */
-export const MODEL_GROUPS = ['base', 'cara', 'estilo', 'difusion', 'lenguaje'] as const;
+/** Grupos: se pueden instalar por separado (la base, el análisis de la foto y el retrato pintado). */
+export const MODEL_GROUPS = ['base', 'cara', 'estilo'] as const;
 export type ModelGroup = (typeof MODEL_GROUPS)[number];
 
 export interface NpmAsset {
@@ -44,7 +44,7 @@ export interface ModelEntry {
   approxMB: number;
 }
 
-export type ModelId = 'runtime' | 'faceParsing' | 'portraitStyle' | 'sdTurbo' | 'clipTokenizer' | 'botLanguage';
+export type ModelId = 'runtime' | 'faceParsing' | 'portraitStyle';
 
 /** Versiones fijadas: la de ONNX Runtime Web es exactamente la que lleva dentro transformers.js 4.2.0. */
 export const TRANSFORMERS_VERSION = '4.2.0';
@@ -106,36 +106,6 @@ export const MODEL_CATALOG: readonly ModelEntry[] = [
     approxMB: 9,
     assets: [{ kind: 'hf', repo: 'akhaliq/AnimeGANv2-ONNX', revision: 'main', files: ['face_paint_512_v2_0.onnx'] }],
   },
-  {
-    id: 'sdTurbo',
-    group: 'difusion',
-    title: 'SD-Turbo para ONNX Runtime Web (fp16)',
-    use: 'Generar piezas nuevas (marcas y emblemas) en un paso, solo con WebGPU potente.',
-    license: 'Stability AI Non-Commercial Research Community License (uso privado no comercial)',
-    licenseUrl: 'https://huggingface.co/stabilityai/sd-turbo/blob/main/LICENSE.md',
-    approxMB: 2580,
-    assets: [{ kind: 'hf', repo: 'schmuell/sd-turbo-ort-web', revision: 'main', files: ['text_encoder/model.onnx', 'unet/model.onnx', 'vae_decoder/model.onnx', 'vae_encoder/model.onnx'] }],
-  },
-  {
-    id: 'clipTokenizer',
-    group: 'difusion',
-    title: 'Tokenizador CLIP',
-    use: 'Pasar a fichas la descripción de la pieza para SD-Turbo.',
-    license: 'MIT (CLIP)',
-    licenseUrl: 'https://github.com/openai/CLIP/blob/main/LICENSE',
-    approxMB: 4,
-    assets: [{ kind: 'hf', repo: 'Xenova/clip-vit-base-patch16', revision: 'main', files: ['tokenizer.json', 'tokenizer_config.json'] }],
-  },
-  {
-    id: 'botLanguage',
-    group: 'lenguaje',
-    title: 'Qwen2.5-0.5B-Instruct (q4f16)',
-    use: 'Frases de los bots con su carácter, en la GPU del anfitrión de la sala.',
-    license: 'Apache-2.0',
-    licenseUrl: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/main/LICENSE',
-    approxMB: 495,
-    assets: [{ kind: 'hf', repo: 'onnx-community/Qwen2.5-0.5B-Instruct', revision: 'main', files: ['config.json', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_q4f16.onnx'] }],
-  },
 ];
 
 /** Rutas en el navegador. `/models/` es también el `localModelPath` de transformers.js (repo/archivo debajo). */
@@ -190,15 +160,14 @@ export function integrityHex(integrity: string): { algo: string; hex: string } |
   return { algo: m[1], hex };
 }
 
-/** Grupos a descargar según los argumentos (`--grupos a,b`, `--sin-difusion`). Por defecto, todos. */
-export function groupsToInstall(args: { grupos?: string | null; sinDifusion?: boolean }): ModelGroup[] {
+/** Grupos a descargar según los argumentos (`--grupos a,b`). Por defecto, todos. */
+export function groupsToInstall(args: { grupos?: string | null }): ModelGroup[] {
   const asked = args.grupos ? args.grupos.split(',').map((s) => s.trim()).filter(Boolean) : [...MODEL_GROUPS];
   const bad = asked.filter((g) => !(MODEL_GROUPS as readonly string[]).includes(g));
   if (bad.length) throw new Error(`Grupo de modelos desconocido: ${bad.join(', ')} (hay ${MODEL_GROUPS.join(', ')})`);
   const out = new Set(asked as ModelGroup[]);
   // Sin la base no funciona nada.
   out.add('base');
-  if (args.sinDifusion) out.delete('difusion');
   return MODEL_GROUPS.filter((g) => out.has(g));
 }
 

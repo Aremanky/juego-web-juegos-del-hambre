@@ -6,7 +6,8 @@ export interface AdminOverviewDTO {
   uptimeS: number;
   users: { total: number; admins: number; disabled: number; newThisWeek: number };
   rooms: { lobby: number; inGame: number; finished: number; closed: number; loaded: number };
-  matches: { live: number; finished: number; today: number };
+  /** Episodios del juego de acción: guardados, de hoy y salas jugando ahora. */
+  episodes: { total: number; today: number; live: number };
   photos: number;
   sockets: number;
 }
@@ -19,7 +20,7 @@ export interface AdminUserDTO {
   createdAt: string;
   lastLoginAt: string | null;
   disabledAt: string | null;
-  matches: number;
+  episodes: number;
   wins: number;
 }
 
@@ -43,12 +44,12 @@ export interface AdminRoomDTO {
   updatedAt: string;
 }
 
-export interface AdminMatchDTO {
+export interface AdminEpisodeDTO {
   id: string;
   roomName: string;
-  status: string;
-  startedAt: string;
-  endedAt: string | null;
-  participants: number;
+  number: number;
+  endedAt: string;
+  durationMs: number;
+  players: number;
   winnerName: string | null;
 }

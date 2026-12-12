@@ -1,23 +1,23 @@
 import { useDeferredValue, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { AGAIN_LABEL, BORED_LABEL, FEEDBACK_QUESTIONS, UNDERSTOOD_LABEL, type AdminUserDTO, type AdminUsersPageDTO } from '@ceniza/shared';
+import { AGAIN_LABEL, BORED_LABEL, DURATION_LABEL, EPISODE_CAUSES, EPISODE_CAUSE_LABEL, FEEDBACK_QUESTIONS, UNDERSTOOD_LABEL, type AdminUserDTO, type AdminUsersPageDTO } from '@ceniza/shared';
 import { api, errorMessage } from '../../lib/api';
-import { useAdminFeedback, useAdminMatches, useAdminOverview, useAdminRooms, useAdminUsers, useMe } from '../../lib/queries';
+import { useAdminEpisodes, useAdminFeedback, useAdminOverview, useAdminRooms, useAdminUsers, useMe } from '../../lib/queries';
 import { toast } from '../../stores/toast';
 import { ConfirmButton, Empty, Spinner } from '../../components/ui';
-import { dateText, durationText } from '../results/format';
+import { dateText, durationText } from '../history/format';
 
-type Tab = 'resumen' | 'usuarios' | 'salas' | 'partidas' | 'diversion';
+type Tab = 'resumen' | 'usuarios' | 'salas' | 'episodios' | 'diversion';
 const TABS: { key: Tab; label: string }[] = [
   { key: 'resumen', label: 'Resumen' },
   { key: 'usuarios', label: 'Usuarios' },
   { key: 'salas', label: 'Salas' },
-  { key: 'partidas', label: 'Partidas' },
+  { key: 'episodios', label: 'Episodios' },
   { key: 'diversion', label: 'Diversión' },
 ];
 
-const STATUS_LABEL: Record<string, string> = { lobby: 'En el lobby', starting: 'Empezando', in_game: 'En partida', paused: 'En pausa', finished: 'Terminada', closed: 'Cerrada', terminada: 'Terminada', presentacion: 'Presentación', cuenta_atras: 'Cuenta atrás', en_curso: 'En curso' };
+const STATUS_LABEL: Record<string, string> = { lobby: 'En el lobby', starting: 'Empezando', in_game: 'En partida', paused: 'En pausa', finished: 'Terminada', closed: 'Cerrada', terminada: 'Terminada', presentacion: 'Presentación', cuenta_atras: 'Cuenta atrás', en_curso: 'En curso', plataformas: 'En las plataformas', juego: 'Jugando', fin: 'Resultados' };
 
 /** Panel de administración (fase 10): solo para administradores. */
 export function AdminPage() {
@@ -51,7 +51,7 @@ export function AdminPage() {
         {tab === 'resumen' && <Overview />}
         {tab === 'usuarios' && <Users meId={me.id} />}
         {tab === 'salas' && <Rooms />}
-        {tab === 'partidas' && <Matches />}
+        {tab === 'episodios' && <Episodes />}
         {tab === 'diversion' && <Fun />}
       </div>
     </main>
@@ -81,8 +81,8 @@ function Overview() {
       <Tile label="Cuentas desactivadas" value={o.users.disabled} />
       <Tile label="Salas en el lobby" value={o.rooms.lobby} />
       <Tile label="Salas en partida" value={o.rooms.inGame} sub={`${o.rooms.loaded} en memoria`} />
-      <Tile label="Partidas en curso" value={o.matches.live} />
-      <Tile label="Partidas terminadas" value={o.matches.finished} sub={`${o.matches.today} hoy`} />
+      <Tile label="Episodios en curso" value={o.episodes.live} />
+      <Tile label="Episodios jugados" value={o.episodes.total} sub={`${o.episodes.today} hoy`} />
       <Tile label="Fotos" value={o.photos} />
       <Tile label="Conexiones en tiempo real" value={o.sockets} />
       <Tile label="Versión" value={o.version} sub={`activo ${durationText(o.uptimeS * 1000)}`} />
@@ -109,7 +109,7 @@ function Users({ meId }: { meId: string }) {
       ) : users.length === 0 ? (
         <p className="muted">Nadie coincide con la búsqueda.</p>
       ) : (
-        <Table head={['Usuario', 'Rol', 'Alta', 'Último acceso', 'Partidas', 'Estado', '']} nums={[4]}>
+        <Table head={['Usuario', 'Rol', 'Alta', 'Último acceso', 'Episodios', 'Estado', '']} nums={[4]}>
           {users.map((u: AdminUserDTO) => (
             <tr key={u.id}>
               <td>
@@ -119,7 +119,7 @@ function Users({ meId }: { meId: string }) {
               <td>{dateText(u.createdAt)}</td>
               <td>{dateText(u.lastLoginAt)}</td>
               <td className="num">
-                {u.matches} <span className="faint">({u.wins} ganadas)</span>
+                {u.episodes} <span className="faint">({u.wins} ganados)</span>
               </td>
               <td className={u.disabledAt ? 'hist-bad' : ''}>{u.disabledAt ? 'Desactivada' : 'Activa'}</td>
               <td>
@@ -181,7 +181,7 @@ function Rooms() {
           <td>{dateText(r.updatedAt)}</td>
           <td>
             {r.status !== 'closed' && (
-              <ConfirmButton className="btn btn-sm btn-danger" confirmText={r.phase === 'en_curso' ? 'La partida acaba sin ganador: pulsa otra vez' : 'Pulsa otra vez para cerrar'} onConfirm={() => void run(`/api/admin/rooms/${r.id}/close`, {}, `Sala «${r.name}» cerrada`)}>
+              <ConfirmButton className="btn btn-sm btn-danger" confirmText={r.phase === 'en_curso' || r.phase === 'juego' ? 'El episodio acaba sin ganador: pulsa otra vez' : 'Pulsa otra vez para cerrar'} onConfirm={() => void run(`/api/admin/rooms/${r.id}/close`, {}, `Sala «${r.name}» cerrada`)}>
                 Cerrar
               </ConfirmButton>
             )}
@@ -192,27 +192,29 @@ function Rooms() {
   );
 }
 
-function Matches() {
-  const { data: matches, isLoading } = useAdminMatches();
-  if (isLoading || !matches) return <Spinner label="Cargando partidas" />;
-  if (!matches.length) return <p className="muted">Aún no se ha jugado ninguna partida.</p>;
+function Episodes() {
+  const { data: episodes, isLoading } = useAdminEpisodes();
+  if (isLoading || !episodes) return <Spinner label="Cargando episodios" />;
+  if (!episodes.length) return <p className="muted">Aún no se ha jugado ningún episodio.</p>;
   return (
-    <Table head={['Sala', 'Estado', 'Empezó', 'Duración', 'Participantes', 'Ganador']} nums={[3, 4]}>
-      {matches.map((m) => (
-        <tr key={m.id}>
-          <td>{m.status === 'terminada' ? <Link to={`/partidas/${m.id}`}>{m.roomName}</Link> : m.roomName}</td>
-          <td>{STATUS_LABEL[m.status] ?? m.status}</td>
-          <td>{dateText(m.startedAt)}</td>
-          <td className="num">{m.endedAt ? durationText(Date.parse(m.endedAt) - Date.parse(m.startedAt)) : '—'}</td>
-          <td className="num">{m.participants}</td>
-          <td>{m.winnerName ?? '—'}</td>
+    <Table head={['Sala', 'Episodio', 'Terminó', 'Duración', 'Participantes', 'Ganador']} nums={[1, 3, 4]}>
+      {episodes.map((e) => (
+        <tr key={e.id}>
+          <td>
+            <Link to={`/partidas/${e.id}`}>{e.roomName}</Link>
+          </td>
+          <td className="num">{e.number}</td>
+          <td>{dateText(e.endedAt)}</td>
+          <td className="num">{durationText(e.durationMs)}</td>
+          <td className="num">{e.players}</td>
+          <td>{e.winnerName ?? '—'}</td>
         </tr>
       ))}
     </Table>
   );
 }
 
-/** 0.9.3: encuesta al terminar y métricas de diversión de las últimas 100 partidas. */
+/** Encuesta al terminar y datos de diversión de los últimos episodios. */
 function Fun() {
   const { data: f, isLoading } = useAdminFeedback();
   if (isLoading || !f) return <Spinner label="Cargando la encuesta" />;
@@ -229,20 +231,28 @@ function Fun() {
       </li>
     ));
   };
+  const causes = EPISODE_CAUSES.filter((c) => m.causes[c] > 0).sort((a, b) => m.causes[b] - m.causes[a]);
   return (
     <div className="fun-admin">
-      <h2 className="h3">Métricas de las últimas {m.matches} partidas</h2>
+      <h2 className="h3">Datos de los últimos {m.episodes} episodios</h2>
       <dl className="hist-tiles">
         <Tile label="Duración media" value={v(m.durationMin, ' min')} />
-        <Tile label="Hasta el primer encuentro" value={v(m.firstMeetMin, ' min')} sub="media por jugador" />
-        <Tile label="Tiempo parado" value={v(m.idlePct, ' %')} sub="del tiempo vivo" />
-        <Tile label="Búsquedas" value={v(m.searches)} sub="por jugador" />
-        <Tile label="Combates" value={v(m.fights)} sub="por jugador" />
-        <Tile label="Alianzas" value={v(m.alliances)} sub="por partida" />
-        <Tile label="Traiciones" value={v(m.betrayals)} sub="por partida" />
-        <Tile label="Se quedan mirando" value={v(m.watchedPct, ' %')} sub="del tiempo tras caer" />
-        <Tile label="Repiten" value={f.players ? `${f.repeaters} de ${f.players}` : '—'} sub="jugadores con más de una partida" />
+        <Tile label="Bajas" value={v(m.killsPerEpisode)} sub="por episodio" />
+        <Tile label="Repiten" value={f.players ? `${f.repeaters} de ${f.players}` : '—'} sub="jugadores con más de un episodio" />
       </dl>
+      {causes.length > 0 && (
+        <section>
+          <h3 className="small">Cómo se cae (de cada 100 caídas)</h3>
+          <ul className="fun-list">
+            {causes.map((c) => (
+              <li key={c}>
+                <span>{EPISODE_CAUSE_LABEL[c]}</span>
+                <span className="num">{m.causes[c]}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <h2 className="h3">Encuesta al terminar ({f.responses} respuestas)</h2>
       {f.responses === 0 ? (
         <p className="muted">Aún no ha respondido nadie.</p>
@@ -257,14 +267,8 @@ function Fun() {
             <ul className="fun-list">{share(UNDERSTOOD_LABEL, f.understood)}</ul>
           </section>
           <section>
-            <h3 className="small">¿Decisiones interesantes? (1 a 5)</h3>
-            <ul className="fun-list">
-              {share({ 1: '1', 2: '2', 3: '3', 4: '4', 5: '5' }, { 1: f.decisions[0]!, 2: f.decisions[1]!, 3: f.decisions[2]!, 4: f.decisions[3]!, 5: f.decisions[4]! })}
-              <li>
-                <strong>Media</strong>
-                <strong className="num">{v(f.decisionsAvg)}</strong>
-              </li>
-            </ul>
+            <h3 className="small">{FEEDBACK_QUESTIONS.duration}</h3>
+            <ul className="fun-list">{share(DURATION_LABEL, f.duration)}</ul>
           </section>
           <section>
             <h3 className="small">{FEEDBACK_QUESTIONS.again}</h3>

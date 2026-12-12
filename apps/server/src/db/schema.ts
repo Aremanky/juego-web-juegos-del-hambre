@@ -1,7 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { bigserial, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
-import type { AgainKey, BoredKey, BotSettings, Character, Crop, MatchSummaryDTO, ResultStatsDTO, RoomConfig, UnderstoodKey } from '@ceniza/shared';
-import type { WorldJSON } from '@ceniza/engine';
+import { bigint, bigserial, boolean, index, integer, jsonb, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import type { AgainKey, BoredKey, Character, Crop, DurationKey, EpisodeCardDTO, EpisodeCause, EpisodeStatsDTO, RoomConfig, UnderstoodKey } from '@ceniza/shared';
 
 const ts = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -104,7 +103,6 @@ export const roomParticipants = pgTable(
     userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
     addedByUserId: uuid('added_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     character: jsonb('character').$type<Character | null>(),
-    bot: jsonb('bot').$type<BotSettings | null>(),
     slotDistrict: smallint('slot_district'),
     slotGender: text('slot_gender').$type<'M' | 'F' | null>(),
     ready: boolean('ready').notNull().default(false),
@@ -136,73 +134,73 @@ export const chatMessages = pgTable(
   (t) => [index('chat_channel_room_idx').on(t.channel, t.roomId, t.id)],
 );
 
-// ─────────────────────────── partidas (fase 4) ───────────────────────────
-export const matches = pgTable(
-  'matches',
+// ─────────────────────────── episodios del juego de acción (0.13) ───────────────────────────
+/** Un episodio terminado: la partida en sí vive en memoria; aquí queda su resultado. */
+export const episodes = pgTable(
+  'episodes',
   {
     id: uuid('id').primaryKey().defaultRandom(),
     roomId: uuid('room_id')
       .notNull()
       .references(() => rooms.id, { onDelete: 'cascade' }),
-    seed: text('seed').notNull(),
-    status: text('status').$type<'presentacion' | 'cuenta_atras' | 'en_curso' | 'terminada'>().notNull(),
-    config: jsonb('config').$type<RoomConfig>().notNull(),
-    /** Instantánea completa del mundo (PRNG incluido) para recuperar la partida tras un reinicio. */
-    snapshot: jsonb('snapshot').$type<WorldJSON>().notNull(),
-    snapshotAt: ts('snapshot_at').notNull().defaultNow(),
-    startedAt: ts('started_at').notNull().defaultNow(),
-    endedAt: ts('ended_at'),
-    winnerParticipantId: uuid('winner_participant_id'),
-    /** Fase 10: resumen para la pantalla final, la página de la partida y el historial. */
-    summary: jsonb('summary').$type<MatchSummaryDTO>(),
+    /** Número de episodio dentro de la tanda de la sala. */
+    number: integer('number').notNull(),
+    seed: bigint('seed', { mode: 'number' }).notNull(),
+    startedAt: ts('started_at').notNull(),
+    endedAt: ts('ended_at').notNull().defaultNow(),
+    durationMs: integer('duration_ms').notNull(),
+    players: smallint('players').notNull(),
+    winnerName: text('winner_name'),
   },
-  (t) => [
-    index('matches_room_idx').on(t.roomId),
-    // Una sola partida viva por sala.
-    uniqueIndex('matches_active_uq').on(t.roomId).where(sql`status <> 'terminada'`),
-  ],
+  (t) => [index('episodes_room_idx').on(t.roomId), index('episodes_ended_idx').on(t.endedAt)],
 );
 
-export const matchParticipants = pgTable(
-  'match_participants',
+/** Resultado de cada participante en un episodio (también los bots, para el resumen). */
+export const episodePlayers = pgTable(
+  'episode_players',
   {
-    matchId: uuid('match_id')
+    episodeId: uuid('episode_id')
       .notNull()
-      .references(() => matches.id, { onDelete: 'cascade' }),
-    participantId: uuid('participant_id')
-      .notNull()
-      .references(() => roomParticipants.id, { onDelete: 'cascade' }),
+      .references(() => episodes.id, { onDelete: 'cascade' }),
+    /** Índice del jugador en el motor (para saber quién tiró a quién). */
+    idx: smallint('idx').notNull(),
+    /** Participante de la sala (sin clave ajena: los bots que se quitan desaparecen de la sala, no del historial). */
+    participantId: uuid('participant_id').notNull(),
     kind: text('kind').$type<'human' | 'bot'>().notNull(),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
-    character: jsonb('character').$type<Character>().notNull(),
-    district: smallint('district').notNull(),
-    gender: text('gender').$type<'M' | 'F'>().notNull(),
-    place: smallint('place'),
-    cause: text('cause').$type<'abandono' | 'desconexion' | 'combate' | 'sed' | 'hambre' | 'heridas' | 'zona' | 'evento' | 'trampa' | 'explosivo' | null>(),
-    eliminatedAtMs: integer('eliminated_at_ms'),
-    /** Fase 10: estadísticas de la partida, para sumar el historial con SQL. */
-    stats: jsonb('stats').$type<ResultStatsDTO & { survivedMs: number }>(),
+    card: jsonb('card').$type<EpisodeCardDTO>().notNull(),
+    place: smallint('place').notNull(),
+    kills: smallint('kills').notNull(),
+    cause: text('cause').$type<EpisodeCause | null>(),
+    killerIdx: smallint('killer_idx'),
+    survivedMs: integer('survived_ms').notNull(),
+    stats: jsonb('stats').$type<EpisodeStatsDTO>().notNull(),
   },
-  (t) => [uniqueIndex('mp_pk').on(t.matchId, t.participantId), index('mp_user_idx').on(t.userId)],
+  (t) => [uniqueIndex('episode_players_pk').on(t.episodeId, t.idx), index('episode_players_user_idx').on(t.userId)],
 );
 
-export const matchEvents = pgTable(
-  'match_events',
+/** Encuesta de cinco preguntas al terminar un episodio (una respuesta por episodio y usuario). */
+export const episodeFeedback = pgTable(
+  'episode_feedback',
   {
-    id: bigserial('id', { mode: 'number' }).primaryKey(),
-    matchId: uuid('match_id')
+    id: uuid('id').primaryKey().defaultRandom(),
+    episodeId: uuid('episode_id')
       .notNull()
-      .references(() => matches.id, { onDelete: 'cascade' }),
-    tick: integer('tick').notNull(),
-    t: integer('t').notNull(),
-    type: text('type').notNull(),
-    payload: jsonb('payload').$type<Record<string, unknown>>().notNull(),
+      .references(() => episodes.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    favorite: text('favorite').notNull().default(''),
+    bored: text('bored').$type<BoredKey>().notNull(),
+    understood: text('understood').$type<UnderstoodKey>().notNull(),
+    duration: text('duration').$type<DurationKey>().notNull(),
+    again: text('again').$type<AgainKey>().notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
-  (t) => [index('me_match_idx').on(t.matchId, t.id)],
+  (t) => [uniqueIndex('episode_feedback_uq').on(t.episodeId, t.userId)],
 );
 
-/** Fase 10: logros de cada usuario (uno de cada, el de la primera vez). */
+/** Logros de cada usuario (uno de cada, el de la primera vez). */
 export const userAchievements = pgTable(
   'user_achievements',
   {
@@ -210,45 +208,8 @@ export const userAchievements = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     key: text('key').notNull(),
-    matchId: uuid('match_id').references(() => matches.id, { onDelete: 'set null' }),
+    episodeId: uuid('episode_id').references(() => episodes.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
   (t) => [uniqueIndex('ua_pk').on(t.userId, t.key)],
-);
-
-/** 0.9.1: piezas generadas con la GPU del jugador (marcas y emblemas). El PNG va en UPLOAD_DIR/pieces. */
-export const generatedPieces = pgTable(
-  'generated_pieces',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    slot: text('slot').notNull(),
-    label: text('label').notNull().default(''),
-    bytes: integer('bytes').notNull(),
-    createdAt: ts('created_at').notNull().defaultNow(),
-  },
-  (t) => [index('pieces_user_idx').on(t.userId)],
-);
-
-/** 0.9.3: encuesta de cinco preguntas al terminar una partida (una respuesta por partida y usuario). */
-export const matchFeedback = pgTable(
-  'match_feedback',
-  {
-    id: uuid('id').primaryKey().defaultRandom(),
-    matchId: uuid('match_id')
-      .notNull()
-      .references(() => matches.id, { onDelete: 'cascade' }),
-    userId: uuid('user_id')
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    favorite: text('favorite').notNull().default(''),
-    bored: text('bored').$type<BoredKey>().notNull(),
-    understood: text('understood').$type<UnderstoodKey>().notNull(),
-    decisions: smallint('decisions').notNull(),
-    again: text('again').$type<AgainKey>().notNull(),
-    createdAt: ts('created_at').notNull().defaultNow(),
-  },
-  (t) => [uniqueIndex('feedback_match_user_uq').on(t.matchId, t.userId)],
 );

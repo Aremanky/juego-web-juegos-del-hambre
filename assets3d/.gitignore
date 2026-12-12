@@ -1,6 +1,2 @@
 salida/
 *.blend1
-visor/node_modules/
-visor/modelos/
-visor/frames/
-visor/*.png

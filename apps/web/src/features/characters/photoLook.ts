@@ -1,5 +1,5 @@
 /**
- * Crear el personaje desde una foto sin GPU (GDD §5.9, paso 3): se lee el retrato ya recortado en un canvas y
+ * Crear el personaje desde una foto sin GPU (paso 3): se lee el retrato ya recortado en un canvas y
  * se asigna a las piezas del catálogo que mejor encajan: tono de piel, color y largo del pelo y barba. Con
  * la cara centrada (así se recortan los retratos) basta con mirar unas zonas fijas. Lo que no se puede leer
  * bien (los ojos, las gafas, la forma de la cara) se deja al jugador. Los modelos de la GPU (puntos de la

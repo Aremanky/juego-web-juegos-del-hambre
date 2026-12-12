@@ -1,4 +1,4 @@
-/** Prueba de acción (rediseño, fase 1): tipos del motor. Unidades en casillas; tiempo en ticks de 1/30 s. */
+/** El juego de acción: tipos del motor. Unidades en casillas; tiempo en ticks de 1/30 s. */
 
 export type Arma = 'punos' | 'sarten' | 'arco' | 'lanza';
 export type Consumible = 'pan' | 'botiquin';
@@ -227,6 +227,8 @@ export interface Estado {
   suelo: Suelo[];
   cofres: Cofre[];
   muro: number;
+  /** Ritmo del muro (opción de la sala): 1 normal, menos es más rápido, Infinity sin muro. */
+  ritmoMuro: number;
   sigId: number;
   eventos: Evento[];
   ganador: number;

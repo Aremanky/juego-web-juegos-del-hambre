@@ -1,20 +1,11 @@
 import { z } from 'zod';
 import { CharacterSchema, type Character, type PublicCharacter } from './character.js';
 import { RoomCodeSchema, RoomConfigPatchSchema, RoomNameSchema, type RoomConfig, type RoomStatus } from './room.js';
-import { DIFFICULTY_KEYS, PERSONALITY_KEYS, PLAYSTYLE_KEYS } from '../game/bots.js';
 import { DISTRICT_COUNT } from '../game/districts.js';
 import type { Ack, ChatMessageDTO } from './api.js';
 import type { Gender } from '../game/districts.js';
-import type { PredictionStateDTO, Act, MatchEventDTO, MatchFrame, MatchSnapshot, MovePayload, ResumePayload, VotePayload } from './match.js';
 import type { EntradaRed, EstadoRed, FinRed, InicioRed } from '@ceniza/accion';
-import type { ComputeCaps, ComputeJobDTO, ComputeResult, ComputeStatusDTO, PieceDoneDTO, PieceOrder } from '../game/botLines.js';
-
-export const BotSettingsSchema = z.object({
-  difficulty: z.enum(DIFFICULTY_KEYS),
-  personality: z.enum(PERSONALITY_KEYS),
-  playstyle: z.enum(PLAYSTYLE_KEYS),
-});
-export type BotSettings = z.infer<typeof BotSettingsSchema>;
+import type { EpisodeSavedDTO } from './episode.js';
 
 const cid = z.string().min(8).max(64).optional();
 
@@ -25,13 +16,9 @@ export const ApplyTemplatePayload = z.object({ templateId: z.uuid(), cid });
 export const SetSlotPayload = z.object({ district: z.number().int().min(1).max(DISTRICT_COUNT).nullable() });
 export const SetReadyPayload = z.object({ ready: z.boolean() });
 export const AddBotPayload = z.object({ cid: z.string().min(8).max(64) });
-export const UpdateBotPayload = z.object({
-  botId: z.uuid(),
-  character: CharacterSchema.optional(),
-  settings: BotSettingsSchema.optional(),
-  cid,
-});
-export const RerollBotPayload = z.object({ botId: z.uuid(), what: z.enum(['attributes', 'identity', 'avatar', 'all']) });
+export const UpdateBotPayload = z.object({ botId: z.uuid(), character: CharacterSchema, cid });
+/** «Otro al azar»: nombre, color, marco y aspecto nuevos. */
+export const RerollBotPayload = z.object({ botId: z.uuid() });
 export const RemoveBotPayload = z.object({ botId: z.uuid() });
 export const KickPayload = z.object({ participantId: z.uuid() });
 export const UpdateConfigPayload = z.object({ patch: RoomConfigPatchSchema.optional(), name: RoomNameSchema.optional() });
@@ -53,10 +40,6 @@ export interface LobbyParticipant {
   character: Character | null;
   /** Lo que ven los demás de un humano. */
   publicCharacter: PublicCharacter | null;
-  bot: BotSettings | null;
-  /** El personaje cumple las reglas de la sala (presupuesto, requisitos). */
-  buildValid: boolean;
-  buildIssues: string[];
   lastEditedBy: string | null;
   joinedAt: number;
 }
@@ -105,20 +88,7 @@ export interface ClientToServerEvents {
   'chat:send': (p: { channel: 'global' | 'room'; body: string }, cb: Cb) => void;
   'chat:history': (p: { channel: 'global' | 'room' }, cb: Cb<ChatMessageDTO[]>) => void;
   'lobby:forceStart': (p: Record<string, never>, cb: Cb) => void;
-  'match:move': (p: z.input<typeof MovePayload>, cb: Cb) => void;
-  'match:stop': (p: Record<string, never>, cb: Cb) => void;
-  'match:pause': (p: Record<string, never>, cb: Cb) => void;
-  'match:vote': (p: z.input<typeof VotePayload>, cb: Cb) => void;
-  'match:resume': (p: z.input<typeof ResumePayload>, cb: Cb) => void;
-  'match:forfeit': (p: Record<string, never>, cb: Cb) => void;
-  'match:predict': (p: { kind: 'ganador' | 'siguiente'; target: string }, cb: Cb<PredictionStateDTO>) => void;
-  'match:act': (p: Act, cb: Cb) => void;
-  'match:sync': (p: Record<string, never>, cb: Cb<MatchSnapshot>) => void;
-  // 0.9.1: cómputo en la GPU del anfitrión (frases de los bots con un modelo de lenguaje).
-  'compute:caps': (p: ComputeCaps, cb: Cb) => void;
-  'compute:result': (p: ComputeResult, cb: Cb) => void;
-  'compute:piece': (p: PieceOrder, cb: Cb<{ ahead: number }>) => void;
-  // 0.10: prueba de acción (rediseño). Las entradas van sin confirmación, 30 por segundo.
+  // Juego de acción: las entradas van sin confirmación, 30 por segundo.
   'accion:input': (p: EntradaRed) => void;
   'accion:sync': (p: Record<string, never>, cb: Cb<InicioRed | null>) => void;
   'accion:control': (p: { cmd: 'revancha' | 'sala' }, cb: Cb) => void;
@@ -130,13 +100,8 @@ export interface ServerToClientEvents {
   'room:closed': (p: { roomId: string }) => void;
   'chat:message': (m: ChatMessageDTO) => void;
   notify: (p: { kind: 'info' | 'success' | 'warning' | 'error'; text: string }) => void;
-  'match:snapshot': (s: MatchSnapshot) => void;
-  'match:frame': (f: MatchFrame) => void;
-  'match:event': (e: MatchEventDTO) => void;
-  'compute:job': (j: ComputeJobDTO) => void;
-  'compute:status': (s: ComputeStatusDTO) => void;
-  'compute:pieceDone': (d: PieceDoneDTO) => void;
   'accion:inicio': (i: InicioRed) => void;
   'accion:estado': (e: EstadoRed) => void;
   'accion:fin': (f: FinRed) => void;
+  'accion:guardado': (g: EpisodeSavedDTO) => void;
 }

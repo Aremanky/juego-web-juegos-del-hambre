@@ -60,7 +60,7 @@ export function Landing() {
             <br />
             de la Ceniza
           </h1>
-          <p className="hero-sub">Juego de supervivencia para tus amigos y bots, en el móvil o en el ordenador. Gana quien siga vivo al final.</p>
+          <p className="hero-sub">Arena de acción en tiempo real para tus amigos y bots, en el móvil o en el ordenador: puñetazos, sartenazos y empujones al abismo. Gana quien siga en pie.</p>
           <div className="hero-actions">
             <Link className="btn btn-primary btn-lg" to="/registro">
               Crear cuenta
@@ -78,7 +78,7 @@ export function Landing() {
           </div>
           <div className="mini-board">
             {BOARD.map(({ d, f, m }) => (
-              <div key={d.id} className="mini-col" style={{ ['--dc' as string]: d.color }} title={`${d.name}: ${d.perk}`}>
+              <div key={d.id} className="mini-col" style={{ ['--dc' as string]: d.color }} title={`${d.name}: ${d.industry}`}>
                 <span className="mini-num display">{d.roman}</span>
                 <MiniSlot s={f} />
                 <MiniSlot s={m} />

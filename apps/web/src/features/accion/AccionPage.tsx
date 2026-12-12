@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { VIDA, type JugadorVista } from '@ceniza/accion';
 import type { LobbyState } from '@ceniza/shared';
 import { ConfirmButton } from '../../components/ui';
@@ -10,6 +10,8 @@ import { toast } from '../../stores/toast';
 import { ClienteAccion, type Graficos, type UiAccion } from './cliente';
 import { Glifo } from './Glifo';
 import { TactilControles } from './TactilControles';
+import { Survey } from '../history/Survey';
+import { Unlocked } from '../history/Unlocked';
 import { CAUSA_LARGA, NOMBRE_ARMA, NOMBRE_CONSUMIBLE } from './textos';
 import './accion.css';
 
@@ -20,7 +22,7 @@ interface Opciones {
   graficos: Graficos;
 }
 
-const GRAFICOS: Graficos[] = ['auto', 'alta', 'baja', '2d'];
+const GRAFICOS: Graficos[] = ['auto', 'alta', 'baja'];
 
 const CLAVE_OPCIONES = 'ceniza.accion.opciones';
 
@@ -36,7 +38,7 @@ function leerOpciones(): Opciones {
 
 const sinSuscripcion = () => () => undefined;
 
-/** Pantalla de la prueba de acción (fase 1 del rediseño): lienzo, HUD y controles. */
+/** Pantalla del juego de acción: lienzo, HUD y controles. */
 export function AccionPage({ lobby }: { lobby: LobbyState }) {
   const lienzo = useRef<HTMLCanvasElement>(null);
   const lienzo3d = useRef<HTMLCanvasElement>(null);
@@ -78,14 +80,33 @@ export function AccionPage({ lobby }: { lobby: LobbyState }) {
   return (
     <div className={`accion${tactil ? ' is-tactil' : ''}`}>
       <canvas ref={lienzo3d} className="accion-lienzo3d" aria-hidden="true" />
-      <canvas ref={lienzo} className="accion-lienzo" aria-label="Arena de la prueba de acción" />
+      <canvas ref={lienzo} className="accion-lienzo" aria-label="Arena" />
       {cliente && ui && (
         <>
           <Hud ui={ui} lobby={lobby} cliente={cliente} opciones={opciones} setOpciones={setOpciones} tactil={tactil} />
           {tactil && ui.yo?.vivo && !ui.fin && <TactilControles controles={cliente.controles} yo={ui.yo} />}
           {ui.fin && <Resultados ui={ui} lobby={lobby} />}
+          {ui.sin3d && <AvisoSin3d motivo={ui.sin3d} />}
         </>
       )}
+    </div>
+  );
+}
+
+/** Se juega en la vista 2D sencilla aunque se quería 3D: se avisa una vez (se cierra solo o con el botón). */
+function AvisoSin3d({ motivo }: { motivo: string }) {
+  const [cerrado, setCerrado] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setCerrado(true), 20_000);
+    return () => clearTimeout(t);
+  }, []);
+  if (cerrado) return null;
+  return (
+    <div className="acc-aviso" role="status">
+      <span>{motivo}: se juega en la vista 2D sencilla. Prueba con otro navegador o activa la aceleración por hardware.</span>
+      <button type="button" className="btn btn-sm btn-ghost" onClick={() => setCerrado(true)}>
+        Entendido
+      </button>
     </div>
   );
 }
@@ -153,7 +174,6 @@ function Hud({ ui, lobby, cliente, opciones, setOpciones, tactil }: { ui: UiAcci
                 <option value="auto">Automático (3D si hay gráfica)</option>
                 <option value="alta">3D alto</option>
                 <option value="baja">3D ligero</option>
-                <option value="2d">2D (caja gris)</option>
               </select>
             </label>
             <ConfirmButton className="btn btn-ghost" confirmText="¿Salir de la sala? Pulsa otra vez" onConfirm={() => void salir()}>
@@ -237,6 +257,35 @@ function Inventario({ yo }: { yo: JugadorVista }) {
   );
 }
 
+/** Ya guardado: tus logros nuevos, el enlace al resumen y la encuesta (plegada: es opcional). */
+function FinGuardado({ ui }: { ui: UiAccion }) {
+  const g = ui.guardado!;
+  const tu = ui.inicio?.tu ?? -1;
+  const [encuesta, setEncuesta] = useState(false);
+  const puesto = ui.fin?.resultados.find((r) => r.i === tu)?.puesto ?? null;
+  return (
+    <div className="acc-fin-guardado">
+      <Unlocked keys={g.achievements} />
+      <div className="acc-fin-enlaces">
+        <Link className="btn btn-sm btn-ghost" to={`/partidas/${g.id}`} target="_blank" rel="noopener">
+          Ver el resumen
+        </Link>
+        {tu >= 0 && !encuesta && (
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEncuesta(true)}>
+            Encuesta (medio minuto)
+          </button>
+        )}
+      </div>
+      {tu >= 0 && encuesta && (
+        <>
+          <Survey episodeId={g.id} fell={puesto !== 1} compact />
+          <p className="small faint">Si empieza la revancha antes, puedes acabarla desde el historial.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Resultados({ ui, lobby }: { ui: UiAccion; lobby: LobbyState }) {
   const fin = ui.fin!;
   const js = ui.inicio?.jugadores ?? [];
@@ -278,6 +327,7 @@ function Resultados({ ui, lobby }: { ui: UiAccion; lobby: LobbyState }) {
             );
           })}
         </ol>
+        {ui.guardado && <FinGuardado ui={ui} />}
         <p className="acc-fin-revancha">{resta != null ? (resta > 0 ? `Revancha en ${resta} s…` : 'Preparando la revancha…') : 'Revancha en pausa: nadie conectado.'}</p>
         {lobby.me.isHost ? (
           <div className="acc-fin-botones">

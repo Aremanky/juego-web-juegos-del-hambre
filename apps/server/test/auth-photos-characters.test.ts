@@ -160,9 +160,8 @@ describe('plantillas de personaje', () => {
     expect((await api(srv.url, '/api/characters', { cookie: other })).body.templates[0].name).toBe('Kira la Roja');
   });
 
-  it('rechaza builds inválidos y fotos ajenas', async () => {
-    const over = character({ attributes: { potencia: 10, reflejos: 10, aguante: 10, instinto: 5, sigilo: 5, ingenio: 5, carisma: 5 } });
-    expect((await api(srv.url, '/api/characters', { body: { data: over }, cookie: beto.cookie })).status).toBe(400);
+  it('rechaza personajes inválidos y fotos ajenas', async () => {
+    expect((await api(srv.url, '/api/characters', { body: { data: character({ color: 'rojo' }) }, cookie: beto.cookie })).status).toBe(400);
     const photos = await api(srv.url, '/api/photos', { cookie: ana.cookie });
     const stolen = character({ portrait: { kind: 'photo', photoId: photos.body.photos[0].id, v: 1 } });
     const r = await api(srv.url, '/api/characters', { body: { data: stolen }, cookie: beto.cookie });

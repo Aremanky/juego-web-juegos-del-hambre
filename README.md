@@ -1,12 +1,13 @@
 # Los Juegos de la Ceniza
 
-Videojuego web multijugador de supervivencia en tiempo real para jugar con amigos desde el móvil o el ordenador,
-alojado en tu propio servidor. Inspirado en las distopías de arena televisada, con identidad original.
+Videojuego web multijugador para jugar con amigos desde el móvil o el ordenador, alojado en tu propio servidor: una
+arena de acción en tiempo real (puñetazos, sartenazos, flechas, bombas y empujones al abismo) con episodios cortos y
+revancha automática. Inspirado en las distopías de arena televisada, con identidad original.
 
-- Diseño del juego: [`docs/GDD.md`](docs/GDD.md)
+- Progreso y plan del juego: [`PROGRESO.md`](PROGRESO.md)
 - Arquitectura: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 - Despliegue en Proxmox: [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)
-- Estado y avance: [`PROJECT_STATUS.md`](PROJECT_STATUS.md)
+- Ajuste de los números del juego: [`docs/ajuste-fase1.md`](docs/ajuste-fase1.md)
 
 ## Desarrollo local
 
@@ -23,10 +24,11 @@ cp .env.example .env     # ajusta: NODE_ENV=development, DATABASE_URL, UPLOAD_DI
 npm run dev              # servidor en :3000 y web en http://localhost:5173
 ```
 
-Cada vez que bajes cambios (`git pull` o otra rama), vuelve a ejecutar `npm install`: si una versión trae dependencias nuevas (la 0.11.0 añade `three` y `polygon-clipping` para el 3D) y no se instalan, Vite falla con «Failed to resolve import».
- 
-## Comandos
+Cada vez que bajes cambios (`git pull` o otra rama), vuelve a ejecutar `npm install`: si una versión trae dependencias
+nuevas y no se instalan, Vite falla con «Failed to resolve import». Las migraciones de la base de datos se aplican
+solas al arrancar el servidor.
 
+## Comandos
 
 | Comando | Qué hace |
 |---|---|
@@ -36,20 +38,20 @@ Cada vez que bajes cambios (`git pull` o otra rama), vuelve a ejecutar `npm inst
 | `npm test` | Pruebas unitarias e integración (necesita la BD `ceniza_test`) |
 | `npm run test:e2e` | Pruebas de extremo a extremo con Chrome (antes `npm run build -w @ceniza/web`) |
 | `npm run typecheck` | Comprobación de tipos de todos los paquetes |
-| `npm run balance` | Simula los arquetipos por parejas y reescribe `docs/BALANCE.md` |
-| `npm run load` | Prueba de carga con 24 jugadores en una partida y reescribe `docs/LOAD.md` |
-| `npm run models` | Baja a `MODELS_DIR` (o `var/models`) los modelos de la GPU de los jugadores (unos 3,4 GB; `--grupos base,cara`, `--sin-difusion`, `--comprobar`) |
+| `npm run models` | Baja a `MODELS_DIR` (o `var/models`) los modelos de la GPU de los jugadores (unos 370 MB; `--grupos base,cara`, `--comprobar`) |
 | `npm run db:generate` | Genera una migración tras cambiar `apps/server/src/db/schema.ts` |
 | `npm run admin:promote -w @ceniza/server -- usuario` | Da rol de administrador |
+| `npx tsx packages/accion/scripts/ajustar.ts` | Banco de ajuste: miles de episodios de bots contra los objetivos del diseño |
 
 ## Estructura
 
 ```
-packages/shared   reglas del juego, fórmulas y contratos (cliente y servidor)
-packages/engine   simulación de la partida: mapa, rutas, tick, pausa, vista por jugador, combate y equilibrio
+packages/accion   motor del juego de acción, puro y determinista (servidor y cliente)
+packages/shared   contratos y reglas compartidas: personaje, sala, episodios, logros, retratos, modelos
 apps/server       Fastify + Socket.IO + Drizzle (PostgreSQL)
-apps/web          React + Vite
+apps/web          React + Vite, partida en 3D con Three.js
+assets3d/         scripts de Blender de los modelos 3D, muestras y licencias
 deploy/           systemd, Caddy, Nginx, cloudflared y scripts de instalación y copias
-docs/             diseño, arquitectura y despliegue
+docs/             arquitectura, despliegue y ajuste del juego
 e2e/              pruebas de navegador con varios usuarios
 ```

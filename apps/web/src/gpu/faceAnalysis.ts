@@ -1,5 +1,5 @@
 /**
- * Crear el personaje desde una foto con la GPU (GDD §5.9, pasos 1 a 3). El modelo de partes de la cara
+ * Crear el personaje desde una foto con la GPU (pasos 1 a 3). El modelo de partes de la cara
  * (SegFormer, CelebAMask-HQ) da una etiqueta por píxel; de ahí salen los **puntos de la cara** (centro de cada ojo,
  * cejas, punta de la nariz, comisuras, barbilla, contorno de la mandíbula, orejas y el pelo por arriba y por abajo)
  * y, con ellos y los colores de la foto, los rasgos: forma de la cara, ojos y su color, cejas, nariz, boca, orejas,

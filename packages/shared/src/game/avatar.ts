@@ -1,11 +1,10 @@
 import { Rng } from '../util/rng.js';
-import type { PieceSlotGen } from './pieces.js';
 import type { BeardStyle, BrowStyle, EarStyle, EyeShape, FaceShape, Fringe, GlassesStyle, HairPart, HatStyle, JewelStyle, MarkKind, MoustacheStyle, MouthStyle, NoseStyle, OutfitStyle, Streaks } from './appearance.js';
 
 /**
  * Retratos procedurales para bots y participantes sin foto: camafeos de perfil.
  *
- * Dirección de arte (ver GDD §1): un relieve tallado en hueso sobre una concha del
+ * Dirección de arte: un relieve tallado en hueso sobre una concha del
  * color del jugador, como los camafeos con los que la Ciudadela registra a los
  * participantes. Todos miran a la derecha y la luz llega de arriba a la derecha.
  * La identidad la lleva la silueta (peinado, nariz, mentón, cuello), que es lo
@@ -251,8 +250,6 @@ export interface CameoLook {
   streaks?: Streaks;
   streakColor?: string;
   outfitStyle?: OutfitStyle;
-  /** Piezas generadas, con su imagen ya en `data:` (el camafeo es un SVG suelto: no puede cargar nada de fuera). */
-  decals?: { slot: PieceSlotGen; x: number; y: number; s?: number; href: string }[];
 }
 
 const NOSE_OF: Record<NoseStyle, Face['nose']> = { recta: 0, aguilena: 1, chata: 2, ancha: 3 };
@@ -305,22 +302,6 @@ function cameoMark(m: { k: MarkKind; x: number; y: number; color: string }): str
       return m.k === 'sangre' ? `${stripes}<path d="M ${f(x + 1.2)} ${f(y + 2.8)} l 0 3.2" stroke="${c}" stroke-width="1" stroke-linecap="round"/>` : stripes;
     }
   }
-}
-
-/** Una pieza generada en el camafeo: solo imágenes `data:` PNG (el SVG va suelto y no carga nada de fuera). */
-function cameoDecal(d: NonNullable<CameoLook['decals']>[number]): string {
-  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(d.href)) return '';
-  const k = d.s ?? 1;
-  const [size, x, y, squash] =
-    d.slot === 'marca'
-      ? [13 * k, 72 + ((d.x + 10) / 20) * 14, 52 + ((d.y + 10) / 20) * 24, 1]
-      : d.slot === 'emblema'
-        ? [20 * k, 58 + d.x * 1.6, 120 + d.y * 1.2, 1]
-        : d.slot === 'gafas'
-          ? [24 * k, 76 + d.x * 0.8, 56 + d.y * 0.8, 0.8]
-          : [34 * k, 60 + d.x * 1.2, 18 + d.y * 1.2, 1];
-  const w = size * squash;
-  return `<image href="${d.href}" x="${f(x - w / 2)}" y="${f(y - size / 2)}" width="${f(w)}" height="${f(size)}" preserveAspectRatio="none"/>`;
 }
 
 function cameoGlasses(kind: GlassesStyle, ink: string): string {
@@ -469,9 +450,6 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
   const brow = look?.brows ?? (face.strongBrow ? 'pobladas' : 'rectas');
   p.push(`<path d="${look?.brows ? BROW_PATH[brow] : 'M 76.6 50.9 C 79.6 49.3, 83.6 48.9, 86.9 49.9'}" fill="none" stroke="${hairB}" stroke-width="${brow === 'pobladas' ? (look?.brows ? 2.8 : 2.2) : brow === 'finas' ? 1.1 : 1.6}" stroke-linecap="round"/>`);
   for (const m of look?.marks ?? []) p.push(cameoMark(m));
-  // 0.9.1: piezas generadas. Las marcas, en la mejilla que se ve (como las marcas del catálogo); los emblemas, en el
-  // pecho del busto. 0.9.2: las gafas, sobre los ojos (algo estrechas: el busto está de 3/4).
-  for (const d of look?.decals ?? []) if (d.slot !== 'tocado') p.push(cameoDecal(d));
   if (look?.glasses && look.glasses !== 'ninguna') p.push(cameoGlasses(look.glasses, mix(LINE, '#000000', 0.45)));
   const hat = look?.hat && look.hat !== 'ninguno' && !hair.hood ? HATS[look.hat] : undefined;
   if (hat) {
@@ -479,8 +457,6 @@ export function avatarSvg(seed: string, accent = '#e0662f', look?: CameoLook | n
     p.push(`<path d="${hat.d}" fill="${fill}" ${look!.hat === 'velo' ? 'opacity=".86"' : ''} stroke="${mix(fill, '#000000', 0.35)}" stroke-width=".9" stroke-linejoin="round"/>`);
     if (hat.extra) p.push(`<path d="${hat.extra}" fill="none" stroke="${look!.hat === 'yelmo' ? '#8c3b2e' : mix(fill, '#000000', 0.3)}" stroke-width="${look!.hat === 'yelmo' ? 3 : 1.2}" stroke-linecap="round"/>`);
   }
-  // 0.9.2: el tocado generado, encima de todo lo de la cabeza.
-  for (const d of look?.decals ?? []) if (d.slot === 'tocado') p.push(cameoDecal(d));
   if (look?.hat === 'laurel' && !hair.hood) {
     const leaves: string[] = [];
     for (let i = 0; i < 9; i++) {

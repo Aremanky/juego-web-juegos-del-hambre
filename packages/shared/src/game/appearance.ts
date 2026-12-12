@@ -1,6 +1,5 @@
-import type { PieceSlotGen } from './pieces.js';
 /**
- * Apariencia del personaje animado del mapa (GDD §5.9). En el mapa nunca va la foto: va una figura con
+ * Apariencia del personaje animado del mapa. En el mapa nunca va la foto: va una figura con
  * piel, pelo, ropa y complementos. Lo que el jugador no elige en el editor de apariencia se deriva de
  * forma determinista de su retrato: el peinado coincide con el de su camafeo, la ropa lleva su color de
  * jugador y el ribete el de su distrito.
@@ -194,8 +193,6 @@ export interface Appearance {
   fringe: Fringe;
   streaks: Streaks;
   streakColor: string;
-  /** 0.9.1: piezas generadas (calcomanías de la cara o del pecho). */
-  decals: { id: string; slot: PieceSlotGen; x: number; y: number; s: number }[];
   // Fase 10 (Look v2).
   face: FaceShape;
   eyes: EyeShape;
@@ -252,7 +249,7 @@ export function resolveMarks(marks: readonly Mark[] | undefined, skinShade: stri
 }
 
 /**
- * Complementos de un bot nuevo, coherentes con su semilla (GDD §5.9): barba, gafas, sombrero, guantes, joya o
+ * Complementos de un bot nuevo, coherentes con su semilla: barba, gafas, sombrero, guantes, joya o
  * una marca de vez en cuando. Nunca piezas de logros. Su propio azar: no cambia nada más del bot.
  */
 export function botLook(seed: string, gender: Gender): Look {
@@ -356,6 +353,5 @@ export function appearanceOf(a: AppearanceInput): Appearance {
     fringe: L.fringe ?? 'ninguno',
     streaks: L.streaks ?? 'ninguna',
     streakColor: STREAK_COLORS[L.streakColor ?? 0] ?? STREAK_COLORS[0],
-    decals: (L.decals ?? []).map((d) => ({ id: d.id, slot: d.slot, x: d.x, y: d.y, s: d.s ?? 1 })),
   };
 }

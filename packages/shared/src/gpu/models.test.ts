@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MODEL_CATALOG, MODEL_GROUPS, groupsToInstall, hfUrl, installedIds, integrityHex, localPath, npmTarballUrl } from './models.js';
 
-describe('modelos de la GPU (GDD §17)', () => {
+describe('modelos de la GPU', () => {
   it('cada archivo tiene su sitio en /models y ninguno se pisa', () => {
     const seen = new Set<string>();
     for (const m of MODEL_CATALOG)
@@ -31,11 +31,10 @@ describe('modelos de la GPU (GDD §17)', () => {
     expect(integrityHex('md5:nope')).toBeNull();
   });
 
-  it('grupos: todos por defecto, siempre la base, y sin difusión si se pide', () => {
-    expect(groupsToInstall({})).toEqual([...MODEL_GROUPS]);
+  it('grupos: todos por defecto y siempre la base; los que ya no existen dan error', () => {
+    expect(groupsToInstall({})).toEqual(['base', 'cara', 'estilo']);
     expect(groupsToInstall({ grupos: 'cara' })).toEqual(['base', 'cara']);
-    expect(groupsToInstall({ sinDifusion: true })).not.toContain('difusion');
-    expect(() => groupsToInstall({ grupos: 'cara,magia' })).toThrow(/magia/);
+    expect(() => groupsToInstall({ grupos: 'cara,difusion' })).toThrow(/difusion/);
     expect([...installedIds({ v: 1, at: '', models: { faceParsing: { group: 'cara', files: [] } } })]).toEqual(['faceParsing']);
     expect(installedIds(null).size).toBe(0);
   });

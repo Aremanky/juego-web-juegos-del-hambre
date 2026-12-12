@@ -68,9 +68,6 @@ test('la partida de acción se ve en 3D en el PC y en el móvil', async ({ brows
     await p.goto(`/r/${code}`);
     await p.getByRole('button', { name: /sala/ }).first().click();
   }
-  await a.getByRole('button', { name: 'Configurar' }).click();
-  await a.getByRole('button', { name: 'Prueba de acción (nuevo)' }).click();
-  await a.getByRole('button', { name: 'Guardar configuración' }).click();
   await ack(A, 'lobby:setReady', { ready: true });
   await ack(B, 'lobby:setReady', { ready: true });
   await expect(a.locator('.accion-lienzo')).toBeVisible({ timeout: 20_000 });

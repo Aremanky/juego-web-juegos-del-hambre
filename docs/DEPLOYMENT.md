@@ -4,9 +4,9 @@
 
 | Recurso | Mínimo | Recomendado | Notas |
 |---|---|---|---|
-| vCPU | 2 | 2–4 (tipo `host`) | El motor y los bots usan un núcleo por partida activa |
+| vCPU | 2 | 2–4 (tipo `host`) | Cada sala jugando simula su episodio a 30 pasos por segundo |
 | RAM | 2 GB | 4 GB | Node ~300–600 MB + PostgreSQL |
-| Disco | 16 GB | 32 GB | Sistema ~6 GB, código y versiones ~2 GB, modelos de la GPU ~3,5 GB (o ~0,9 GB sin SD-Turbo), fotos ~1 MB por foto, copias de 14 días |
+| Disco | 16 GB | 32 GB | Sistema ~6 GB, código y versiones ~2 GB, modelos de la GPU ~0,4 GB, fotos ~1 MB por foto, copias de 14 días |
 | Red | Salida a Internet | — | Para instalar paquetes y, si usas túnel, conectar con Cloudflare |
 
 **Puertos:**
@@ -86,24 +86,24 @@ Si tu cloudflared ya corre en otra máquina o contenedor, añade una regla de *i
 
 Usa `deploy/nginx/ceniza.conf` y `sudo certbot --nginx -d juegos.tudominio.com`.
 
-### Modelos de la GPU de los jugadores (0.9.1)
+### Modelos de la GPU de los jugadores
 
-`install.sh` y `update.sh` bajan a `/var/lib/ceniza/models` lo que usan las GPU de los jugadores (GDD §17): la primera
-vez unos 3,4 GB; después, solo lo que falte. Cada archivo se comprueba (sha256 o la integridad de npm). Si no se puede
-(sin salida a Internet, poco disco), se avisa y el juego funciona igual sin lo que los necesita.
+`install.sh` y `update.sh` bajan a `/var/lib/ceniza/models` lo que usan las GPU de los jugadores (crear el personaje
+desde una foto y el retrato pintado del álbum): la primera vez unos 370 MB; después, solo lo que falte. Cada archivo se
+comprueba (sha256 o la integridad de npm). Los modelos que el juego ya no usa (SD-Turbo y Qwen, de antes de la 0.13)
+se borran solos. Si no se puede (sin salida a Internet, poco disco), se avisa y el juego funciona igual sin ellos.
 
 ```bash
 # Repetir o completar la descarga a mano:
 sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models"
-# Solo algunos grupos (base, cara, estilo, difusion, lenguaje), o todo menos SD-Turbo (unos 2,6 GB):
-sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models --grupos base,cara,estilo,lenguaje"
-CENIZA_MODELOS_SIN_DIFUSION=1 sudo -E ./deploy/scripts/update.sh
+# Solo algunos grupos (base, cara, estilo):
+sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models --grupos base,cara"
 # Comprobar lo que hay:
 sudo -u ceniza bash -c "cd /opt/ceniza/app && npm run models -- --dest /var/lib/ceniza/models --comprobar"
 ```
 
 El servidor los sirve en `/models/` (`MODELS_DIR` en `/etc/ceniza/ceniza.env`) solo a usuarios con sesión. Las
-licencias van en `packages/shared/src/gpu/models.ts`: SD-Turbo y el modelo de la cara son de **uso no comercial**.
+licencias van en `packages/shared/src/gpu/models.ts`: el modelo de la cara es de **uso no comercial**.
 
 ## 5. Actualizar
 

@@ -1,71 +1,22 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ACCESSORIES, ACCESSORY_LABEL, ACHIEVEMENTS, BEARD_LABEL, BEARD_STYLES, BROW_LABEL, BROW_STYLES, CAMEO_HAIR_STYLES, DISTRICTS, EAR_LABEL, EAR_STYLES,
   EYE_COLORS, EYE_COLOR_LABEL, EYE_LABEL, EYE_SHAPES, FACE_LABEL, FACE_SHAPES, GLASSES_LABEL, GLASSES_STYLES, GLOVE_LABEL, GLOVE_STYLES, HAIR_COLORS, HAIR_LABEL, HAT_LABEL,
   HAT_STYLES, JEWEL_LABEL, JEWEL_STYLES, MARK_COLORS, MARK_COLOR_LABEL, MARK_KINDS, MARK_LABEL, MAX_MARKS, MOUSTACHE_LABEL, MOUSTACHE_STYLES, MOUTH_LABEL, MOUTH_STYLES,
-  NOSE_LABEL, NOSE_STYLES, OUTFIT_COLORS, OUTFIT_LABEL, OUTFIT_STYLES, PANTS_COLORS, POSES, POSE_LABEL, SKIN_TONES, TAUNTS, TAUNT_LABEL, TAUNT_MS, VICTORY_LABEL, VICTORY_POSES, appearanceOf, districtById,
+  NOSE_LABEL, NOSE_STYLES, OUTFIT_COLORS, OUTFIT_LABEL, OUTFIT_STYLES, PANTS_COLORS, POSES, POSE_LABEL, SKIN_TONES, TAUNTS, TAUNT_LABEL, VICTORY_LABEL, VICTORY_POSES, appearanceOf, districtById,
   FRINGES, FRINGE_LABEL, HAIR_PARTS, HAIR_PART_LABEL, STREAKS, STREAKS_LABEL, STREAK_COLORS, STREAK_COLOR_LABEL,
   pieceLock, type Character, type FrameKey, type Look, type Mark, type PieceSlot, type Rasgo,
 } from '@ceniza/shared';
 import { Portrait, Segmented } from '../../components/ui';
 import { useAchievements } from '../../lib/queries';
-import { drawFigure, type Facing } from '../match/figure';
-import { FromPhoto, PiecesPanel } from './GpuParts';
-import { Preview3D } from './Preview3D';
+import { FromPhoto } from './FromPhoto';
+import { Preview3D, type PreviewMode } from './Preview3D';
 
 /**
- * Apariencia del personaje (GDD §5.9): cuerpo y ropa, cara, vello y marcas, complementos y poses. Lo que no
+ * Apariencia del personaje: cuerpo y ropa, cara, vello y marcas, complementos y poses. Lo que no
  * se toca sale de su retrato; «Como su retrato» lo devuelve todo a eso. Las piezas de los logros solo se
  * pueden poner si se tiene el logro (los bots no las llevan).
  */
-const FACINGS: Facing[] = ['S', 'SE', 'E', 'NE', 'N', 'NW', 'W', 'SW'];
-export type PreviewMode = 'andar' | 'presentar' | 'celebrar' | 'burla';
-
-/** Figura animada que camina y va girando, o posa (presentación y victoria), sobre un trozo de suelo. */
-export function FigurePreview({ c, size = 150, mode = 'andar' }: { c: Character; size?: number; mode?: PreviewMode }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const look = appearanceOf({ portrait: c.portrait, color: c.color, district: c.district ?? 1, gender: c.gender, name: c.name, look: c.look });
-  const lookRef = useRef(look);
-  lookRef.current = look;
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const g = el.getContext('2d')!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    el.width = size * dpr;
-    el.height = size * 1.25 * dpr;
-    let raf = 0;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const frame = (t: number) => {
-      raf = requestAnimationFrame(frame);
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g.clearRect(0, 0, size, size * 1.25);
-      const cx = size / 2;
-      const cy = size * 1.06;
-      const ground = g.createRadialGradient(cx, cy, 2, cx, cy, size * 0.48);
-      ground.addColorStop(0, 'rgba(92,104,58,0.55)');
-      ground.addColorStop(1, 'rgba(92,104,58,0)');
-      g.fillStyle = ground;
-      g.beginPath();
-      g.ellipse(cx, cy, size * 0.48, size * 0.16, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = 'rgba(0,0,0,0.3)';
-      g.beginPath();
-      g.ellipse(cx + 6, cy, size * 0.17, size * 0.05, 0.2, 0, Math.PI * 2);
-      g.fill();
-      // Andando da la vuelta por los ocho rumbos (cinco vistas dibujadas y sus espejos); posando, de frente.
-      const walking = mode === 'andar';
-      const facing = reduce || !walking ? 'S' : FACINGS[Math.floor(t / 1400) % FACINGS.length];
-      // El gesto de burla se repite: 1,8 s de gesto y una pausa (con «reducir movimiento», a medio gesto).
-      const cycle = TAUNT_MS + 900;
-      const taunt = mode === 'burla' ? (reduce ? 0.5 : (t % cycle) / TAUNT_MS) : undefined;
-      drawFigure(g, lookRef.current, cx, cy, size * 0.82, { facing, t, moving: walking && !reduce, running: false, swimming: false, crouched: false, dead: false, celebrating: mode === 'celebrar', climbing: false, presenting: mode === 'presentar', taunt: taunt !== undefined && taunt < 1 ? taunt : undefined });
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [size, mode]);
-  return <canvas ref={ref} className="figure-preview" style={{ width: size, height: size * 1.25 }} role="img" aria-label="Así se verá tu personaje en el mapa" />;
-}
 
 function Swatches<T>({ label, items, value, color, onPick, title }: { label: string; items: readonly T[]; value: T | undefined; color: (v: T) => string; onPick: (v: T) => void; title: (v: T) => string }) {
   return (
@@ -334,7 +285,7 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
               <Segmented label="Arrugas" value={resolved.wrinkles} options={[0, 1, 2].map((n) => ({ value: n, label: ['Ninguna', 'Algunas', 'Muchas'][n] }))} onChange={(n) => put({ wrinkles: n })} />
             </Field>
           </div>
-          <p className="hint">La cara se ve sobre todo en el camafeo; en el mapa, los ojos y su color.</p>
+          <p className="hint">La cara se ve sobre todo en el camafeo; en la partida, los ojos, su color y los rasgos.</p>
         </>
       )}
 
@@ -377,11 +328,6 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
             <Segmented label="Joyas" value={resolved.jewel} options={JEWEL_STYLES.map((s) => ({ value: s, label: lockLabel('jewel', s, JEWEL_LABEL[s]) }))} onChange={(s) => tryPut('jewel', s, { jewel: s })} />
           </Field>
           {resolved.hairStyle === 'capucha' && resolved.hat !== 'ninguno' && <p className="hint">Con la capucha puesta no se ve lo que lleves en la cabeza.</p>}
-          {!bot && (
-            <Field label="Piezas generadas">
-              <PiecesPanel look={look} put={put} />
-            </Field>
-          )}
         </>
       )}
 
@@ -405,7 +351,7 @@ export function AppearanceTab({ c, set, bot = false }: { c: Character; set: <K e
               setPreview('burla');
             }} />
           </Field>
-          <p className="hint">La de presentación se ve al empezar la partida; la de victoria, si ganas. El gesto de burla lo haces en la partida con «Burlarse», y lo ve quien te ve.</p>
+          <p className="hint">Se guardan para cuando el juego tenga sus animaciones propias: de momento, quien gana lo celebra igual con cualquiera.</p>
         </>
       )}
     </div>

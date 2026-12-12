@@ -1,7 +1,7 @@
 import { and, desc, eq, gt, ilike, ne, or, sql } from 'drizzle-orm';
-import { APP_VERSION, type AdminMatchDTO, type AdminOverviewDTO, type AdminRoomDTO, type AdminUserDTO, type AdminUsersPageDTO, type UserRole } from '@ceniza/shared';
+import { APP_VERSION, type AdminEpisodeDTO, type AdminOverviewDTO, type AdminRoomDTO, type AdminUserDTO, type AdminUsersPageDTO, type UserRole } from '@ceniza/shared';
 import type { DB } from '../../db/client';
-import { matches, photos, rooms, users } from '../../db/schema';
+import { episodes, photos, rooms, users } from '../../db/schema';
 import type { AuthService } from '../auth/service';
 import type { RoomManager } from '../rooms/manager';
 import { invalidState, notFound } from '../../lib/errors';
@@ -47,18 +47,17 @@ export class AdminService {
       .from(rooms);
     const [m] = await this.db
       .select({
-        live: sql<number>`(count(*) filter (where ${matches.status} <> 'terminada'))::int`,
-        finished: sql<number>`(count(*) filter (where ${matches.status} = 'terminada'))::int`,
-        today: sql<number>`(count(*) filter (where ${matches.status} = 'terminada' and ${matches.endedAt} > ${day}))::int`,
+        total: sql<number>`count(*)::int`,
+        today: sql<number>`(count(*) filter (where ${episodes.endedAt} > ${day}))::int`,
       })
-      .from(matches);
+      .from(episodes);
     const [p] = await this.db.select({ n: sql<number>`count(*)::int` }).from(photos);
     return {
       version: APP_VERSION,
       uptimeS: Math.round(process.uptime()),
       users: u ?? { total: 0, admins: 0, disabled: 0, newThisWeek: 0 },
       rooms: { ...(r ?? { lobby: 0, inGame: 0, finished: 0, closed: 0 }), loaded: this.roomManager.loadedCount },
-      matches: m ?? { live: 0, finished: 0, today: 0 },
+      episodes: { total: m?.total ?? 0, today: m?.today ?? 0, live: this.roomManager.liveEpisodes },
       photos: p?.n ?? 0,
       sockets: this.sockets(),
     };
@@ -69,7 +68,7 @@ export class AdminService {
     const term = q.trim();
     const like = `%${term.replace(/[%_\\]/g, (c) => '\\' + c)}%`;
     // En una consulta de una sola tabla, Drizzle escribe sus columnas sin la tabla: dentro de la subconsulta, "id"
-    // sería el de matches y las cuentas saldrían a 0. Por eso va "users"."id" escrito a mano.
+    // sería el de episode_players y las cuentas saldrían a 0. Por eso va "users"."id" escrito a mano.
     const rows = await this.db
       .select({
         id: users.id,
@@ -79,8 +78,8 @@ export class AdminService {
         createdAt: users.createdAt,
         lastLoginAt: users.lastLoginAt,
         disabledAt: users.disabledAt,
-        matches: sql<number>`(select count(*)::int from match_participants mp join matches m on m.id = mp.match_id where mp.user_id = "users"."id" and m.status = 'terminada')`,
-        wins: sql<number>`(select count(*)::int from match_participants mp join matches m on m.id = mp.match_id where mp.user_id = "users"."id" and m.status = 'terminada' and mp.place = 1)`,
+        episodes: sql<number>`(select count(*)::int from episode_players ep where ep.user_id = "users"."id")`,
+        wins: sql<number>`(select count(*)::int from episode_players ep join episodes e on e.id = ep.episode_id where ep.user_id = "users"."id" and ep.place = 1 and e.players > 1)`,
       })
       .from(users)
       .where(term ? or(ilike(users.username, like), ilike(users.displayName, like)) : undefined)
@@ -141,9 +140,9 @@ export class AdminService {
     const out: AdminRoomDTO[] = (rows as { id: string; code: string; name: string; status: string; updatedAt: Date }[]).map((r) => {
       const rt = loaded.get(r.id);
       loaded.delete(r.id);
-      return { id: r.id, code: r.code, name: rt?.name ?? r.name, status: rt?.status ?? r.status, loaded: !!rt, humans: rt?.counts.humans ?? 0, bots: rt?.counts.bots ?? 0, sockets: rt?.socketCount ?? 0, phase: rt?.match?.world.phase ?? null, updatedAt: r.updatedAt.toISOString() };
+      return { id: r.id, code: r.code, name: rt?.name ?? r.name, status: rt?.status ?? r.status, loaded: !!rt, humans: rt?.counts.humans ?? 0, bots: rt?.counts.bots ?? 0, sockets: rt?.socketCount ?? 0, phase: rt?.accion?.est?.fase ?? null, updatedAt: r.updatedAt.toISOString() };
     });
-    for (const rt of loaded.values()) out.unshift({ id: rt.id, code: rt.code, name: rt.name, status: rt.status, loaded: true, humans: rt.counts.humans, bots: rt.counts.bots, sockets: rt.socketCount, phase: rt.match?.world.phase ?? null, updatedAt: new Date(rt.lastActivity).toISOString() });
+    for (const rt of loaded.values()) out.unshift({ id: rt.id, code: rt.code, name: rt.name, status: rt.status, loaded: true, humans: rt.counts.humans, bots: rt.counts.bots, sockets: rt.socketCount, phase: rt.accion?.est?.fase ?? null, updatedAt: new Date(rt.lastActivity).toISOString() });
     return out;
   }
 
@@ -154,21 +153,14 @@ export class AdminService {
     await rt.adminClose();
   }
 
-  async matches(): Promise<AdminMatchDTO[]> {
+  async episodes(): Promise<AdminEpisodeDTO[]> {
     const rows = await this.db
-      .select({
-        id: matches.id,
-        roomName: rooms.name,
-        status: matches.status,
-        startedAt: matches.startedAt,
-        endedAt: matches.endedAt,
-        participants: sql<number>`(select count(*)::int from match_participants x where x.match_id = ${matches.id})`,
-        winnerName: sql<string | null>`(select x.character->>'name' from match_participants x where x.match_id = ${matches.id} and x.participant_id = ${matches.winnerParticipantId})`,
-      })
-      .from(matches)
-      .innerJoin(rooms, eq(rooms.id, matches.roomId))
-      .orderBy(desc(matches.startedAt))
+      .select({ id: episodes.id, roomName: rooms.name, number: episodes.number, endedAt: episodes.endedAt, durationMs: episodes.durationMs, players: episodes.players, winnerName: episodes.winnerName })
+      .from(episodes)
+      .innerJoin(rooms, eq(rooms.id, episodes.roomId))
+      .orderBy(desc(episodes.endedAt))
       .limit(30);
-    return (rows as (Omit<AdminMatchDTO, 'startedAt' | 'endedAt'> & { startedAt: Date; endedAt: Date | null })[]).map((r) => ({ ...r, startedAt: r.startedAt.toISOString(), endedAt: r.endedAt ? r.endedAt.toISOString() : null }));
+    return rows.map((r: (typeof rows)[number]) => ({ ...r, endedAt: r.endedAt.toISOString() }));
   }
+
 }
