@@ -6,6 +6,8 @@ import type { Ack, ChatMessageDTO } from './api.js';
 import type { Gender } from '../game/districts.js';
 import type { EntradaRed, EstadoRed, FinRed, InicioRed } from '@ceniza/accion';
 import type { EpisodeSavedDTO } from './episode.js';
+import { RESPUESTA_MAX, type CeremoniaState } from '../game/ceremonia.js';
+import { cleanText } from './character.js';
 
 const cid = z.string().min(8).max(64).optional();
 
@@ -23,6 +25,22 @@ export const RemoveBotPayload = z.object({ botId: z.uuid() });
 export const KickPayload = z.object({ participantId: z.uuid() });
 export const UpdateConfigPayload = z.object({ patch: RoomConfigPatchSchema.optional(), name: RoomNameSchema.optional() });
 export const TransferHostPayload = z.object({ userId: z.uuid() });
+/** Respuesta del anfitrión a «¿rellenar los huecos con bots?». */
+export const FillPayload = z.object({ fill: z.boolean() });
+export const VolunteerPayload = z.object({ tributeId: z.uuid() });
+export const AnswerPayload = z.object({ text: z.string().transform(cleanText).pipe(z.string().min(1, 'Escribe algo').max(RESPUESTA_MAX)) });
+export const VotePayload = z.object({ answerId: z.number().int().min(0).max(64) });
+
+/** Lo que te ha dado la galería de tiro. */
+export interface GaleriaResultadoDTO {
+  puntos: number;
+  nota: number;
+  /** Tu mejor nota en esta sala (la que cuenta). */
+  mejor: number;
+  golpes: number;
+  derribos: number;
+  escenario: number;
+}
 
 // ---------- Estado del lobby (servidor → cliente, filtrado por destinatario) ----------
 export interface LobbyParticipant {
@@ -42,6 +60,10 @@ export interface LobbyParticipant {
   publicCharacter: PublicCharacter | null;
   lastEditedBy: string | null;
   joinedAt: number;
+  /** Nota de los jueces (galería de tiro); los bots la reciben en la Cosecha. */
+  nota: number | null;
+  /** Está en el patio de la sala de espera. */
+  inPatio: boolean;
 }
 
 export interface LobbyState {
@@ -64,6 +86,8 @@ export interface LobbyState {
     /** El anfitrión puede empezar sin esperar a que todos se preparen. */
     canForce: boolean;
     forceReasons: string[];
+    /** Se está preguntando al anfitrión si rellena los huecos con bots. */
+    fillQuestion: { slots: number; endsAt: number } | null;
   };
   bots: { total: number; mine: number; canAdd: boolean; reason: string | null };
 }
@@ -92,6 +116,16 @@ export interface ClientToServerEvents {
   'accion:input': (p: EntradaRed) => void;
   'accion:sync': (p: Record<string, never>, cb: Cb<InicioRed | null>) => void;
   'accion:control': (p: { cmd: 'revancha' | 'sala' }, cb: Cb) => void;
+  'lobby:fill': (p: z.input<typeof FillPayload>, cb: Cb) => void;
+  // Sala de espera: patio y galería de tiro (mismas entradas `accion:input`).
+  'patio:enter': (p: Record<string, never>, cb: Cb) => void;
+  'patio:leave': (p: Record<string, never>, cb: Cb) => void;
+  'patio:galeria': (p: Record<string, never>, cb: Cb) => void;
+  // Ceremonia antes de cada episodio.
+  'ceremonia:sync': (p: Record<string, never>, cb: Cb<CeremoniaState | null>) => void;
+  'ceremonia:volunteer': (p: z.input<typeof VolunteerPayload>, cb: Cb) => void;
+  'ceremonia:answer': (p: z.input<typeof AnswerPayload>, cb: Cb) => void;
+  'ceremonia:vote': (p: z.input<typeof VotePayload>, cb: Cb) => void;
 }
 
 export interface ServerToClientEvents {
@@ -104,4 +138,7 @@ export interface ServerToClientEvents {
   'accion:estado': (e: EstadoRed) => void;
   'accion:fin': (f: FinRed) => void;
   'accion:guardado': (g: EpisodeSavedDTO) => void;
+  /** Estado de la ceremonia (null cuando termina y empieza el episodio). */
+  'ceremonia:estado': (c: CeremoniaState | null) => void;
+  'patio:galeria': (r: GaleriaResultadoDTO) => void;
 }

@@ -7,3 +7,4 @@ export * from './sim';
 export * from './bots';
 export * from './red';
 export * from './resumen';
+export * from './practica';

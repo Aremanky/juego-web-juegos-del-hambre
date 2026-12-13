@@ -6,6 +6,7 @@ import { cleanText } from './character.js';
  * - arena: tamaño de la arena (multiplica el radio que sale del número de jugadores).
  * - muro: cuánto tarda en cerrarse el muro de fuego (o si no hay muro).
  * - disconnectPolicy: quien se desconecta sigue jugando con un bot o cae pasados `disconnectGraceMin` minutos.
+ * - fill: qué se hace con los huecos al empezar (preguntar, rellenar con bots o nada). Desde la 0.14 cabe 1 solo.
  */
 export const ARENA_SIZES = ['pequena', 'normal', 'grande'] as const;
 export type ArenaSize = (typeof ARENA_SIZES)[number];
@@ -13,9 +14,12 @@ export const WALL_SPEEDS = ['rapido', 'normal', 'lento', 'sin'] as const;
 export type WallSpeed = (typeof WALL_SPEEDS)[number];
 export const DISCONNECT_POLICIES = ['bot', 'caer'] as const;
 export type DisconnectPolicy = (typeof DISCONNECT_POLICIES)[number];
+/** Huecos al empezar: el anfitrión decide en el momento, se rellenan siempre con bots o se juega con los que haya. */
+export const FILL_POLICIES = ['preguntar', 'siempre', 'nunca'] as const;
+export type FillPolicy = (typeof FILL_POLICIES)[number];
 
 export const RoomConfigBaseSchema = z.object({
-  maxParticipants: z.number().int().min(2).max(24),
+  maxParticipants: z.number().int().min(1).max(24),
   arena: z.enum(ARENA_SIZES),
   muro: z.enum(WALL_SPEEDS),
   botsWhoCanAdd: z.enum(['todos', 'anfitrion']),
@@ -24,6 +28,7 @@ export const RoomConfigBaseSchema = z.object({
   humanPriority: z.boolean(),
   disconnectPolicy: z.enum(DISCONNECT_POLICIES),
   disconnectGraceMin: z.number().int().min(1).max(60),
+  fill: z.enum(FILL_POLICIES),
   autoStart: z.boolean(),
   seed: z.string().transform(cleanText).pipe(z.string().max(32)),
 });
@@ -39,6 +44,7 @@ export const DEFAULT_ROOM_CONFIG: RoomConfig = {
   humanPriority: true,
   disconnectPolicy: 'bot',
   disconnectGraceMin: 3,
+  fill: 'preguntar',
   autoStart: true,
   seed: '',
 };
@@ -68,6 +74,7 @@ export function mergeRoomConfig(base: RoomConfig | Record<string, unknown>, patc
 
 export const ARENA_LABEL: Record<ArenaSize, string> = { pequena: 'Pequeña', normal: 'Normal', grande: 'Grande' };
 export const WALL_LABEL: Record<WallSpeed, string> = { rapido: 'Rápido', normal: 'Normal', lento: 'Lento', sin: 'Sin muro' };
+export const FILL_LABEL: Record<FillPolicy, string> = { preguntar: 'Preguntar al empezar', siempre: 'Rellenar siempre con bots', nunca: 'Jugar con los que haya' };
 export const DISCONNECT_LABEL: Record<DisconnectPolicy, string> = { bot: 'Un bot lleva su tributo', caer: 'Cae pasados unos minutos' };
 
 export const RoomNameSchema = z.string().transform(cleanText).pipe(z.string().min(3, 'El nombre de la sala necesita al menos 3 caracteres').max(40));

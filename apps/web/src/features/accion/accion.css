@@ -284,3 +284,36 @@
   .acc-cuenta-n, .acc-feed li, .acc-fin { animation-duration: 0.01ms; }
   .acc-muro, .acc-vida span.is-baja { animation: none; }
 }
+
+/* Sala de espera: el patio y la galería de tiro (fase 2, bloque 3). */
+.acc-patio { gap: 0.6rem; flex-wrap: wrap; }
+.acc-patio .btn { min-height: 36px; }
+.acc-galeria .acc-reloj { font-size: var(--fs-4); color: var(--ascua-2); }
+.acc-puntos { font-family: var(--font-display); font-size: var(--fs-3); color: var(--oro-2); }
+.acc-nota {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  width: min(92vw, 380px);
+  padding: 1.25rem 1.5rem;
+  text-align: center;
+  background: rgba(16, 23, 25, 0.94);
+  border: 1px solid var(--oro);
+  border-radius: var(--radius);
+  pointer-events: auto;
+  z-index: 5;
+  animation: acc-nota-sale 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+}
+.acc-nota-tit { text-transform: uppercase; letter-spacing: 0.12em; font-size: var(--fs-0); color: var(--ceniza); }
+.acc-nota-n { font-family: var(--font-display); font-size: 4.5rem; line-height: 1; color: var(--oro-2); }
+@keyframes acc-nota-sale {
+  from { opacity: 0; transform: translate(-50%, -46%) scale(0.9); }
+  to { opacity: 1; transform: translate(-50%, -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .acc-nota { animation: none; }
+}

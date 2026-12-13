@@ -114,6 +114,12 @@ export function ParticipantList({ state, onOpen }: { state: LobbyState; onOpen: 
             </button>
             <span className="prow-tags">
               {d && <span className="chip display" title={d.name}>{d.roman}</span>}
+              {p.nota != null && (
+                <span className="chip chip-gold num" title="Nota de los jueces (galería de tiro)">
+                  Nota {p.nota}
+                </span>
+              )}
+              {p.inPatio && <span className="chip chip-ember">En el patio</span>}
               {p.kind === 'human' && !p.online && <span className="chip">Desconectado</span>}
               {p.kind === 'human' && (p.ready ? <span className="chip chip-holo">Listo</span> : <span className="chip">Preparándose</span>)}
             </span>

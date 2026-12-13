@@ -1,5 +1,5 @@
 import { Minus, Plus } from 'lucide-react';
-import { ARENA_LABEL, DISCONNECT_LABEL, WALL_LABEL, type RoomConfig, type RoomConfigPatch } from '@ceniza/shared';
+import { ARENA_LABEL, DISCONNECT_LABEL, FILL_LABEL, WALL_LABEL, type RoomConfig, type RoomConfigPatch } from '@ceniza/shared';
 import { Segmented, Switch } from '../../components/ui';
 
 function Stepper({ value, min, max, onChange, disabled, label }: { value: number; min: number; max: number; onChange: (v: number) => void; disabled?: boolean; label: string }) {
@@ -30,14 +30,14 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 
 const opts = <T extends string>(labels: Record<T, string>) => (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
-export function RoomConfigForm({ value: c, onChange, readOnly, minParticipants = 2 }: { value: RoomConfig; onChange: (p: RoomConfigPatch) => void; readOnly?: boolean; minParticipants?: number }) {
+export function RoomConfigForm({ value: c, onChange, readOnly, minParticipants = 1 }: { value: RoomConfig; onChange: (p: RoomConfigPatch) => void; readOnly?: boolean; minParticipants?: number }) {
   const d = readOnly;
   return (
     <div className="cfg">
       <section>
         <h3>Partida</h3>
-        <Row label="Participantes máximos" hint="Humanos y bots, hasta 24 (12 distritos × 2 plazas).">
-          <Stepper label="participantes" value={c.maxParticipants} min={Math.max(2, minParticipants)} max={24} onChange={(v) => onChange({ maxParticipants: v })} disabled={d} />
+        <Row label="Participantes máximos" hint="Humanos y bots, de 1 a 24 (12 distritos × 2 plazas).">
+          <Stepper label="participantes" value={c.maxParticipants} min={Math.max(1, minParticipants)} max={24} onChange={(v) => onChange({ maxParticipants: v })} disabled={d} />
         </Row>
         <Row label="Tamaño de la arena" hint="La arena crece con los participantes; esto la hace algo más pequeña o más grande.">
           <Segmented label="Arena" value={c.arena} options={opts(ARENA_LABEL)} onChange={(v) => onChange({ arena: v })} disabled={d} />
@@ -63,6 +63,9 @@ export function RoomConfigForm({ value: c, onChange, readOnly, minParticipants =
             onChange={(v) => onChange({ botsWhoCanAdd: v })}
             disabled={d}
           />
+        </Row>
+        <Row label="Huecos al empezar" hint={c.fill === 'preguntar' ? 'Si faltan tributos, el anfitrión decide al empezar si se rellenan con bots.' : c.fill === 'siempre' ? 'Los huecos se rellenan con bots sin preguntar (aunque se pase del máximo de bots).' : 'Se juega con los que haya.'}>
+          <Segmented label="Huecos al empezar" value={c.fill} options={opts(FILL_LABEL)} onChange={(v) => onChange({ fill: v })} disabled={d} />
         </Row>
         <Row label="Máximo de bots en la sala">
           <Stepper label="bots en total" value={c.botsMaxTotal} min={0} max={23} onChange={(v) => onChange({ botsMaxTotal: v })} disabled={d} />

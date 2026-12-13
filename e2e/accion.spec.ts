@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { io, type Socket } from 'socket.io-client';
 import { defaultCharacter } from '../packages/shared/src/schemas/character';
+import { pasarCeremonia } from './ceremonia-util';
 
 /** El juego de acción en PC (teclado y ratón) y en el móvil (controles táctiles), y lo que queda al acabar un episodio. */
 const SHOTS = 'e2e/.artifacts/screens';
@@ -80,8 +81,11 @@ test('juego de acción: dos humanos y bots en la arena, con teclado y con el joy
   await expect(a.getByText(/Arena normal, muro lento/)).toBeVisible();
   await expect(b.getByText(/Arena normal, muro lento/)).toBeVisible();
 
+  const ceremonia = pasarCeremonia(A, B);
   await ack(A, 'lobby:setReady', { ready: true });
   await ack(B, 'lobby:setReady', { ready: true });
+  // Antes del episodio, la Cosecha y la Entrevista (sus pruebas están en ceremonia.spec.ts).
+  await ceremonia;
   await expect(a.locator('.accion-lienzo')).toBeVisible({ timeout: 20_000 });
   await expect(b.locator('.accion-lienzo')).toBeVisible({ timeout: 20_000 });
   await expect(a.getByText(/Quieto en tu plataforma/)).toBeVisible();
@@ -151,8 +155,11 @@ test('al acabar un episodio se guarda: logros, resumen, encuesta e historial', a
   const errores: string[] = [];
   a.on('pageerror', (e) => errores.push(e.message));
   await a.goto(`/sala/${code}`);
+  const ceremonia = pasarCeremonia(A, B);
   await ack(A, 'lobby:setReady', { ready: true });
   await ack(B, 'lobby:setReady', { ready: true });
+  // Antes del episodio, la Cosecha y la Entrevista (sus pruebas están en ceremonia.spec.ts).
+  await ceremonia;
   await expect(a.locator('.accion-lienzo')).toBeVisible({ timeout: 20_000 });
   await expect.poll(async () => (await estado(a)).modo, { timeout: 15_000 }).toBe('juego');
   // Bram se va: cae y Orla gana sin bajas ni armas.

@@ -6,7 +6,9 @@
 
 **Limpieza (11/12/2026):** «elimina la jugabilidad anterior … y haz una limpieza de lo que no necesitamos en el proyecto». Se decidió todo pregunta a pregunta; el resultado, en «Limpieza del juego antiguo (0.13.0)».
 
-**Última actualización:** 12/12/2026 · versión **0.13.0** · rama `limpieza-juego-antiguo`
+**Bloque 3 de la fase 2 (12/12/2026):** «Esta es nuestra version mas actualizada del proyecto … Leelo y haz del progreso el bloque 3». Resultado en «Bloque 3 — Sala, Cosecha y Entrevista».
+
+**Última actualización:** 12/12/2026 · versión **0.14.0** · rama `fase2-sala-cosecha-entrevista`
 
 **Despliegue:** no se despliega en el Proxmox hasta terminar la fase 4 (decisión del 11/12/2026).
 
@@ -17,7 +19,7 @@ El diseño completo está en el documento «Los Juegos de la Ceniza — Rediseñ
 | Fase | Qué es | Estado | Avance |
 | --- | --- | --- | --- |
 | 1. Prueba de diversión | El bucle de 30 segundos, con teclado y en el móvil | Hecha, probada con amigos (gusta) y con los números ajustados | 100 % |
-| 2. El modo normal | Partida en 3D, personalización en 3D, sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | En curso: bloques 1 y 2 de 6 hechos | 30 % |
+| 2. El modo normal | Partida en 3D, personalización en 3D, sala de 1 a 24, Cosecha, entrevista, Festín, noches, palco, presentador, temporada y voz | En curso: bloques 1, 2 y 3 de 6 hechos | 45 % |
 | 3. La Arena Reloj y lo social | Seis sectores con química, alianzas, traición, deuda de vida, bayas y seis distritos | Sin empezar | 0 % |
 | 4. El modo Fiesta y las arenas | Repesca, comodín, mutos, contratos y Vasallajes; las otras cuatro arenas y el generador | Sin empezar | 0 % |
 | 5. A la larga | Bots que escuchan y contestan por voz, mando, más armas, distritos y sectores, cosmética y modos | Sin empezar | 0 % |
@@ -34,7 +36,7 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 - [x] Integración en la partida y rendimiento en móvil (fase 2, bloque 1)
 - [x] Personaje desde una foto y vista 3D en el editor (fase 2, bloque 2)
 
-**Global:** fase 2 de 5 (bloques 1 y 2 de 6 hechos). La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
+**Global:** fase 2 de 5 (bloques 1, 2 y 3 de 6 hechos). La regla del diseño se mantiene: solo se pasa a la fase 2 si en la prueba con amigos hay risas en los primeros cinco minutos y se pide otra.
 
 ## Cómo probar la fase 1
 
@@ -43,6 +45,14 @@ Estilo aprobado el 10/12/2026: tributos «cabezones» en 3D (Three.js), sombread
 3. **PC:** WASD para moverte, ratón para apuntar, clic para atacar (mantén para cargar el arco o lanzar la lanza), clic derecho para tapar con la sartén, espacio para rodar, E para coger, abrir o agarrar, Q para comer, R para la bomba, 1/2 o la rueda para cambiar de arma.
 4. **Móvil:** joystick donde pongas el pulgar izquierdo; a la derecha, Atacar (un toque apunta solo al más cercano; arrastrar desde el botón apunta a mano), Rodar, Coger, Tapar, Bomba, Comer y Cambiar.
 5. Al acabar cada episodio sale la tabla con tus logros nuevos, el enlace al resumen y la encuesta (plegada), y la revancha empieza sola a los 15 s. El anfitrión puede pulsar «Revancha ya» o «Volver a la sala». Cada episodio queda en el **Historial**.
+
+## Cómo probar el bloque 3
+
+1. En la sala, **Salir al patio**: la arena de siempre, sin muro ni final, con quien más haya salido. Si caes, vuelves a los 2 s. **Volver a la sala** te devuelve al tablero.
+2. Desde el patio, **Galería de tiro (30 s)**: arco, lanza y bombas contra cuatro muñecos que pasean. Sale la nota de los jueces (1–12); se queda la mejor y aparece en la sala y en la Cosecha.
+3. Al empezar con plazas libres, el anfitrión ve **«¿Rellenamos con bots?»** (sin respuesta en 15 s, se rellenan). En **Configurar → Huecos al empezar** se puede dejar en «rellenar siempre» o «jugar con los que haya». Ya se puede jugar con un solo tributo.
+4. **La Cosecha** nombra los distritos uno a uno; mientras dura, toca a otro tributo de tu género y pulsa **«¡Me presento voluntario!»** para quedarte con su distrito.
+5. **La Entrevista:** contesta en una línea, vota la respuesta más graciosa (sin nombres) y mira el favor de cada uno. Después, a las plataformas.
 
 ## Limpieza del juego antiguo (0.13.0)
 
@@ -131,12 +141,21 @@ Se entrega por bloques, cada uno con su PR y sus pruebas. El diseño decía Pixi
 - [ ] Marcas en 3D (cicatriz, pecas, lunar, tatuaje, pintura, sangre) y pelo paramétrico (largo, volumen, raya, flequillo, mechas): siguen solo en el 2D.
 - [ ] Animaciones propias (llevar, nadar, burlas y poses de cada tipo): se usan las del kit.
 
-### Bloque 3 — Sala, Cosecha y Entrevista
+### Bloque 3 — Sala, Cosecha y Entrevista (hecho, rama `fase2-sala-cosecha-entrevista`, versión 0.14.0)
 
-- [ ] Sala de 1 a 24 con la pregunta «¿rellenar con bots?» al empezar
-- [ ] Sala de espera con patio y galería de tiro (nota de los jueces)
-- [ ] La Cosecha y «¡Me presento voluntario!»
-- [ ] La Entrevista (obligatoria), con votación de la respuesta más graciosa
+- [x] **Sala de 1 a 24.** Cabe un solo participante (juega hasta que el muro le gane). Opción nueva «Huecos al empezar»: preguntar (por defecto), rellenar siempre o jugar con los que haya. Al preguntar, el anfitrión ve «¿Rellenamos con bots?» con los huecos que quedan; sin respuesta en 15 s, se rellenan. Los bots de relleno no cuentan para el máximo de bots y se quedan en la sala para las revanchas.
+- [x] **Patio de la sala de espera** (`packages/accion/src/practica.ts`, `apps/server/src/modules/patio`): la arena de siempre (fija, de 8 tributos al 75 %), sin muro ni final; quien cae vuelve a los 2 s sin nada y los cofres se rellenan a los 10 s. Solo humanos; quien pierde la conexión sale a los 20 s. Se ve con el mismo 3D y los mismos controles que la partida.
+- [x] **Galería de tiro y nota de los jueces:** 3 s de cuenta atrás y 30 s con arco, lanza, tres bombas y flechas de repuesto contra cuatro muñecos de paja que pasean y vuelven a salir al caer. Puntos: 1 por medio corazón, 3 por derribo y 4 más si es con el escenario. La nota (1–12) sale de tramos ajustados con 240 galerías de bots (el normal saca un 6, el experto un 7, el 12 pide 50 puntos). Se queda la mejor, sale en la sala, en el chat y en la Cosecha. Mientras haces la galería, tu tributo del patio espera quieto e intocable. Los bots sacan nota al azar (3–9).
+- [x] **La Cosecha** antes de cada episodio (también en las revanchas): el presentador nombra los distritos uno a uno (0,9 s cada uno) y luego hay 8 s para voluntarios. «¡Me presento voluntario!» sobre otro tributo de tu mismo género: os cambiáis el distrito (se guarda en la sala), una vez por Cosecha y sin cadenas. A veces se presenta un bot (6 %) por un humano.
+- [x] **La Entrevista (obligatoria):** una de 30 preguntas absurdas, sin repetir en la sala hasta agotarlas. 30 s para contestar en una línea (80 letras); los bots contestan con frases escritas, las justas para que haya donde elegir (hasta 3). 20 s para votar la más graciosa sin ver de quién es (no la tuya); si todos han contestado o votado, se pasa sin esperar. Con un solo humano no se vota. Resultado con autores, votos y la más graciosa, que sale en el chat.
+- [x] **Favor:** nota (de 1 a 4), voluntario (2), cada voto (1) y la más votada (2 más); con un solo humano, contestar da 1. Se enseña al final de la Entrevista y viaja con cada tributo al episodio para el palco del bloque 5.
+
+**Diferencias con el diseño (a propósito):**
+
+- La Cosecha respeta la plaza elegida en el tablero (el diseño dice «se elige en la sala o la reparte la Cosecha»): nombra a los tributos donde están y reparte a los que no eligieron. El voluntario solo puede cambiarse por alguien de su género, como en los libros, porque las plazas son de chico y de chica.
+- La ceremonia se repite antes de cada revancha, así que la pausa entre episodios pasa del minuto (objetivo del diseño: menos de 60 s). Se acorta sola si todos contestan y votan; si en la prueba con amigos se hace larga, se puede dejar la Entrevista solo para el primer episodio.
+- Los bots no votan (el voto es de los humanos). La nota, el favor y las preguntas usadas viven en memoria de la sala: si el servidor se reinicia, se pierden.
+- Las notas y el favor todavía no cambian nada en la arena: el favor se gastará en el palco (bloque 5).
 
 ### Bloque 4 — El episodio completo
 
@@ -221,6 +240,18 @@ Con el juego antiguo fuera hay muchas menos pruebas: las suyas se borraron con �
 | Servidor (`apps/server`) | **50/50 ✔** | Cada episodio se guarda con sus logros y el resumen solo lo ve quien estuvo en la sala; encuesta (solo quien jugó); historial con rivales; administración con episodios; piezas de logro; las dos reglas de desconexión y las opciones de arena y muro; sala, chat, cuentas y fotos como antes |
 | De punta a punta (Chrome) | **4/4 ✔** (1 nueva) | La sala con los botones nuevos de los bots y el editor (Identidad y Apariencia); el aviso del 2D; al acabar un episodio: logros, resumen, encuesta e historial; la partida en 3D en PC y móvil |
 
+## Pruebas de la fase 2, bloque 3 (resultado real, 12/12/2026)
+
+Tipos (`npm run typecheck`) y compilación (`npm run build -w @ceniza/web`) sin errores.
+
+| Suite | Resultado | Cubre |
+| --- | --- | --- |
+| Motor de acción (`packages/accion`) | **29/29 ✔** (7 nuevas) | Galería: cuenta atrás, 30 s y fin solo; golpe y derribo de un muñeco dan puntos y el muñeco vuelve; la red lleva puntos y tiempo; la nota va de 1 a 12 sin bajar. Patio: sin muro ni final, quien cae vuelve a los 2 s sin nada, quien se va no vuelve y recupera su sitio al entrar, cofres que se rellenan |
+| Compartido (`packages/shared`) | **36/36 ✔** (6 nuevas) | Preguntas con sus respuestas de bots, sin repetir hasta agotarlas; cuántos bots contestan; favor de la nota y notas de los bots; respuesta limpia y con tope; sala de 1 y salas antiguas que preguntan por los huecos |
+| Cliente (`apps/web`) | **37/37 ✔** | Sin cambios de reglas |
+| Servidor (`apps/server`) | **55/55 ✔** (5 nuevas) | Sala de 1 que juega sola; «¿rellenar?» solo para el anfitrión, «sí» añade los bots y «no» empieza con los que hay; Cosecha (distritos uno a uno, voluntaria del mismo género, una sola vez, plazas guardadas), Entrevista (solo ves la tuya, tope de 80, pasa sola al responder todos, sin votarte, votos, más graciosa, favor) y episodio con los distritos cambiados; patio (sin personaje no, entradas que mueven), galería con cuatro muñecos, nota en la sala y en la Cosecha, y el patio se cierra al empezar. Las pruebas del juego pasan ahora por la ceremonia |
+| De punta a punta (Chrome) | **5/5 ✔** (1 nueva) | En el PC en 3D: patio, moverse, galería con los muñecos y nota; la nota en la sala del móvil; «¿Rellenamos con bots?» → «Sí, añadir 2 bots»; la Cosecha con una voluntaria desde el móvil; la Entrevista con respuestas y votos de los dos; y el episodio con cuatro. La sala de punta a punta contesta «No, jugar con 4». Las demás pasan la ceremonia por el socket |
+
 ## Registro
 
 - **10/12/2026 — 0.10.0:** fase 1 implementada en la rama `rediseno-fase-1`. Además se arreglan cuatro fallos que ya estaban en `main` y tenían la integración continua en rojo: la cabecera de los modelos (`setHeader` → `header`), un nombre de usuario no válido en la prueba de la GPU, la prueba de alianza con dos en pie (desde la 0.9.3 no se puede: «Solo puede quedar uno») y la prueba de punta a punta de la sala con el editor de apariencia por pestañas.
@@ -229,3 +260,4 @@ Con el juego antiguo fuera hay muchas menos pruebas: las suyas se borraron con �
 - **11/12/2026 — 0.12.0:** fase 2, bloque 2: toda la personalización en 3D, vista 3D en el editor y rasgos continuos desde la foto o a mano.
 - **11/12/2026 — 0.12.1:** fase 1 cerrada: números ajustados con unos 14 000 episodios simulados (`docs/ajuste-fase1.md`). El despliegue se aplaza al final de la fase 4.
 - **12/12/2026 — 0.13.0:** limpieza: fuera el juego de supervivencia antiguo y lo que solo servía para él (tablas, herramientas y documentos). El historial, los logros y la encuesta pasan al juego nuevo. Rama `limpieza-juego-antiguo`.
+- **12/12/2026 — 0.14.0:** fase 2, bloque 3: sala de 1 a 24 con «¿rellenar con bots?», patio y galería de tiro con la nota de los jueces, la Cosecha con voluntarios y la Entrevista con votación. Rama `fase2-sala-cosecha-entrevista`.

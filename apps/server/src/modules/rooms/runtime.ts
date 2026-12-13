@@ -17,9 +17,15 @@ import {
   type RoomConfigPatch,
   type RoomStatus,
   appearanceOf,
+  notaDeBot,
+  TIEMPOS_CEREMONIA,
   withoutLockedPieces,
+  type GaleriaResultadoDTO,
+  type TiemposCeremonia,
 } from '@ceniza/shared';
-import { AccionRuntime, type FinEpisodio } from '../accion/runtime';
+import { AccionRuntime, type AccionParticipante, type FinEpisodio } from '../accion/runtime';
+import { CeremoniaRuntime, type TributoCeremonia } from '../ceremonia/runtime';
+import { PatioRuntime } from '../patio/runtime';
 import type { EpisodeRepository } from '../episodes/repository';
 import { AppError, badRequest, conflict, forbidden, invalidState, limitReached, notFound, parseOrThrow } from '../../lib/errors';
 import { SerialQueue } from '../../lib/util';
@@ -38,6 +44,12 @@ export interface MatchTimings {
   revanchaMs?: number;
   /** Cuenta atrás en las plataformas. */
   plataformasMs?: number;
+  /** Multiplica los tiempos de la Cosecha y la Entrevista. */
+  ceremoniaEscala?: number;
+  /** Cuánto se espera la respuesta del anfitrión a «¿rellenar con bots?» (después, se rellena). */
+  fillQuestionMs?: number;
+  /** Duración de la galería de tiro. */
+  galeriaMs?: number;
 }
 
 /** Lo mínimo que el lobby necesita del transporte en tiempo real (desacoplado de Socket.IO para poder probarlo). */
@@ -101,6 +113,16 @@ export class RoomRuntime {
   accion: AccionRuntime | null = null;
   private countdownTimer: NodeJS.Timeout | null = null;
   private countdownEndsAt: number | null = null;
+  /** Sala de espera: patio y galería de tiro. */
+  readonly patio: PatioRuntime;
+  /** Cosecha y Entrevista antes de cada episodio. */
+  ceremonia: CeremoniaRuntime | null = null;
+  /** Mejor nota de los jueces de cada participante (en memoria: dura lo que la sala). */
+  private notas = new Map<string, number>();
+  private preguntasUsadas = new Set<number>();
+  /** «¿Rellenar los huecos con bots?»: pregunta pendiente al anfitrión. */
+  private fillQuestion: { slots: number; endsAt: number } | null = null;
+  private fillTimer: NodeJS.Timeout | null = null;
 
   private constructor(
     private readonly deps: RuntimeDeps,
@@ -113,6 +135,13 @@ export class RoomRuntime {
     this.status = room.status;
     this.config = mergeRoomConfig(room.config, undefined);
     this.createdAt = room.createdAt;
+    this.patio = new PatioRuntime({
+      socketsDe: (userId) => this.presence.get(userId) ?? [],
+      isOnline: (userId) => this.isOnline(userId),
+      emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
+      onGaleria: (userId, puntos, nota, est) => this.galeriaTerminada(userId, puntos, nota, est),
+      onCambio: () => this.scheduleBroadcast(),
+    }, deps.timings.galeriaMs);
   }
 
   static async load(deps: RuntimeDeps, room: RoomRow): Promise<RoomRuntime> {
@@ -319,7 +348,8 @@ export class RoomRuntime {
   private forceReasons(): string[] {
     const reasons: string[] = [];
     if (this.status !== 'lobby') reasons.push('La partida ya ha empezado.');
-    if (this.participants.size < 2) reasons.push('Hacen falta al menos 2 participantes (puedes añadir bots).');
+    if (this.participants.size < 1) reasons.push('Hace falta al menos un participante.');
+    if (this.fillQuestion) reasons.push('Esperando a que el anfitrión decida si se rellenan los huecos con bots.');
     const noChar = this.humans().filter((h) => !h.character);
     if (noChar.length) reasons.push(`Sin personaje: ${noChar.map((p) => p.displayName ?? 'alguien').join(', ')}.`);
     return reasons;
@@ -352,7 +382,7 @@ export class RoomRuntime {
       room: { id: this.id, code: this.code, name: this.name, status: this.status, hostUserId: this.hostUserId, config: this.config, createdAt: this.createdAt.toISOString() },
       participants,
       me: { userId, participantId: me?.id ?? null, isHost },
-      start: { canStart: reasons.length === 0, reasons, countdownEndsAt: this.countdownEndsAt, canForce: isHost && forceReasons.length === 0, forceReasons },
+      start: { canStart: reasons.length === 0, reasons, countdownEndsAt: this.countdownEndsAt, canForce: isHost && forceReasons.length === 0, forceReasons, fillQuestion: this.fillQuestion },
       bots: { total: bots.length, mine, canAdd: botReason === null, reason: botReason },
     };
   }
@@ -375,6 +405,8 @@ export class RoomRuntime {
       publicCharacter: p.character ? toPublicCharacter({ ...p.character, district: p.slotDistrict }) : null,
       lastEditedBy: p.lastEditedBy,
       joinedAt: p.joinedAt,
+      nota: this.notas.get(p.id) ?? null,
+      inPatio: p.kind === 'human' && !!p.userId && this.patio.dentro(p.userId),
     };
   }
 
@@ -408,7 +440,9 @@ export class RoomRuntime {
         p.displayName = user.displayName;
       }
       this.attach(user.id, socketId);
-      this.accion?.attach(socketId, user.id);
+      if (this.status === 'lobby') this.patio.attach(socketId, user.id);
+      else this.accion?.attach(socketId, user.id);
+      this.ceremonia?.attach(socketId, user.id);
       this.lastActivity = Date.now();
       this.scheduleBroadcast();
       return this.stateFor(user.id);
@@ -460,6 +494,7 @@ export class RoomRuntime {
         this.scheduleBroadcast();
         return;
       }
+      this.patio.salir(user.id);
       await this.deps.repo.updateParticipant(p.id, { status: 'left', leftAt: new Date(), ready: false, slotDistrict: null });
       this.participants.delete(p.id);
       this.detachUser(user.id);
@@ -556,30 +591,36 @@ export class RoomRuntime {
         const last = this.lastAddBotAt.get(user.id) ?? 0;
         if (Date.now() - last < 200) throw new AppError('rate_limited', 'Espera un instante antes de añadir otro bot');
         this.lastAddBotAt.set(user.id, Date.now());
-
-        const rng = new Rng(randomSeed());
-        const m = this.genderCount('M', null);
-        const f = this.genderCount('F', null);
-        const gender: Gender = !this.genderHasRoom('M', null) ? 'F' : !this.genderHasRoom('F', null) ? 'M' : m === f ? rng.pick(['M', 'F'] as const) : m < f ? 'M' : 'F';
-        const district = this.randomFreeDistrict(gender, null, rng);
-        const character = createBot({ rng, gender, district, takenNames: this.takenNames() });
-        const row = await this.deps.repo.insertParticipant({
-          roomId: this.id,
-          kind: 'bot',
-          addedByUserId: user.id,
-          character,
-          slotDistrict: district,
-          slotGender: gender,
-          ready: true,
-          lastEditedBy: user.displayName,
-        });
-        this.participants.set(row.id, this.toPState(row, new Map([[user.id, { username: user.username, displayName: user.displayName }]])));
+        const b = await this.insertBot(user);
         this.lastActivity = Date.now();
         this.scheduleBroadcast();
-        void this.system(`${user.displayName} ha añadido al bot ${character.name}.`);
-        return { botId: row.id };
+        void this.system(`${user.displayName} ha añadido al bot ${b.character!.name}.`);
+        return { botId: b.id };
       }),
     );
+  }
+
+  /** Un bot al azar en una plaza libre (equilibrando géneros). */
+  private async insertBot(by: { id: string; username: string; displayName: string }): Promise<PState> {
+    const rng = new Rng(randomSeed());
+    const m = this.genderCount('M', null);
+    const f = this.genderCount('F', null);
+    const gender: Gender = !this.genderHasRoom('M', null) ? 'F' : !this.genderHasRoom('F', null) ? 'M' : m === f ? rng.pick(['M', 'F'] as const) : m < f ? 'M' : 'F';
+    const district = this.randomFreeDistrict(gender, null, rng);
+    const character = createBot({ rng, gender, district, takenNames: this.takenNames() });
+    const row = await this.deps.repo.insertParticipant({
+      roomId: this.id,
+      kind: 'bot',
+      addedByUserId: by.id,
+      character,
+      slotDistrict: district,
+      slotGender: gender,
+      ready: true,
+      lastEditedBy: by.displayName,
+    });
+    const st = this.toPState(row, new Map([[by.id, { username: by.username, displayName: by.displayName }]]));
+    this.participants.set(row.id, st);
+    return st;
   }
 
   private assertCanEditBots(userId: string) {
@@ -653,6 +694,7 @@ export class RoomRuntime {
       await this.deps.repo.updateParticipant(p.id, { status: p.kind === 'human' ? 'kicked' : 'left', leftAt: new Date(), slotDistrict: null, ready: false });
       this.participants.delete(p.id);
       if (p.kind === 'human' && p.userId) {
+        this.patio.salir(p.userId);
         this.detachUser(p.userId, { event: 'room:kicked', payload: { roomId: this.id, code: this.code, reason: 'El anfitrión te ha expulsado de la sala' } });
         void this.system(`${p.displayName} ha sido expulsado.`);
       } else {
@@ -717,6 +759,9 @@ export class RoomRuntime {
       this.cancelCountdown();
       this.accion?.dispose();
       this.accion = null;
+      this.ceremonia?.dispose();
+      this.ceremonia = null;
+      this.patio.dispose();
       this.status = 'closed';
       await this.deps.repo.updateRoom(this.id, { status: 'closed' });
       void this.system('La administración ha cerrado la sala.');
@@ -755,7 +800,64 @@ export class RoomRuntime {
     if (this.status !== 'lobby' || this.countdownEndsAt == null) return;
     if (this.startReasons().length) return this.cancelCountdown('Se cancela la cuenta atrás.');
     this.countdownEndsAt = null;
+    await this.iniciar();
+  }
+
+  /** Huecos que se pueden rellenar con bots (sin pasar del máximo ni de las plazas por género). */
+  private huecos(): number {
+    const libres = (g: Gender) => Math.max(0, MAX_PER_GENDER - this.genderCount(g, null));
+    return Math.max(0, Math.min(this.config.maxParticipants - this.participants.size, libres('M') + libres('F')));
+  }
+
+  /** Al empezar: si quedan huecos, se rellenan con bots, se pregunta al anfitrión o se juega con los que hay. */
+  private async iniciar(): Promise<void> {
+    const n = this.huecos();
+    if (n > 0 && this.config.fill === 'siempre') await this.rellenar(n);
+    if (n > 0 && this.config.fill === 'preguntar') {
+      const ms = this.deps.timings.fillQuestionMs ?? 15_000;
+      this.fillQuestion = { slots: n, endsAt: Date.now() + ms };
+      this.fillTimer = setTimeout(() => {
+        void this.queue.run(() => this.responderRelleno(true)).catch((e) => this.deps.log.error({ err: e }, 'no se pudo empezar la partida'));
+      }, ms);
+      this.fillTimer.unref();
+      this.scheduleBroadcast();
+      return;
+    }
     await this.createMatch();
+  }
+
+  private async responderRelleno(fill: boolean): Promise<void> {
+    if (!this.fillQuestion || this.status !== 'lobby') return;
+    if (this.fillTimer) clearTimeout(this.fillTimer);
+    this.fillTimer = null;
+    this.fillQuestion = null;
+    const n = this.huecos();
+    if (fill && n > 0) await this.rellenar(n);
+    if (this.forceReasons().length) {
+      this.scheduleBroadcast();
+      return;
+    }
+    await this.createMatch();
+  }
+
+  private async rellenar(n: number): Promise<void> {
+    const host = this.humanOf(this.hostUserId);
+    const by = { id: this.hostUserId, username: host?.username ?? '', displayName: host?.displayName ?? 'Anfitrión' };
+    let hechos = 0;
+    for (let i = 0; i < n && this.huecos() > 0; i++) {
+      await this.insertBot(by);
+      hechos++;
+    }
+    if (hechos) void this.system(`Se rellenan ${hechos} ${hechos === 1 ? 'hueco' : 'huecos'} con bots.`);
+  }
+
+  /** El anfitrión responde a «¿rellenar los huecos con bots?». */
+  answerFill(user: SessionUser, fill: boolean): Promise<void> {
+    return this.queue.run(async () => {
+      this.assertHost(user.id);
+      if (!this.fillQuestion) throw invalidState('No hay ninguna pregunta pendiente');
+      await this.responderRelleno(fill);
+    });
   }
 
   /** El anfitrión empieza sin esperar a que todos se preparen. */
@@ -768,7 +870,7 @@ export class RoomRuntime {
       if (this.countdownTimer) clearTimeout(this.countdownTimer);
       this.countdownTimer = null;
       this.countdownEndsAt = null;
-      await this.createMatch();
+      await this.iniciar();
     });
   }
 
@@ -785,27 +887,37 @@ export class RoomRuntime {
       await this.deps.repo.updateParticipant(p.id, { slotDistrict: d, character: p.character });
     }
     const players = list.filter((p) => p.character && p.slotGender && p.slotDistrict != null);
+    // Empieza el juego: se cierra el patio.
+    this.patio.dispose();
     await this.createAccion(players);
+  }
+
+  /** Cómo entra un participante al juego de acción (con su distrito de ahora). */
+  private participanteAccion(p: PState, favor?: number): AccionParticipante {
+    const c = p.character!;
+    return {
+      id: p.id,
+      userId: p.kind === 'human' ? p.userId : null,
+      nombre: c.name,
+      distrito: p.slotDistrict!,
+      color: c.color,
+      aspecto: appearanceOf({ portrait: c.portrait, color: c.color, district: p.slotDistrict!, gender: c.gender, name: c.name, look: c.look }),
+      ficha: { name: c.name, color: c.color, district: p.slotDistrict!, frame: c.frame, portrait: c.portrait ?? null, look: c.look ?? null },
+      ...(favor != null ? { favor } : {}),
+    };
   }
 
   /** Juego de acción: episodios en memoria; si el servidor se reinicia, la sala vuelve a la preparación. */
   private async createAccion(players: PState[]): Promise<void> {
     this.accion?.dispose();
     this.accion = new AccionRuntime(
-      players.map((p) => ({
-        id: p.id,
-        userId: p.kind === 'human' ? p.userId : null,
-        nombre: p.character!.name,
-        distrito: p.slotDistrict!,
-        color: p.character!.color,
-        aspecto: appearanceOf({ portrait: p.character!.portrait, color: p.character!.color, district: p.slotDistrict!, gender: p.character!.gender, name: p.character!.name, look: p.character!.look }),
-        ficha: { name: p.character!.name, color: p.character!.color, district: p.slotDistrict!, frame: p.character!.frame, portrait: p.character!.portrait ?? null, look: p.character!.look ?? null },
-      })),
+      players.map((p) => this.participanteAccion(p)),
       {
         sockets: () => this.socketUsers.entries(),
         isOnline: (userId) => this.isOnline(userId),
         emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
         onFin: (fin) => this.episodioTerminado(fin),
+        preludio: (ps, episodio) => this.preludio(ps, episodio),
       },
       this.deps.timings.revanchaMs ?? 15_000,
       this.deps.timings.plataformasMs,
@@ -813,9 +925,134 @@ export class RoomRuntime {
     );
     this.status = 'in_game';
     await this.deps.repo.updateRoom(this.id, { status: 'in_game', startedAt: new Date() });
-    this.accion.empezar(this.config.seed ? semillaTexto(this.config.seed) : undefined);
-    void this.system('¡Empieza el juego! Todos a sus plataformas.');
+    // Sin esperar: la ceremonia mete sus pasos en la cola de la sala (y estamos dentro de ella).
+    void this.accion.siguiente(this.config.seed ? semillaTexto(this.config.seed) : undefined);
+    void this.system('¡Empieza el juego! Primero, la Cosecha.');
     this.scheduleBroadcast();
+  }
+
+  private tiemposCeremonia(): TiemposCeremonia {
+    const k = this.deps.timings.ceremoniaEscala ?? 1;
+    const t = { ...TIEMPOS_CEREMONIA } as TiemposCeremonia;
+    for (const key of Object.keys(t) as (keyof TiemposCeremonia)[]) t[key] = Math.round(t[key] * k);
+    return t;
+  }
+
+  /** Cosecha y Entrevista antes de cada episodio: devuelve a los tributos con su distrito final y su favor. */
+  private async preludio(ps: AccionParticipante[], episodio: number): Promise<AccionParticipante[]> {
+    const rng = new Rng(randomSeed());
+    const tributos: TributoCeremonia[] = [];
+    for (const a of ps) {
+      const p = this.participants.get(a.id);
+      if (!p?.character || p.slotDistrict == null || !p.slotGender) continue;
+      // Los bots no pasan por la galería: su nota sale al azar la primera vez.
+      if (p.kind === 'bot' && !this.notas.has(p.id)) this.notas.set(p.id, notaDeBot(rng));
+      tributos.push({ id: p.id, userId: p.kind === 'human' ? p.userId : null, nombre: p.character.name, genero: p.slotGender, distrito: p.slotDistrict, ficha: a.ficha ?? this.participanteAccion(p).ficha!, nota: this.notas.get(p.id) ?? null });
+    }
+    this.ceremonia?.dispose();
+    const c = new CeremoniaRuntime(
+      tributos,
+      {
+        sockets: () => this.socketUsers.entries(),
+        isOnline: (userId) => this.isOnline(userId),
+        fuera: (userId) => this.accion?.haSalido(userId) ?? false,
+        emit: (socketId, event, payload) => this.deps.io.emitToSocket(socketId, event, payload),
+        cambiar: (a, b) => this.cambiarPlazas(a, b),
+        enCola: (fn) => void this.queue.run(async () => fn()).catch((e) => this.deps.log.error({ err: e }, 'fallo en la ceremonia')),
+        sistema: (t) => void this.system(t),
+      },
+      episodio,
+      this.tiemposCeremonia(),
+      rng,
+      this.preguntasUsadas,
+    );
+    this.ceremonia = c;
+    try {
+      const r = await c.empezar();
+      return ps.flatMap((a) => {
+        const p = this.participants.get(a.id);
+        if (!p?.character || p.slotDistrict == null) return [];
+        return [{ ...this.participanteAccion(p, r.favor.get(a.id) ?? 0), userId: a.userId }];
+      });
+    } finally {
+      if (this.ceremonia === c) this.ceremonia = null;
+    }
+  }
+
+  /** «¡Me presento voluntario!»: dos tributos del mismo género se cambian el distrito (y se guarda). */
+  private async cambiarPlazas(aId: string, bId: string): Promise<void> {
+    const a = this.participants.get(aId);
+    const b = this.participants.get(bId);
+    if (!a || !b || a.slotGender !== b.slotGender) throw conflict('No se pueden cambiar esas plazas');
+    const da = a.slotDistrict;
+    const db = b.slotDistrict;
+    // El índice único de plazas no deja tener dos en la misma: primero se deja libre una.
+    await this.deps.repo.updateParticipant(a.id, { slotDistrict: null });
+    await this.deps.repo.updateParticipant(b.id, { slotDistrict: da, character: b.character ? { ...b.character, district: da } : null });
+    await this.deps.repo.updateParticipant(a.id, { slotDistrict: db, character: a.character ? { ...a.character, district: db } : null });
+    a.slotDistrict = db;
+    b.slotDistrict = da;
+    if (a.character) a.character = { ...a.character, district: db };
+    if (b.character) b.character = { ...b.character, district: da };
+    this.scheduleBroadcast();
+  }
+
+  private requireCeremonia(): CeremoniaRuntime {
+    if (!this.ceremonia) throw invalidState('Ahora no hay ceremonia');
+    this.lastActivity = Date.now();
+    return this.ceremonia;
+  }
+
+  volunteer(user: SessionUser, tributeId: string): Promise<void> {
+    return this.queue.run(async () => this.requireCeremonia().voluntario(user.id, tributeId));
+  }
+
+  answer(user: SessionUser, text: string): Promise<void> {
+    return this.queue.run(async () => this.requireCeremonia().responder(user.id, text));
+  }
+
+  vote(user: SessionUser, answerId: number): Promise<void> {
+    return this.queue.run(async () => this.requireCeremonia().votar(user.id, answerId));
+  }
+
+  // ------------------------------------------------------------------ patio y galería de tiro
+  patioEnter(user: SessionUser): Promise<void> {
+    return this.queue.run(async () => {
+      this.assertLobby();
+      const p = this.requireHuman(user.id);
+      if (!p.character) throw invalidState('Elige un personaje antes de salir al patio');
+      const c = p.character;
+      const a = this.participanteAccion({ ...p, slotDistrict: p.slotDistrict ?? 0 });
+      this.patio.entrar(user.id, { id: p.id, nombre: c.name, distrito: p.slotDistrict ?? 0, color: c.color, aspecto: a.aspecto });
+      this.lastActivity = Date.now();
+    });
+  }
+
+  patioLeave(user: SessionUser): Promise<void> {
+    return this.queue.run(async () => {
+      this.patio.salir(user.id);
+    });
+  }
+
+  patioGaleria(user: SessionUser): Promise<void> {
+    return this.queue.run(async () => {
+      this.assertLobby();
+      if (!this.patio.dentro(user.id)) throw invalidState('Sal al patio para entrar en la galería de tiro');
+      this.patio.galeria(user.id);
+    });
+  }
+
+  private galeriaTerminada(userId: string, puntos: number, nota: number, est: { galeria?: { golpes: number; derribos: number; escenario: number } }): GaleriaResultadoDTO {
+    const p = this.humanOf(userId);
+    const antes = p ? this.notas.get(p.id) : undefined;
+    const mejor = Math.max(nota, antes ?? 0);
+    if (p) {
+      this.notas.set(p.id, mejor);
+      if (antes == null || nota > antes) void this.system(`Los jueces dan un ${nota} a ${p.character?.name ?? p.displayName ?? 'alguien'} en la galería de tiro.`);
+      this.scheduleBroadcast();
+    }
+    const g = est.galeria;
+    return { puntos, nota, mejor, golpes: g?.golpes ?? 0, derribos: g?.derribos ?? 0, escenario: g?.escenario ?? 0 };
   }
 
   /** Guarda el episodio que acaba de terminar (historial y logros) y lo cuenta en el chat de la sala. */
@@ -868,6 +1105,8 @@ export class RoomRuntime {
       if (cmd === 'revancha') return ac.revancha();
       ac.dispose();
       this.accion = null;
+      this.ceremonia?.dispose();
+      this.ceremonia = null;
       this.status = 'lobby';
       await this.deps.repo.updateRoom(this.id, { status: 'lobby' });
       await this.deps.repo.unreadyAll(this.id);
@@ -881,7 +1120,11 @@ export class RoomRuntime {
   async dispose(): Promise<void> {
     if (this.countdownTimer) clearTimeout(this.countdownTimer);
     this.countdownTimer = null;
+    if (this.fillTimer) clearTimeout(this.fillTimer);
+    this.fillTimer = null;
     this.accion?.dispose();
+    this.ceremonia?.dispose();
+    this.patio.dispose();
   }
 }
 

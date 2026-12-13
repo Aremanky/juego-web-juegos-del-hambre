@@ -10,6 +10,7 @@ import {
   type EstadoVista,
   type Evento,
   type Fase,
+  type Modo,
   type FinRed,
   type InicioRed,
   type JugadorVista,
@@ -62,6 +63,10 @@ export interface UiAccion {
   /** Por qué se juega en 2D aunque se pidiera 3D (para avisar), o null. */
   sin3d: string | null;
   banner: { texto: string; id: number; tono: 'oro' | 'ascua' | 'hueso' } | null;
+  /** Partida, patio de la sala de espera o galería de tiro. */
+  modo: Modo;
+  /** Galería de tiro: puntos y segundos que quedan. */
+  galeria: { puntos: number; segundos: number } | null;
 }
 
 type Oyente = () => void;
@@ -108,6 +113,8 @@ export class ClienteAccion {
     guardado: null,
     sin3d: null,
     banner: null,
+    modo: 'partida',
+    galeria: null,
   });
   readonly efectos = new Efectos();
   readonly sonido = new Sonido();
@@ -293,7 +300,7 @@ export class ClienteAccion {
     this.feed = [];
     this.camLista = false;
     this.r3?.iniciar(i);
-    this.ui.set({ inicio: i, fin: null, guardado: null, feed: [], fase: 'plataformas', banner: null, yo: null, puesto: null, mirando: null });
+    this.ui.set({ inicio: i, fin: null, guardado: null, feed: [], fase: 'plataformas', banner: null, yo: null, puesto: null, mirando: null, modo: i.modo ?? 'partida', galeria: null });
   }
 
   private alEstado(r: EstadoRed): void {
@@ -473,6 +480,8 @@ export class ClienteAccion {
   private camara(esc: Escena, dt: number): void {
     const tu = esc.tu;
     let foco = esc.jugadores.find((j) => j.idx === tu && j.vivo);
+    // En el patio y la galería, mientras vuelves, la cámara se queda donde caíste.
+    if (!foco && this.practica) foco = esc.jugadores.find((j) => j.idx === tu);
     if (!foco) {
       if (this.seguir < 0 || !esc.jugadores[this.seguir]?.vivo) {
         const vivos = esc.jugadores.filter((j) => j.vivo).sort((a, b) => b.bajas - a.bajas);
@@ -522,7 +531,13 @@ export class ClienteAccion {
       yo,
       puesto: this.puesto,
       mirando,
+      galeria: v.galeria ? { puntos: v.galeria.puntos, segundos: v.galeria.restante / HZ } : null,
     });
+  }
+
+  /** Patio o galería: quien cae vuelve, no hay tumbas ni puestos. */
+  private get practica(): boolean {
+    return !!this.inicio?.modo && this.inicio.modo !== 'partida';
   }
 
   // ------------------------------------------------------------------ jugo por evento
@@ -680,10 +695,15 @@ export class ClienteAccion {
     fx.rafaga(e.x, e.y, 12, { color: '#8f877b', vel: 3, tam: 0.4, vida: 0.8, forma: 'humo', roce: 2.5 });
     fx.rafaga(e.x, e.y, 10, { color, vel: 7, tam: 0.12, vida: 0.6, forma: 'estrella' });
     fx.texto(e.x, e.y - 1, TEXTO_CAUSA[causa] ?? '¡FUERA!', PALETA.ascua, 0.6);
-    if (!caida) this.tumbas.push({ x: e.x, y: e.y, t: fx.t, color });
+    if (!caida && !this.practica) this.tumbas.push({ x: e.x, y: e.y, t: fx.t, color });
     fx.sacudir(v === tu || k === tu ? 0.6 : 0.2 * vol);
     this.feed = [...this.feed, { id: ++this.feedId, texto: fraseMuerte(i.jugadores, k, v, causa), mio: v === tu || k === tu }].slice(-6);
     this.ui.set({ feed: this.feed });
+    if (this.practica) {
+      if (v === tu && tu >= 0) this.banner('¡Al suelo! Vuelves en 2 s', 'ascua');
+      else if (k === tu && tu >= 0) this.banner(i.jugadores[v]?.bot ? '¡DERRIBADO!' : '¡BAJA!', 'oro');
+      return;
+    }
     if (v === tu && tu >= 0) {
       this.puesto = e.v ?? null;
       this.seguir = k >= 0 && k !== tu ? k : -1;

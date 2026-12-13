@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { ChatMessageDTO, LobbyState } from '@ceniza/shared';
+import type { CeremoniaState, ChatMessageDTO, GaleriaResultadoDTO, LobbyState } from '@ceniza/shared';
 import { emitAck, getSocket, onSocketConnect, SocketFailure } from '../lib/socket';
 import { toast } from './toast';
 
@@ -12,6 +12,13 @@ interface LobbyStore {
   state: LobbyState | null;
   roomChat: ChatMessageDTO[];
   globalChat: ChatMessageDTO[];
+  /** Cosecha y Entrevista antes de cada episodio (null fuera de ellas). */
+  ceremonia: CeremoniaState | null;
+  /** Diferencia entre el reloj del servidor y el nuestro (ms). */
+  desfase: number;
+  /** Lo último que dio la galería de tiro. */
+  galeria: GaleriaResultadoDTO | null;
+  cerrarGaleria(): void;
   join(code: string): Promise<void>;
   leave(): Promise<void>;
   reset(): void;
@@ -44,6 +51,8 @@ export const useLobby = create<LobbyStore>((set, get) => {
       else if (m.roomId && m.roomId === get().state?.room.id) set({ roomChat: [...get().roomChat, m].slice(-150) });
     });
     s.on('notify', (n) => toast[n.kind](n.text));
+    s.on('ceremonia:estado', (c) => set(c ? { ceremonia: c, desfase: c.ahora - Date.now() } : { ceremonia: null }));
+    s.on('patio:galeria', (g) => set({ galeria: g }));
     // Reconexión: la nueva conexión vuelve a entrar en la sala y recupera el estado completo.
     const loadGlobal = () =>
       void emitAck<ChatMessageDTO[]>('chat:history', { channel: 'global' })
@@ -65,6 +74,10 @@ export const useLobby = create<LobbyStore>((set, get) => {
     state: null,
     roomChat: [],
     globalChat: [],
+    ceremonia: null,
+    desfase: 0,
+    galeria: null,
+    cerrarGaleria: () => set({ galeria: null }),
     async join(code) {
       wire();
       const upper = code.toUpperCase();
@@ -76,6 +89,9 @@ export const useLobby = create<LobbyStore>((set, get) => {
         set({ status: 'joined', state: !cur || cur.room.id !== st.room.id || st.version >= cur.version ? st : cur });
         const hist = await emitAck<ChatMessageDTO[]>('chat:history', { channel: 'room' });
         set({ roomChat: hist });
+        // Al recargar en plena ceremonia se recupera su estado.
+        const c = await emitAck<CeremoniaState | null>('ceremonia:sync').catch(() => null);
+        set(c ? { ceremonia: c, desfase: c.ahora - Date.now() } : { ceremonia: null });
       } catch (e) {
         const msg = e instanceof SocketFailure ? e.message : 'No se pudo entrar en la sala';
         if (e instanceof SocketFailure && e.code === 'timeout') return; // se reintentará al reconectar
@@ -90,7 +106,7 @@ export const useLobby = create<LobbyStore>((set, get) => {
       }
     },
     reset() {
-      set({ code: null, status: 'idle', error: null, state: null, roomChat: [] });
+      set({ code: null, status: 'idle', error: null, state: null, roomChat: [], ceremonia: null, galeria: null });
     },
   };
 });

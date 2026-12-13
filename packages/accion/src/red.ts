@@ -1,4 +1,4 @@
-import type { Arena, Arma, Causa, Consumible, Estado, Evento, Fase, TipoProyectil, TipoSuelo } from './tipos';
+import type { Arena, Arma, Causa, Consumible, Estado, Evento, Fase, Modo, TipoProyectil, TipoSuelo } from './tipos';
 
 /** Lo que viaja por el socket. Los estados van como listas de números para ocupar poco. */
 export interface JugadorMeta {
@@ -18,6 +18,8 @@ export interface InicioRed {
   jugadores: JugadorMeta[];
   /** Índice de tu tributo (-1 si solo miras). */
   tu: number;
+  /** Sin valor, partida; si no, el patio o la galería de tiro de la sala de espera. */
+  modo?: Modo;
 }
 
 export interface EstadoRed {
@@ -33,6 +35,8 @@ export interface EstadoRed {
   o: number[];
   c: number[];
   e: Evento[];
+  /** Galería de tiro: puntos y pasos que quedan. */
+  g?: [number, number];
 }
 
 export interface ResultadoRed {
@@ -132,6 +136,7 @@ export function codificar(est: Estado, eventos: Evento[], enLago: (x: number, y:
     o,
     c: est.cofres.map((c) => c.estado),
     e: eventos,
+    ...(est.galeria ? { g: [est.galeria.puntos, Math.max(0, est.galeria.hasta - est.tick)] as [number, number] } : {}),
   };
 }
 
@@ -198,6 +203,8 @@ export interface EstadoVista {
   tGong: number;
   muro: number;
   ack: number;
+  /** Galería de tiro: puntos y pasos que quedan (null fuera de la galería). */
+  galeria: { puntos: number; restante: number } | null;
   jugadores: JugadorVista[];
   proyectiles: ProyectilVista[];
   suelo: SueloVista[];
@@ -266,6 +273,7 @@ export function decodificar(r: EstadoRed): EstadoVista {
     tGong: r.tg,
     muro: r.m / 100,
     ack: r.k,
+    galeria: r.g ? { puntos: r.g[0], restante: r.g[1] } : null,
     jugadores,
     proyectiles,
     suelo,

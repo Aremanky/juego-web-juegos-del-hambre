@@ -6,6 +6,8 @@ export type TipoSuelo = 'sarten' | 'arco' | 'lanza' | 'flechas' | 'bomba' | 'pan
 export type TipoProyectil = 'flecha' | 'lanza' | 'bomba';
 export type Causa = 'golpe' | 'flecha' | 'lanza' | 'bomba' | 'abismo' | 'cascada' | 'muro' | 'mina' | 'lanzado' | 'abandono';
 export type Fase = 'plataformas' | 'juego' | 'fin';
+/** Partida de verdad, patio de la sala de espera (sin final, quien cae vuelve) o galería de tiro (30 s contra muñecos). */
+export type Modo = 'partida' | 'patio' | 'galeria';
 
 /** Botones de una entrada (máscara de bits). */
 export const B = { ATACAR: 1, BLOQUEAR: 2, RODAR: 4, ACCION: 8, OBJETO: 16, BOMBA: 32, CAMBIAR: 64 } as const;
@@ -131,6 +133,14 @@ export interface Jugador {
   prevB: number;
   ack: number;
   mem: MemoriaBot | null;
+  /** Muñeco de paja de la galería de tiro: no ataca y da puntos al tirador. */
+  muneco?: boolean;
+  /** Patio y galería: paso en que vuelve a la arena tras caer (0 si no está esperando). */
+  vuelve?: number;
+  /** Patio: se ha ido del patio y no vuelve. */
+  fuera?: boolean;
+  /** Muñeco: adónde pasea y hasta cuándo. */
+  paseo?: { x: number; y: number; hasta: number };
 }
 
 export interface Proyectil {
@@ -167,6 +177,8 @@ export interface Cofre {
   bueno: boolean;
   /** 0 cerrado, 1 abriéndose, 2 abierto. */
   estado: number;
+  /** Patio: paso en que se abrió (para cerrarlo de nuevo). */
+  abiertoT?: number;
 }
 
 export type TipoEvento =
@@ -213,6 +225,7 @@ export interface JugadorInicial {
   nombre: string;
   bot: boolean;
   dificultad?: number;
+  muneco?: boolean;
 }
 
 export interface Estado {
@@ -235,4 +248,19 @@ export interface Estado {
   finTick: number;
   /** Estado del generador pseudoaleatorio. */
   azar: number;
+  /** Sin valor, partida. */
+  modo?: Modo;
+  galeria?: Galeria;
+}
+
+/** Galería de tiro: un tirador contra muñecos durante un tiempo; los puntos dan la nota de los jueces. */
+export interface Galeria {
+  tirador: number;
+  /** Paso en que termina. */
+  hasta: number;
+  puntos: number;
+  golpes: number;
+  derribos: number;
+  /** Derribos con el escenario (agua, abismo o lanzado contra algo). */
+  escenario: number;
 }

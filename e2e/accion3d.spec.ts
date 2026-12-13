@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { io, type Socket } from 'socket.io-client';
 import { defaultCharacter } from '../packages/shared/src/schemas/character';
+import { pasarCeremonia } from './ceremonia-util';
 
 /** Fase 2, bloque 1: la partida de acción se dibuja en 3D (tributos, escenario, armas) en PC y en el móvil. */
 const SHOTS = 'e2e/.artifacts/screens';
@@ -68,8 +69,11 @@ test('la partida de acción se ve en 3D en el PC y en el móvil', async ({ brows
     await p.goto(`/r/${code}`);
     await p.getByRole('button', { name: /sala/ }).first().click();
   }
+  const ceremonia = pasarCeremonia(A, B);
   await ack(A, 'lobby:setReady', { ready: true });
   await ack(B, 'lobby:setReady', { ready: true });
+  // Antes del episodio, la Cosecha y la Entrevista (sus pruebas están en ceremonia.spec.ts).
+  await ceremonia;
   await expect(a.locator('.accion-lienzo')).toBeVisible({ timeout: 20_000 });
 
   // El 3D carga aparte: se espera a que dibuje en 3D en los dos.
